@@ -1136,3 +1136,61 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #cockpit-modal.cock
   line-height: 1.45;
   color: var(--ark-ink-3);
 }
+
+/* ---- 第 301 轮：工作台运营数据（阅读/最高最低/带图对比 + 导入后台导出表） ---- */
+.cp-ops-data {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ark-hairline);
+}
+.cp-ops-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ark-ink);
+}
+.cp-ops-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+.cp-ops-line-label {
+  flex: 0 0 auto;
+  color: var(--ark-ink-3);
+}
+.cp-ops-line-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ark-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cp-ops-empty {
+  padding: 10px 12px;
+  border: 1px dashed var(--ark-hairline-strong);
+  border-radius: 12px;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cp-ops-data .cp-tiles { gap: 6px; }
+.cp-ops-data .cp-tile { padding: 8px; }
+.cp-ops-data .cp-ops-actions { margin-top: 0; }
+.cp-ops-import.is-primary {
+  background: var(--ark-ink);
+  border-color: var(--ark-ink);
+  color: var(--ark-surface);
+}
+.cp-ops-import.is-primary:hover {
+  background: color-mix(in srgb, var(--ark-ink) 86%, var(--ark-surface));
+  color: var(--ark-surface);
+}

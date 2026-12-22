@@ -127,6 +127,10 @@ function collectStudio(dataRoot) {
     const reads = fn.reads || {};
     const latest = north.latest_published || null;
     const newReady = north.new_ready_this_week || null;
+    /* 第 301 轮：工作台「运营数据」快照（阅读合计/中位数/最高最低/带图对比/建议），
+       与 Bot 写稿上下文同一口径（wechat_ops.snapshot）；失败不拖垮 studio 源。 */
+    let ops = { ok: false, status: "error", error: "ops_unavailable" };
+    try { ops = require("./wechat_ops").snapshot(dataRoot); } catch (err) { ops = { ok: false, status: "error", error: String((err && err.message) || err) }; }
     return {
       kind: "studio",
       ok: true,
@@ -162,6 +166,7 @@ function collectStudio(dataRoot) {
         latest_published: latest ? { id: String(latest.id || ""), title: String(latest.title || "") } : null,
         new_ready_this_week: newReady ? { id: String(newReady.id || ""), title: String(newReady.title || "") } : null,
         headline: String(board.headline || ""),
+        ops,
         remote: remote ? {
           synced_at: String(remote.synced_at || ""),
           drafts_ok: Boolean(remote.drafts && remote.drafts.ok),

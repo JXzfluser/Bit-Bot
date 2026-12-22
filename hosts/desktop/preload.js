@@ -925,6 +925,8 @@ contextBridge.exposeInMainWorld("bitbot", {
   wx: {
     status: () => invoke("bitbot:wx:status"),
     sync: () => invoke("bitbot:wx:sync"),
+    /* 第 301 轮：主进程弹文件选择器，导入公众号后台导出表（.xlsx/.csv/.tsv）到 history.json。 */
+    importHistory: () => invoke("bitbot:wx:import-history"),
     save: (patch) => invoke("bitbot:wx:save", patch || {}),
     list: () => invoke("bitbot:wx:list"),
     board: () => invoke("bitbot:wx:board"),

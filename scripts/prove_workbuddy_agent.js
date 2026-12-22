@@ -130,7 +130,7 @@ function fixture() {
   }
   const indexSrc = read("hosts/desktop/index.html");
   check(indexSrc.includes("model_center.css?v=20261222a"), "WB-04 index.html 模型中心 CSS 版本串已 bump 到 20261222b");
-  check(indexSrc.includes("features/index.js?v=20261222b"), "WB-04 index.html 前端入口版本串已 bump 到 20261222b");
+  check(indexSrc.includes("features/index.js?v=20261222c"), "WB-04 index.html 前端入口版本串已 bump 到 20261222c");
 
   console.log(`\nprove_workbuddy_agent: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);

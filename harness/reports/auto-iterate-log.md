@@ -10810,3 +10810,41 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 
 **第 300 轮补记（WorkBuddy 登录入口修复）**：用户反馈点击「登录 WorkBuddy」后浏览器没有跳转。定位到 `features/model_center.js` 调用了 preload 并不存在的 `window.bitbot.openExternal`，存在性判断失败后静默跳过打开浏览器，界面却继续显示「请在浏览器完成 WorkBuddy 登录」。改为走统一外链 IPC `window.bitbot.links.open({url, source:"workbuddy-auth"})`，打开失败时退出等待态并显示 `mcWbOpenAuthFail` 允许重试；`features/index.js?v=` 升到 `20261222b` 并同步 8 个门禁脚本的版本串钉死；`prove_workbuddy_oauth.js` 增加 WO-17。重启开发版后模型中心显示「已授权：F龙 / 22 个模型」；真实凭证由轮询保存到 `data/llm/workbuddy-auth.json`（0600）。说明：WorkBuddy 登录页本身不会浏览器跳回，授权由 BitBot 轮询 `auth/token` 完成，属于设计行为。
+
+---
+
+### 第 301 轮：公众号运营数据上工作台 + 后台导出表一键导入 + 写稿上下文同口径
+
+**三行结论**：上一轮（300）上下文审计与 WorkBuddy 登录入口已提交推送（HEAD `1b9bfd05`），工作台恢复真实内容；当前最大阻塞是「公众号后台接口不开放阅读数据」——真实 `history.json` 仍是 40164/IP 或 48001，`imports/` 为空，工作台只有草稿箱 10 篇、阅读样本为 `–`，且公众号 Bot 写稿时拿不到运营事实；本轮目标：把已有 `wechat_insight` 的真实阅读/最高最低/带图对比/节奏摘要接到工作台「运营数据」区，提供「导入后台导出表」主进程文件选择入口，并让公众号 Bot 每回合把同一份快照作为必须结合的上下文（无数据时明确禁编造）。
+
+**盘点（未完成项）**：
+1. 真实数据根 `~/Library/Application Support/Bit Bot/data/wechat-mp/history.json`：`total=0`，`stats.ok=false`，`reason=40164`（直连本机出口）与此前 `remote-sync` 的 `stats.api_error=-2`；无 `imports/`，无任何文章目录/metrics.json。CLI 实测 `node scripts/wx.js history` 仍 40164；订阅号统计接口当前不可达。
+2. 已有能力：`table_import.js`（xlsx/GBK CSV/TSV）、`wechat_insight.importHistory`、`computeInsight`、`planNext`、`retroArticle`；但工作台没有导出表上传入口，`cockpit_sources` 的 studio 源只带 funnel/北向数、不带运营摘要；`bot_abilities.promptBlock` 只注入凭证/配置，不含运营数据。
+3. 历史遗留：AH-05 `runtime_server.js 4479>4437`；`prove_gp96_progress` 环境性红；真实 Windows 实机未验证。
+
+**需求评审（用户价值 / 证据强度 / 实现成本 / 风险 / 可验证性）**：
+1. **运营数据快照 + 工作台可见 + 导出表导入入口 + 写稿上下文注入（选定）**：用户连续两轮明确「公众号怎么没有相关运营数据」「需要有运营数据，写内容结合数据迭代」；证据强（真实数据根无阅读样本、后台权限受限、已有 import/insight 模块未接线）；成本中（新增 1 个纯共享模块 + studio 源扩展 + 工作台 `w-ops` 渲染/导入动作 + 1 个 IPC/preload + `bot_abilities` 上下文 + 三语 + 门禁）；风险低（只读展示真数据，没数据诚实空态，不伪造，不碰用户凭证）；可验证（`prove_wechat_ops` 23/0 + 真机 Dev App 工作台空态与文件选择器打开/取消）。
+2. **改微信 API 自动拉阅读数据（暂缓）**：当前 40164/IP 白名单与订阅号接口权限不可控，无法在本轮产出真实样本；保留现有 `syncRemote`/`imports/` 兜底，用户后台导出后用导入入口即可。
+3. **直接把演示数据写进用户 history.json（拒绝）**：违反真实数据红线；只接受用户后台导出表或接口真实返回。
+
+**验收标准**：工作台总览「运营漏斗」卡新增「运营数据」区；`wechat_ops.snapshot(dataRoot)` 返回 `status=empty|no_reads|ready`，`ready` 时给出 `published / with_read / reads_sum / reads_median / best / worst / formats.with_cards|no_cards / cadence / advice`，数字全部来自 `history.json` 与 `computeInsight`；无数据时页面给诚实空态与唯一主按钮「导入后台导出表」，文件选择器支持 `.xlsx/.csv/.tsv`，导入成功写 `history.json` 并刷新工作台（失败回显人话）；`bot_abilities.promptBlock` 对绑定 `wechat_mp` 工具的 Bot 注入【公众号运营数据】块（含最高/最低/带图对比/节奏与“必须用上一条数据”要求；空/无阅读列时明确「不得编造」）；`wechat-writer` skill 增运营数据迭代规范；新 Bot 默认手册选题步骤要求先看快照；不增 `runtime_server.js`/`app_main.js`/`host_ffi.js` 行数，不新增同步 IPC。
+
+**改动**：
+- 新增 `hosts/shared/wechat_ops.js`：`snapshot(dataRoot)` 汇总 `computeInsight` 的运营数据（状态/合计/中位数/最高最低/带图对比/发布间隔/建议）并 `promptBlock(dataRoot)` 生成有界写稿上下文；数据为空/无阅读列时不输出数字、只给禁编造与导入提示。
+- `hosts/shared/cockpit_sources.js`：studio 源新增 `ops` 快照字段（与写稿同一份快照，失败不拖垮 studio）。
+- `hosts/shared/bot_abilities.js`：`promptBlock` 对 `tools` 含 `wechat_mp` 的 Bot 追加运营数据块；`hosts/shared/host_ffi.js` 默认公众号 Bot 手册的选题第 1 步改为「先看【公众号运营数据】快照」，行数保持 29465。
+- `hosts/desktop/ipc/wx.js` + `hosts/desktop/preload.js`：新增 `bitbot:wx:import-history`（主进程 `dialog.showOpenDialog` 选导出表 → `insight.importHistory(file)` → 清缓存并回 `file_name/ok/with_read`）与 `window.bitbot.wx.importHistory()`。
+- `hosts/desktop/features/cockpit.js` + `cockpit.css`：`w-ops` 卡新增「运营数据」区——ready 时显示已发布/有阅读样本/阅读中位数三个磁贴 + 最高阅读行 + 带图对比/建议；空态 dashed 卡 + 主按钮；导入中/成功/失败状态；详情抽屉也有运营数据行；样式只用 `--ark-*` token。
+- `hosts/desktop/i18n_dict.js`：三语新增 19 个 `wbOps*` 键（zh-CN / zh-TW / en，en 无中文）。
+- `harness/skills/wechat-writer/SKILL.md`：新增「运营数据迭代（有数据必须用）」——写前先读快照，选题/提纲必须带一条数据依据与下一篇要改的一件事，样本小不写因果，无数据禁编造并提示导入。
+- `hosts/desktop/index.html`：`cockpit.css?v=20261231d`、`features/index.js?v=20261222c`；同步 10 个版本串门禁脚本。
+- 门禁：新增 `scripts/prove_wechat_ops.js`（OPS-01～08，23/0）并登记 `scripts/gate.js`、`scripts/gate_tiers.json`。
+
+**验证**：
+- `node scripts/prove_wechat_ops.js` → PASS=23 FAIL=0（空根/无阅读列/真导入中位数与带图对比/studio 源/Bot 注入/UI·IPC·三语·skill 契约）。
+- `prove_cockpit` 187/0、`prove_wx_import` 21/0、`prove_wx_insight` 22/0、`prove_content_workbench` 156/0、`prove_wechat_pipeline` 121/0、`prove_wechat_tool_payload` 23/0、`prove_bot_session_scope` 23/0、`prove_workbuddy_agent` 40/0、`prove_workbuddy_dialog_models` 51/0、`prove_space_sync_ui` 91/0、`prove_chat_prose_layout` 25/0、`prove_llm_gateway` 235/0、`prove_local_tool_fallback` 62/0、`prove_local_model_sync` 40/0、`prove_copy_contract` 16/0、`prove_gate_ratchet` GR1–GR3 OK、`audit_style` 0 违规。
+- `prove_architecture_health` 仅剩既有 AH-05 `runtime_server.js 4479>4437`；本轮未增长 `host_ffi.js/main.js/runtime_server.js/app_main.js`。
+- 真机（开发版，`BITBOT_DATA_ROOT="$HOME/Library/Application Support/Bit Bot/data"`，PID 84653）：工作台总览「运营漏斗」卡出现「运营数据 更新于 20:39」、诚实空态文案与黑色主按钮「导入后台导出表」；点击按钮真实弹出 macOS 文件选择器（标题「选择公众号后台导出表」，过滤 xlsx/csv/tsv），取消后回工作台无报错。真实 `bot_abilities.promptBlock(dataRoot,"bot-4b3a7e")` 确认包含 `【公众号运营数据` 禁编造块。
+- 本轮真机空态与文件选择器已实拍验证（未把任何演示/伪造数据写入真实数据根）。
+
+**遗留 / 边界**：真实运营数字仍需用户从公众号后台导出「图文分析」Excel（勾选阅读次数）后在工作台点「导入后台导出表」；或待后台白名单/接口权限恢复后走 API。公众号 Bot 已带「无数据禁编造 + 导入引导」；导入第一张真表后，工作台会自动出中位数/最高最低/带图对比/建议，写稿上下文同口径自动接入。既有遗留：AH-05 `runtime_server.js` 拆模块、真实 Windows 实机验证、`prove_gp96_progress` 环境性红。

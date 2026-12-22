@@ -135,6 +135,8 @@ const GATES = {
   prove_publish_readiness: "prove_publish_readiness.js",
   prove_wx_insight: "prove_wx_insight.js",
   prove_wx_import: "prove_wx_import.js",
+  /* 第 301 轮：工作台「运营数据」快照 + 导入后台导出表 + 写稿上下文同口径。 */
+  prove_wechat_ops: "prove_wechat_ops.js",
   prove_wx_draft_audit: "prove_wx_draft_audit.js",
   prove_digest: "prove_digest.js",
   prove_topic_dedup: "prove_topic_dedup.js",

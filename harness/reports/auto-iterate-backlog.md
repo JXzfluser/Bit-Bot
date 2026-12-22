@@ -1,3 +1,4 @@
+AIHOT301：更新：2026-12-22（第 301 轮：公众号运营数据上工作台 + 导出表导入 + 写稿上下文 —— 新增 `hosts/shared/wechat_ops.js`（snapshot 空/无阅读列/ready + promptBlock）；studio 源带 ops；工作台 `w-ops` 卡渲染已发布/阅读样本/中位数/最高阅读/带图对比/建议，空态主按钮「导入后台导出表」→ 新 IPC `bitbot:wx:import-history`（dialog 选 xlsx/csv/tsv → insight.importHistory）；`bot_abilities.promptBlock` 对 wechat_mp Bot 自回合注入同一份快照，`host_ffi` 默认手册选题第 1 步要求先看快照，`wechat-writer` skill 增运营数据迭代规范；三语 19 键；`cockpit.css?v=20261231d`、`features/index.js?v=20261222c` 同步 10 门禁；新增 `prove_wechat_ops` 23/0，`prove_cockpit` 187/0、`audit_style` 0 违规；真机 Dev App 工作台空态 + 文件选择器打开/取消；真实运营数字仍等用户后台导出表）
 AIHOT290：更新：2026-12-21（第 290 轮：AI 热点卡左侧「日历线」（仿 https://aihot.news/daily 往期日期栏）—— `hotModel` 每条热榜补 `at=latest_at||first_at`；`renderHeat` 任一条有时间则整列 `.cp-heat-list.is-cal`：左列 `.cp-heat-cal` 日期大字（两位）+ 星期小字（三语 `wbDow0..6`）+ hairline 竖线（首尾半截），条目改两行（标题最多两行+箭头 / 热度+来源·趋势）；手动无时间 heat 卡保持旧样式；`cockpit.css?v=20261231b`、`features/index.js?v=20261221d` 同步 10 门禁；`prove_cockpit` C-25 6 条（178/0）、`gate --all` 101/101、`verify_ui` 4/4（AH-05 既有红）；重打包安装版 + 真数据根 CDP 4 条热榜日期/星期（21周一/21周一/20周日/21周一）且点行开详情，截图 `290-heat-calendar.png`；未 push）
 AIHOT289：更新：2026-12-21（第 289 轮：首次进入项目默认落地工作台（首页）—— `cockpit.js` 末尾 `scheduleLandHome`/`landHomeOnce`（等 `#agents`/`#main`/`cockpitRead` 就绪，没落过就 `open()` 并写 `localStorage["bb.home.workbench.v1"]="1"`，之后重启不强拉）；preload 暴露 `bootEnv.skipHomeLanding`（`BITBOT_SKIP_HOME_LANDING=1`）+ `electron_env.mjs` `gateAppEnv` 默认设之，门禁/e2e 仍验对话首屏；`index.html` features/index.js 20261221b→20261221c 并同步 9 门禁；`prove_cockpit` 增 C-24 共 8 条（172/0）、`gate --all` 101/101、`verify_ui` 4/4（AH-05 既有红）；重打包安装版 + 临时 profile 两轮 CDP（首轮无点击落工作台总览 8 卡含 AI 热点并截图，次轮不强拉）；未 push）
 # BitBot 自主迭代 Backlog
@@ -314,7 +315,7 @@ AIHOT286：更新：2026-12-21（第 286 轮：AI 热点源接上首版 —— �
 | P0 | 草稿箱体检（只读） | done | 9 篇 → 可发 1 / 先修 7 / 无对照 1，每条带理由 | `node scripts/wx.js drafts --check`；`prove_wx_draft_audit.js`（15/0） | 迭代负责人 |
 | P1 | 修那 7 篇（图/摘要/标题） | 待拍板（要写账号） | 4 篇补图 + 6 篇摘要改成整句 + 2 篇标题改成「谁+变成什么」 | `drafts --check` 输出 | 人点头 → Host |
 | P1 | 人发第一篇 | 待拍板（人点发表） | `published_this_week` 0→1；48h 后能导出第一张表 | `harness/reports/north-star-latest.md` | 人 |
-| P1 | 48h 后回填第一张表 | 待做（依赖上一条） | `history --import` 后 insight 有真实阅读样本 | `data/wechat-mp/imports/` | 迭代负责人 |
+| P1 | 48h 后回填第一张表 | next（UI 入口就绪，等真实导出表） | `history --import` 后 insight 有真实阅读样本；工作台「导入后台导出表」可一键导入 `.xlsx/.csv/.tsv`（第 301 轮） | `hosts/shared/wechat_ops.js`、`hosts/desktop/ipc/wx.js`、`scripts/prove_wechat_ops.js`（23/0）；真实导出表 | 迭代负责人 |
 | P2 | drafts --check 接进对话 | 待做 | `wechat_mp action=drafts check=true` 可用（需改内核 schema 并重建） | `cmd/desktop_turn/agent_loop_product_tools.mbt` | 内核 + Host |
 | P2 | 团队第 1 棒 missing_handoff 根因 | 待做 | 定位截断 vs provider 失败；缺交接先重试一次 | `data/desktop/tasks.json`（`room-mxlasw6h-g4z4f`） | 迭代负责人 |
 

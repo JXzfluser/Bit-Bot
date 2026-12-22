@@ -2860,6 +2860,14 @@
       "reason": "公众号后台导出表能读进来（xlsx / GBK CSV / 汇总行；临时数据根）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
     },
     {
+      "file": "prove_wechat_ops.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 301 轮：公众号运营数据快照（空/无阅读列/真导入数值）、工作台 studio 源、Bot 写稿上下文注入与 UI/IPC 接线"
+    },
+    {
       "file": "prove_wx_insight.js",
       "layer": "L1",
       "blocking": true,

@@ -29,7 +29,9 @@
     hotBusy: false, // 第 261 轮：正在抓取热点源
     hotMsg: null, // {key, n?, m?, k?, bad} 抓取结果那行人话
     wxBusy: false, // 第 296 轮：正在同步公众号远程数据
-    wxErr: "", // 同步失败的人话
+    wxErr: "", // 同步/导入失败的人话
+    wxImportBusy: false, // 第 301 轮：正在导入后台导出表
+    wxMsg: "", // 导入成功回执
     seq: 0,
   };
 
@@ -196,12 +198,16 @@
     if (!d) return null;
     const c = d.counts || {};
     if (w.type === "metric") {
-      const reads = c.reads_n ? (c.reads_value != null ? c.reads_value : c.reads_n) : "–";
+      const ops = d.ops && d.ops.ok ? d.ops : null;
+      const hasReads = Boolean(ops && ops.status === "ready");
+      const reads = hasReads
+        ? (ops.reads_median != null ? ops.reads_median : ops.reads_sum)
+        : (c.reads_n ? (c.reads_value != null ? c.reads_value : c.reads_n) : "–");
       return {
         tiles: [
           { value: String(c.need_you != null ? c.need_you : 0), label: T("wbStudioTileDraftBox") },
           { value: String(c.published_week != null ? c.published_week : 0), label: T("wbStudioTilePublished") },
-          { value: String(reads), label: T("wbStudioTileReads") },
+          { value: String(reads), label: T(hasReads ? "wbOpsMedian" : "wbStudioTileReads") },
           { value: String(c.topics_pool != null ? c.topics_pool : 0), label: T("wbStudioTilePool") },
         ],
       };
@@ -234,6 +240,13 @@
       };
     }
     return null;
+  }
+
+  /** 第 301 轮：studio 源里的运营数据快照（阅读/最高最低/带图对比/建议）。 */
+  function studioOps() {
+    const e = srcEntry("studio");
+    const d = e && e.ok && e.data ? e.data : null;
+    return d && d.ops && d.ops.ok ? d.ops : null;
   }
 
   /** 第 296 轮：studio 源里的公众号远程同步信息（草稿箱真数据 / 接口是否开放）。 */
@@ -599,7 +612,91 @@
     }
     if (tiles.length) body.appendChild(tilesGrid(tiles));
     renderSteps(steps, body);
-    if (srcKind(w) === "studio") renderStudioSync(body);
+    if (srcKind(w) === "studio") { renderOpsData(body); renderStudioSync(body); }
+  }
+
+  /** 第 301 轮：工作台运营数据区 —— 有阅读样本时摊开真数字；没有时诚实空态 + 导入后台导出表。 */
+  function renderOpsData(body) {
+    const ops = studioOps();
+    if (!ops) return;
+    const box = el("div", "cp-ops-data");
+    const head = el("div", "cp-ops-subhead");
+    head.appendChild(el("span", null, T("wbOpsTitle")));
+    if (ops.synced_at) head.appendChild(el("span", "cp-ops-sync-at", T("wbOpsUpdatedAt", { t: fmtClock(ops.synced_at) })));
+    box.appendChild(head);
+    if (ops.status === "ready") {
+      const tiles = el("div", "cp-tiles");
+      const addTile = (value, label) => {
+        const t = el("div", "cp-tile");
+        t.appendChild(el("div", "cp-tile-value", String(value)));
+        t.appendChild(el("div", "cp-tile-label", label));
+        tiles.appendChild(t);
+      };
+      addTile(ops.published, T("wbOpsPublished"));
+      addTile(ops.with_read, T("wbOpsWithRead"));
+      addTile(ops.reads_median != null ? ops.reads_median : "–", T("wbOpsMedian"));
+      box.appendChild(tiles);
+      if (ops.best) {
+        const line = el("div", "cp-ops-line");
+        line.appendChild(el("span", "cp-ops-line-label", T("wbOpsBest")));
+        line.appendChild(el("span", "cp-ops-line-val", "《" + String(ops.best.title || "").slice(0, 28) + "》 " + (ops.best.read != null ? ops.best.read : "—")));
+        box.appendChild(line);
+      }
+      const wc = ops.formats && ops.formats.with_cards ? ops.formats.with_cards : null;
+      const nc = ops.formats && ops.formats.no_cards ? ops.formats.no_cards : null;
+      if (wc && nc && wc.n > 0 && nc.n > 0) {
+        box.appendChild(el("div", "cp-ops-note", T("wbOpsFormats", { a: wc.n, x: wc.avg_read != null ? wc.avg_read : "—", b: nc.n, y: nc.avg_read != null ? nc.avg_read : "—" })));
+      }
+      const advice = Array.isArray(ops.advice) && ops.advice[0] ? String(ops.advice[0]) : "";
+      if (advice) box.appendChild(el("div", "cp-ops-note", advice));
+    } else {
+      const text = ops.status === "no_reads"
+        ? T("wbOpsNoReads", { n: ops.published || 0 })
+        : T("wbOpsEmpty");
+      const empty = el("div", "cp-ops-empty");
+      empty.appendChild(el("div", "cp-ops-empty-text", text));
+      box.appendChild(empty);
+    }
+    const act = el("div", "cp-ops-actions");
+    const imp = el("button", "cp-ops-sync cp-ops-import" + (ops.status === "ready" ? "" : " is-primary"));
+    imp.type = "button";
+    imp.disabled = !!state.wxImportBusy;
+    imp.innerHTML = icon("download", 13);
+    imp.appendChild(el("span", null, T(state.wxImportBusy ? "wbOpsImporting" : ops.status === "ready" ? "wbOpsImportAgain" : "wbOpsImport")));
+    imp.addEventListener("click", importWechatOps);
+    act.appendChild(imp);
+    if (state.wxMsg) act.appendChild(el("span", "cp-ops-sync-at", state.wxMsg));
+    box.appendChild(act);
+    body.appendChild(box);
+  }
+
+  async function importWechatOps() {
+    if (state.wxImportBusy) return;
+    const api = window.bitbot && window.bitbot.wx;
+    if (!api || typeof api.importHistory !== "function") {
+      state.wxErr = T("wbOpsImportUnavailable");
+      render();
+      return;
+    }
+    state.wxImportBusy = true;
+    state.wxErr = "";
+    state.wxMsg = "";
+    render();
+    try {
+      const r = await api.importHistory();
+      if (r && r.canceled) {
+        /* 用户取消选择：不报错 */
+      } else if (r && r.ok) {
+        state.wxMsg = T("wbOpsImportDone", { n: r.with_read != null ? r.with_read : (r.total || 0) });
+        await load();
+      } else {
+        state.wxErr = T("wbOpsImportFailMsg", { msg: String((r && (r.hint || r.error)) || T("wbOpsImportFail")) });
+      }
+    } catch (err) {
+      state.wxErr = T("wbOpsImportFailMsg", { msg: String((err && err.message) || T("wbOpsImportFail")) });
+    }
+    state.wxImportBusy = false;
+    render();
   }
 
   /** 第 296 轮：工作台「同步公众号」——拉草稿箱真数据并刷新 studio 源；读不到的接口如实说。 */
@@ -931,7 +1028,12 @@
       rows.push({ label: T("wbStudioTileDraftBox"), value: String(c.need_you != null ? c.need_you : 0) });
       rows.push({ label: T("wbStudioTileReady"), value: String(c.machine_ready != null ? c.machine_ready : 0) });
       rows.push({ label: T("wbStudioTilePublished"), value: String(c.published_week != null ? c.published_week : 0) });
-      rows.push({ label: T("wbStudioTileReads"), value: c.reads_n ? String(c.reads_value != null ? c.reads_value : c.reads_n) : "–" });
+      const ops = d.ops && d.ops.ok ? d.ops : null;
+      if (ops && ops.status === "ready") {
+        rows.push({ label: T("wbOpsMedian"), value: ops.reads_median != null ? String(ops.reads_median) : "–", sub: T("wbOpsPublished") + " " + ops.published + " · " + T("wbOpsWithRead") + " " + ops.with_read });
+      } else {
+        rows.push({ label: T("wbStudioTileReads"), value: "–" });
+      }
       rows.push({ label: T("wbStudioTilePool"), value: String(c.topics_pool != null ? c.topics_pool : 0) });
       return rows;
     }
@@ -951,6 +1053,12 @@
           value: T("wbWxSyncDone", { n: rm.drafts_total || 0 }),
           sub: T("wbWxSyncedAt", { t: fmtClock(rm.synced_at) }) + (rm.stats_ok ? "" : " · " + T("wbWxSyncStatsHint")),
         });
+      }
+      const ops = d.ops && d.ops.ok ? d.ops : null;
+      if (ops) {
+        rows.push({ label: T("wbOpsTitle"), value: ops.status === "ready" ? String(ops.reads_median != null ? ops.reads_median : "–") : T(ops.status === "no_reads" ? "wbOpsNoReadsShort" : "wbOpsEmptyShort"), sub: ops.source ? String(ops.source) : "" });
+        if (ops.best) rows.push({ label: T("wbOpsBest"), value: String(ops.best.read != null ? ops.best.read : "—"), sub: String(ops.best.title || "") });
+        for (const a of (ops.advice || []).slice(0, 2)) rows.push({ label: T("wbOpsAdvice"), value: "", sub: String(a) });
       }
       return rows;
     }

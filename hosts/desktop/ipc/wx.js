@@ -14,7 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { clipboard } = require("electron");
+const { clipboard, dialog } = require("electron");
 
 function register(ctx) {
   const ipcMain = ctx && ctx.ipcMain;
@@ -85,6 +85,26 @@ ipcMain.handle("bitbot:wx:sync", async () => {
     return r;
   } catch (err) {
     return { ok: false, code: "sync_failed", error: String(err && err.message ? err.message : err), hint: "公众号同步没成功，稍后再试" };
+  }
+});
+
+/* 第 301 轮：工作台「导入后台导出表」——选 .xlsx/.csv/.tsv，走 insight.importHistory 写入 history.json。
+   导出表是未认证订阅号拿到阅读/分享/涨粉的唯一真实来源；这里不解析、不伪造，失败照实回 hint。 */
+ipcMain.handle("bitbot:wx:import-history", async () => {
+  try {
+    const pick = await dialog.showOpenDialog({
+      title: "选择公众号后台导出表",
+      properties: ["openFile"],
+      filters: [{ name: "公众号导出表", extensions: ["xlsx", "csv", "tsv"] }],
+    });
+    if (!pick || pick.canceled || !pick.filePaths || !pick.filePaths[0]) return { ok: false, canceled: true };
+    const file = pick.filePaths[0];
+    const insight = createWechatInsight({ dataRoot: DATA_ROOT, mp: wxMpClient() });
+    const r = insight.importHistory(file);
+    wxCapsCache = null;
+    return Object.assign({}, r, { file_name: path.basename(file) });
+  } catch (err) {
+    return { ok: false, code: "import_failed", hint: "导出表没读进来：" + String((err && err.message) || err) };
   }
 });
 
