@@ -10973,3 +10973,22 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机（重载开发版，真实数据根，测试bot 贴图会话）：点图打开覆盖层而非整页阅读面，头栏显示关闭 / 公众号贴图 / `cover-…png · 1080 × 1440 · 152 KB` / `− 100% + | 适配` / 保存；图片完整适配在画布内带画框圆角；点两次 `+` → 150% 且图片放大可平移；按 Esc 关闭回到原对话，滚动位置与气泡未变；未出现 `#doc-pane` 接管。
 
 **遗留 / 边界**：仅 `mime=image/*` 走灯箱；视频/音频仍沿用原 `#doc-pane` controls，文档/文章阅读仍走 `#doc-pane`；未做多图会话外的跨消息真实多图验收（模块路径已接 gallery/箭头/缩略图，单图真机已验）；`runtime_server.js` AH-05 既有红未触碰。
+
+---
+
+### 第 307 轮：对话内容展示 2.0（主流 Agent 阅读面：助手白面正文 + 用户轻中性气泡）
+
+**三行结论**：上一轮图片预览改模态灯箱已提交 `502fe2b2`（待推送）；用户指出对话内容字体样式/颜色不像主流 Agent——旧样式把助手回复塞进 6% 灰气泡、用户消息是重黑胶囊；本轮按 `botark-design` Skill 新建 `botark_chat_content.css` 覆盖对话阅读面：助手直接铺在 `--ark-main` 白面无气泡、15px/1.72 墨字 760 列、32px 头像，用户消息改 5.5% 墨底浅中性气泡 + hairline，标题/列表/引用/代码/表格/依据/分日线建立统一层级。
+
+**需求评审**：用户价值高（对话是主界面，字体与层级决定第一观感）；证据强（用户 22:35 截图 + 真机对比）；成本低（仅新增独立 CSS 并叠加旧 rows 层，不动 `app_main.js`、不动已锁版本的旧门禁文件）；风险可控（全部规则仍限单聊 `#log`，只用 `--ark-*` token / color-mix，保留 reduced-motion 与窄窗兜底）；可验证（新增 `prove_chat_content` 20 条 + audit/verify_ui + 真机重载截图）。
+
+**改动**：
+- 新增 `hosts/desktop/features/botark_chat_content.css`（`?v=20261222a`）：在 `botark_chat_rows.css` 之后加载、作用域 `body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log`；消息列 820 居中、32px 头像 + 14 gap、助手 `.body` 透明无边框 760 列 15px/1.72 `--ark-ink` `--font-ui`；用户 `.body` `color-mix(ink 5.5%, main)` 浅中性气泡 + 墨字 + 0.5 hairline + 18px 圆角 / max-width min(78%, 600px)；正文 h1 20/28、h2 17/26、h3 15.5/24、h4 15/23 600，整行加粗引导小标题 15.5px，段落 10px，列表 22 缩进/6 行距/弱化 marker，链接 accent + 细下划线，引用中文不斜体 + accent 左线，行内 code hairline 芯片，代码块 12 圆角/30 顶条/12.5px 等宽，表格 surface 卡只留横线 13px，依据注脚独立行 + 5px 圆点 + 展开 surface 卡，分日线两条 hairline 夹日期；含 reduced-motion 与 `max-width:760px` 窄窗兜底。
+- `hosts/desktop/index.html`：紧跟 `botark_chat_rows.css` 后新增 `botark_chat_content.css?v=20261222a`（不 bump 旧版本串，避免旧门禁钉版本失效）。
+- 新增 `scripts/prove_chat_content.js`（CH-01..20：加载顺序、单聊作用域、列宽/头像、助手无气泡与 15/1.72、用户轻中性气泡、strong/标题/段落/列表/链接/引用/行内码/代码块/表格/依据/分日线、无裸色值 + reduced-motion + 窄窗）。
+
+**验证**：
+- `node scripts/prove_chat_content.js` → 20/0；`prove_chat_prose_layout` 25/0；`prove_view_coord` 109/0；`prove_image_lightbox` 17/0；`audit_style.js` 新 CSS 0 违规；`verify_ui.js hosts/desktop/features/botark_chat_content.css` → PASS 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`）。
+- 真机（重载开发版，真实数据根，测试bot 会话）：助手回复已是白面无气泡正文，首行引导句加粗、列表灰点 + 22 缩进、依据注脚为独立灰行带圆点，用户消息变浅中性圆角气泡、分日线为两条细线夹住日期；图片卡与灯箱仍正常；截图确认观感对齐主流 Agent 阅读面。
+
+**遗留 / 边界**：旧 `botark_chat_rows.css` / `botark_chat_layout.css` 保留未删（新文件后加载覆盖，旧 CP 门禁继续锁定基础规则）；用户气泡按「主流 Agent」选择浅中性风格，若后续要更深/更浅只改本 CSS 用户气泡一条；`runtime_server.js` AH-05 既有红未触碰；第 306 轮提交 `502fe2b2` 仍未推送（本轮一并尝试 push）。
