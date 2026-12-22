@@ -10992,3 +10992,21 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机（重载开发版，真实数据根，测试bot 会话）：助手回复已是白面无气泡正文，首行引导句加粗、列表灰点 + 22 缩进、依据注脚为独立灰行带圆点，用户消息变浅中性圆角气泡、分日线为两条细线夹住日期；图片卡与灯箱仍正常；截图确认观感对齐主流 Agent 阅读面。
 
 **遗留 / 边界**：旧 `botark_chat_rows.css` / `botark_chat_layout.css` 保留未删（新文件后加载覆盖，旧 CP 门禁继续锁定基础规则）；用户气泡按「主流 Agent」选择浅中性风格，若后续要更深/更浅只改本 CSS 用户气泡一条；`runtime_server.js` AH-05 既有红未触碰；第 306 轮提交 `502fe2b2` 仍未推送（本轮一并尝试 push）。
+
+---
+
+### 第 308 轮：对话列对齐收口（统一 806 列宽 + 媒体卡挂正文列）
+
+**三行结论**：第 307 轮改完字体/颜色后，用户指出「为什么都没有对齐」——真机截图里助手头像+正文列是 820 列内 46px 缩进，用户气泡右缘 820，媒体/附件卡 `max-width:860 + body 顶到列最左`，导致正文左边 580、图片卡左边 507、用户气泡右边 1443 三套边线；本轮把单聊所有行收进同一套 `--ark-chat-*` 变量（32 头像 + 14 gap + 760 正文 = 806），媒体卡缩进 46 与正文左缘对齐、卡片 fit-content 不再撑满，行内代码换行不再断成灰条。
+
+**改动**：
+- `hosts/desktop/features/botark_chat_content.css`（`?v=20261222b`）：`#log` 定义 `--ark-chat-av:32px / --ark-chat-gap:14px / --ark-chat-body:760px / --ark-chat-indent / --ark-chat-col`；助手行、用户行、文章卡、依据、分日线、流式步骤条统一用 `--ark-chat-col` / `--ark-chat-body`；头像 `margin-top:0` 与首行对齐；列表 `li` 去额外 2px 左 padding（文字统一 22 缩进）；行内 `code` 改 `white-space:normal` + `box-decoration-break:clone` 长路径换行保持圆角芯片。
+- 新增媒体/附件对齐段：`.msg.media.ark-media` 列宽跟随 `--ark-chat-col`；`> .body` `width:fit-content`、`max-width:min(calc(100% - var(--ark-chat-indent)), var(--ark-chat-body), 520px)`、`margin-left:var(--ark-chat-indent)`（左缘 = 正文文字左缘）；紧跟助手行时 `margin-top:-10px` 收紧间距；图片 `max-width:100%`。
+- `hosts/desktop/index.html`：CSS 版本串 bump 到 `20261222b`（未动其他旧版本串与门禁钉）。
+- `scripts/prove_chat_content.js`：CH-03/03b/04/06/12 改锁变量体系与对齐，新增 CH-21（媒体卡缩进/列宽/收紧间距）、CH-22（行内码分段圆角）→ 23/0。
+
+**验证**：
+- `prove_chat_content` 23/0；`audit_style` 0 违规；`verify_ui hosts/desktop/features/botark_chat_content.css` PASS 4/4（仅既有 ⚠ AH-05）；`prove_chat_prose_layout` 25/0。
+- 真机重载开发版（测试bot 会话）：助手头像与正文首行对齐、正文/依据/媒体卡左缘同在 548px 视觉线，用户气泡右缘与正文列右缘齐平；图片卡贴近上一段回复不再顶到整列最左、不再与正文脱节；长路径行内码换行两块都带圆角芯片。
+
+**遗留 / 边界**：`botark_chat_media.css` 旧 860/520 规则保留由新文件后加载覆盖（旧门禁 `prove_view_coord` 仍锁其头部规则）；未动群聊与 `#doc-pane` 阅读面；前两轮提交仍未推送（网络超时）。
