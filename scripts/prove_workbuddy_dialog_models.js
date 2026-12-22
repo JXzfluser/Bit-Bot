@@ -162,7 +162,7 @@ async function main() {
     bad("WG-04 无法解析 i18n 词典（en）");
   }
   const index = read("hosts/desktop/index.html");
-  check(index.includes("features/index.js?v=20261222d"), "WG-04 index.html 入口版本串已 bump 到 20261222d");
+  check(index.includes("features/index.js?v=20261222e"), "WG-04 index.html 入口版本串已 bump 到 20261222d");
   check(index.includes("model_center.css?v=20261222a"), "WG-04 index.html 模型中心样式版本串已 bump 到 20261222b");
 
   console.log(`\nprove_workbuddy_dialog_models: ${pass} pass, ${fail} fail`);

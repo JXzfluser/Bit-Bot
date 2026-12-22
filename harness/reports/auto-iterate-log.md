@@ -10927,3 +10927,27 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机（开发版 PID 39746，真实数据根）：旧「测试bot」会话重开不再显示 `wechat_mp {...}</tool_call:...>` 气泡，侧栏预览回到「帮我去制作一个公众号贴图」；在该旧会话再发「帮我去制作一个公众号贴图」，实时步骤只显示单行「思考中 · 已进行 2 步」→「执行工具 · 已进行 3 步」，批准「仅这一次」后正常返回 1080×1440 封面贴图卡与说明，未再出现 `web_fetch {...}` 突兀气泡或循环搜索；旧 `.ctx` 已被清洗（无 `</tool_call`）。
 
 **遗留 / 边界**：原始 `sessions.json` 中历史残渣行未删除（只在读/写路径清洗，保留取证数据）；`prove_gp96_progress`、`prove_m42_stream` 等既有红未触碰。
+
+---
+
+### 第 305 轮：图片阅读面头部一体化（返回图标 + 标题/元信息 + 缩放段控 + 保存）
+
+**三行结论**：上一轮（304）清理旧 tool_call 残渣并压缩步骤条已提交 `f4c1e2a8`（待网络恢复推送）；当前最大阻塞是图片查看页头部信息平铺、缩放工具条悬在正文顶部把图片底部挤出视口，返回/保存仍是文字胶囊；本轮目标：按 `botark-design` Skill 把阅读面头部统一为一条 52px 栏，标题分层、缩放收进胶囊段控、保存作为唯一主按钮，图片区只留画布与画框。
+
+**需求评审**：用户价值高（打开公众号贴图第一眼就是这条阅读面）；证据强（用户 21:55 截图 + 真机复测）；成本低（只改 `botark_chat_media.js/.css`、`botark_icons.js` 与 `#dp-back` 标记，不动 `app_main.js`）；风险可控（沿用既有 `#doc-pane`/`#dp-*` id 与业务监听）；可验证（`prove_view_coord` 增 MV-01/02 + 真机截图）。
+
+**改动**：
+- `index.html`：`#dp-back` 改 32px 圆形图标钮（`dp-back-ic` + 读屏 `dp-back-label`，aria/title 走 `docBack` 三语）；`botark_chat_media.css?v=20261222a`、`features/index.js?v=20261222e`（同步 10 个钉版本门禁）。
+- `features/botark_icons.js`：共享注册表新增 `minus` / `fit`，`references/icons.md` 登记。
+- `features/botark_chat_media.js`：
+  - 缩放工具条不再插进 `#dp-body`，改为插到 `#doc-pane .dp-bar` 保存钮前：`−` / 百分比（点击复位）/ `+` / 分隔线 / 适配窗口，全部 `window.__arkIcon` 图标 + 三语 title/aria；
+  - `#dp-title` 拆成 `.dp-title-main`（15/600）与 `.dp-title-meta`（12 弱文、等宽数字）：文件名 · 实际像素尺寸（`naturalWidth × naturalHeight`）· 人性化大小（152 KB），加载后回填尺寸；
+  - 离开图片或切换视频时清理头部工具条并复位缩放；同一会话画廊换图时重置图片引用与缩放（修复原先换图后工具条丢失）。
+- `features/botark_chat_media.css`：头部 52px `--ark-surface` + hairline；返回 32px 圆钮按压 `.9`；缩放胶囊段控 28px 按钮 + `--ark-hover` 槽；保存 `--ark-accent` 胶囊主按钮；图片区 `--ark-canvas` 画布 + `--ark-surface` 画框 16px 圆角 + `--ark-shadow-card`，默认适配窗口、缩放后画布可滚动（`is-zoomed`），`prefers-reduced-motion` 覆盖。
+- `scripts/prove_view_coord.js`：新增 MV-01/02 共 10 条（头部结构、图标注册表、标题分层、主按钮、画布滚动、无裸色值）；顺手修 `prove_bot_session_scope` BS-18 仍钉 `app_main.js?v=20261222b` 的旧债到 `20261222c`。
+
+**验证**：
+- `node scripts/prove_view_coord.js` → 109/0；`prove_chat_prose_layout` 25/0；`prove_bot_session_scope` 23/0；`prove_copy_contract` 16/0；`prove_hot_collect` 76/0；`prove_hot_digest` 41/0；`prove_llm_gateway` 235/0；`prove_workbuddy_dialog_models` 51/0；`prove_workbuddy_agent` 46/0；`prove_local_tool_fallback` 62/0；`prove_local_model_sync` 40/0；`prove_space_sync_ui` 91/0；`audit_style` chat_media/rows 均 0 违规；`verify_ui` PASS 4/4（仅既有 AH-05 `runtime_server.js 4479>4437`）。
+- 真机（重启开发版，真实数据根）：打开「测试bot」贴图，头部单行显示 `‹ 返回 / 公众号贴图 / cover-…png · 1080 × 1440 · 152 KB / − 100% + | 适配 / 保存`；图片完整落在画布内不再被裁；点 `+` 百分比变 125% 且画布出现滚动条；点适配窗口恢复 100%；点返回图标回到对话且头部工具条清理干净。
+
+**遗留 / 边界**：仅覆盖图片（`img`）查看器；视频/音频仍沿用原 controls 布局未改；`runtime_server.js` AH-05 既有红未触碰。

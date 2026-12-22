@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="./features/botark_issue_desk.css?v=20261221a"/>
   <link rel="stylesheet" href="./features/model_center.css?v=20261222a"/>
   <link rel="stylesheet" href="./features/cockpit.css?v=20261231d"/>
-  <link rel="stylesheet" href="./features/botark_chat_media.css?v=20261219a"/>
+  <link rel="stylesheet" href="./features/botark_chat_media.css?v=20261222a"/>
   <link rel="stylesheet" href="./features/space_sync.css?v=20261227b"/>
 <link rel="stylesheet" href="./features/platform_chrome.css?v=20261221a"/>
 </head>
@@ -1018,7 +1018,7 @@
          文档不是「临时瞥一眼的东西」，它是这一轮的成果，应该在页面里读。 -->
     <section id="doc-pane" class="doc-pane" aria-label="文档" data-i18n-aria="docPaneAria">
       <div class="dp-bar">
-        <button type="button" id="dp-back" class="dp-back" data-i18n="docBack">返回对话</button>
+        <button type="button" id="dp-back" class="dp-back" aria-label="返回对话" title="返回对话" data-i18n-aria="docBack" data-i18n-title="docBack"><span class="dp-back-ic" aria-hidden="true"></span><span class="dp-back-label" data-i18n="docBack">返回对话</span></button>
         <div class="dp-title" id="dp-title"></div>
         <span class="dp-spacer"></span>
         <button type="button" id="dp-save" class="bb-btn bb-btn-sm" data-i18n="lbSave">保存</button>
@@ -2479,7 +2479,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261222d"></script>
+  <script type="module" src="./features/index.js?v=20261222e"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────

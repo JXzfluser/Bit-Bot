@@ -186,67 +186,167 @@
     decorateExtimg(sc);
   }
 
-  /* ── 灯箱图片工具条（#dp-body.is-media > img） ─────────────────────── */
+  /* ── 灯箱图片工具条（#doc-pane .dp-bar 一体化） ─────────────────────────
+     第 305 轮：阅读面头部统一为「返回图标 + 标题/元信息 + 缩放段控 + 保存主按钮」，
+     原来独立悬在正文顶部的四颗文字胶囊收进头部胶囊槽；图片区只留画布与图片，
+     默认适配窗口、缩放时出现滚动条，不再被工具条挤掉底部。 */
   var lbZoom = 1;
+  var lbImgRef = null;
+
+  function formatBytes(n) {
+    var v = Number(n) || 0;
+    if (!v) return "";
+    if (v < 1024) return v + " B";
+    if (v < 1048576) return Math.max(1, Math.round(v / 1024)) + " KB";
+    return (v / 1048576).toFixed(1) + " MB";
+  }
+
+  function buildDpTitle(img, force) {
+    var title = document.getElementById("dp-title");
+    if (!title) return;
+    var has = !!title.querySelector(".dp-title-main");
+    var raw;
+    if (has) {
+      if (!force) return;
+      raw = title.dataset.arkMediaTitle || "";
+    } else {
+      raw = String(title.textContent || "").trim();
+      title.dataset.arkMediaTitle = raw;
+    }
+    var text = raw;
+    var bytes = "";
+    var mb = text.match(/(\d+)\s*B$/);
+    if (mb) {
+      bytes = mb[1];
+      text = text.replace(/\s*·\s*\d+\s*B$/, "").trim();
+    }
+    var parts = text.split(" · ").map(function (x) { return x.trim(); }).filter(Boolean);
+    var file = "";
+    if (parts.length > 1) file = parts.pop();
+    var lead = parts.join(" · ");
+    var main = lead || file || raw;
+    var meta = [];
+    if (lead && file) meta.push(file);
+    if (img && img.naturalWidth && img.naturalHeight) meta.push(img.naturalWidth + " × " + img.naturalHeight);
+    var bs = formatBytes(bytes);
+    if (bs) meta.push(bs);
+    title.textContent = "";
+    var tMain = document.createElement("span");
+    tMain.className = "dp-title-main";
+    tMain.textContent = main;
+    tMain.title = main;
+    var tMeta = document.createElement("span");
+    tMeta.className = "dp-title-meta";
+    tMeta.textContent = meta.join(" · ");
+    title.appendChild(tMain);
+    title.appendChild(tMeta);
+  }
+
+  function ensureLbBar(body) {
+    var pane = document.getElementById("doc-pane");
+    var head = pane && pane.querySelector(":scope > .dp-bar");
+    if (!head) return null;
+    var bar = head.querySelector(".ark-lb-bar");
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.className = "ark-lb-bar";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", T("arkLbGroup"));
+    function mkIconBtn(name, key, fn) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "ark-lb-btn";
+      b.innerHTML = icon(name, 16);
+      b.title = T(key);
+      b.setAttribute("aria-label", T(key));
+      b.addEventListener("click", fn);
+      return b;
+    }
+    var out = mkIconBtn("minus", "arkLbZoomOut", function () { setLbZoom(body, lbZoom - 0.25); });
+    var pct = document.createElement("button");
+    pct.type = "button";
+    pct.className = "ark-lb-pct";
+    pct.textContent = "100%";
+    pct.title = T("arkLbZoomReset");
+    pct.setAttribute("aria-label", T("arkLbZoomReset"));
+    pct.addEventListener("click", function () { setLbZoom(body, 1); });
+    var inc = mkIconBtn("plus", "arkLbZoomIn", function () { setLbZoom(body, lbZoom + 0.25); });
+    var sep = document.createElement("span");
+    sep.className = "ark-lb-sep";
+    sep.setAttribute("aria-hidden", "true");
+    var fit = mkIconBtn("fit", "arkLbZoomFit", function () { setLbZoom(body, 1); });
+    bar.appendChild(out);
+    bar.appendChild(pct);
+    bar.appendChild(inc);
+    bar.appendChild(sep);
+    bar.appendChild(fit);
+    var save = head.querySelector("#dp-save");
+    if (save) head.insertBefore(bar, save);
+    else head.appendChild(bar);
+    return bar;
+  }
+
+  function clearLbChrome(head) {
+    if (!head) return;
+    var old = head.querySelector(".ark-lb-bar");
+    if (old) old.remove();
+  }
 
   function applyLbZoom(body) {
     var img = body.querySelector(":scope > img.ark-lb-img");
     if (!img) return;
-    img.style.transform = "scale(" + String(Math.round(lbZoom * 100) / 100) + ")";
-    var pct = body.querySelector(".ark-lb-pct");
-    if (pct) pct.textContent = String(Math.round(lbZoom * 100)) + "%";
+    if (lbZoom === 1) img.style.transform = "";
+    else img.style.transform = "scale(" + String(Math.round(lbZoom * 100) / 100) + ")";
+    var zoomed = lbZoom !== 1;
+    if (body.classList.contains("is-zoomed") !== zoomed) body.classList.toggle("is-zoomed", zoomed);
+    var pct = document.querySelector("#doc-pane .ark-lb-pct");
+    var label = String(Math.round(lbZoom * 100)) + "%";
+    if (pct && pct.textContent !== label) pct.textContent = label;
   }
 
   function setLbZoom(body, v) {
-    lbZoom = Math.max(0.5, Math.min(3, v));
+    lbZoom = Math.max(0.5, Math.min(3, Math.round(v * 100) / 100));
     applyLbZoom(body);
   }
 
   function decorateLightbox() {
     var body = document.getElementById("dp-body");
     if (!body) return;
-    if (!body.classList.contains("is-media")) {
-      if (body.dataset.arkLb === "1") {
-        body.dataset.arkLb = "";
-        delete body.dataset.arkLb;
-      }
+    var pane = document.getElementById("doc-pane");
+    var head = pane && pane.querySelector(":scope > .dp-bar");
+    var img = body.classList.contains("is-media") ? body.querySelector(":scope > img") : null;
+    if (!img) {
+      if (lbImgRef) { lbImgRef = null; lbZoom = 1; }
+      if (body.dataset.arkLb) delete body.dataset.arkLb;
+      if (body.classList.contains("is-zoomed")) body.classList.remove("is-zoomed");
+      clearLbChrome(head);
       return;
     }
-    var img = body.querySelector(":scope > img");
-    if (!img || body.dataset.arkLb === "1") return;
-    body.dataset.arkLb = "1";
-    lbZoom = 1;
-    img.classList.add("ark-lb-img");
-    var bar = document.createElement("div");
-    bar.className = "ark-lb-bar";
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", T("arkLbGroup"));
-    function mkBtn(txt, cls, key, fn) {
-      var b = document.createElement("button");
-      b.type = "button";
-      if (cls) b.className = cls;
-      b.textContent = txt;
-      b.title = T(key);
-      b.setAttribute("aria-label", T(key));
-      b.addEventListener("click", fn);
-      return b;
+    if (lbImgRef !== img) {
+      lbImgRef = img;
+      lbZoom = 1;
+      body.dataset.arkLb = "1";
+      if (!img.classList.contains("ark-lb-img")) img.classList.add("ark-lb-img");
+      if (img.dataset.arkLbBound !== "1") {
+        img.dataset.arkLbBound = "1";
+        img.addEventListener("load", function () {
+          if (body.contains(img)) {
+            buildDpTitle(img, true);
+            applyLbZoom(body);
+          }
+        });
+      }
     }
-    var out = mkBtn("−", "", "arkLbZoomOut", function () { setLbZoom(body, lbZoom - 0.25); });
-    var pct = document.createElement("button");
-    pct.type = "button";
-    pct.className = "ark-lb-pct";
-    pct.tabIndex = -1;
-    pct.textContent = "100%";
-    pct.title = T("arkLbZoomReset");
-    pct.setAttribute("aria-label", T("arkLbZoomReset"));
-    pct.addEventListener("click", function () { setLbZoom(body, 1); });
-    var inc = mkBtn("+", "", "arkLbZoomIn", function () { setLbZoom(body, lbZoom + 0.25); });
-    var fit = mkBtn(T("arkLbZoomFit"), "", "arkLbZoomFit", function () { setLbZoom(body, 1); });
-    bar.appendChild(out);
-    bar.appendChild(pct);
-    bar.appendChild(inc);
-    bar.appendChild(fit);
-    body.insertBefore(bar, img);
+    ensureLbBar(body);
+    buildDpTitle(img, false);
+    applyLbZoom(body);
+  }
+
+  function decorateChrome() {
+    var back = document.getElementById("dp-back");
+    if (!back) return;
+    var ic = back.querySelector(".dp-back-ic");
+    if (ic && !ic.firstChild) ic.innerHTML = icon("chevron-left", 18);
   }
 
   document.addEventListener("keydown", function (ev) {
@@ -258,6 +358,7 @@
   });
 
   function boot() {
+    decorateChrome();
     var log = document.getElementById("log");
     if (log) {
       decorateAll(log);

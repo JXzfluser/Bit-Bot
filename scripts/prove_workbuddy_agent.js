@@ -131,7 +131,7 @@ function fixture() {
   }
   const indexSrc = read("hosts/desktop/index.html");
   check(indexSrc.includes("model_center.css?v=20261222a"), "WB-04 index.html 模型中心 CSS 版本串已 bump 到 20261222b");
-  check(indexSrc.includes("features/index.js?v=20261222d"), "WB-04 index.html 前端入口版本串已 bump 到 20261222d");
+  check(indexSrc.includes("features/index.js?v=20261222e"), "WB-04 index.html 前端入口版本串已 bump 到 20261222d");
 
   /* ── WB-05 WorkBuddy SSE tool_calls 归一化 ─────────────── */
   /* 真机故障：hy4flash 返回 OpenAI 嵌套 tool_calls（function.name），Host/内核读

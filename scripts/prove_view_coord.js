@@ -185,5 +185,21 @@ check(!/transition\s*:\s*all/.test(composerCssNoComments) && /prefers-reduced-mo
 });
 check(/「＋」菜单/.test(inputsSkill) && /连接应用/.test(inputsSkill) && /本地执行/.test(inputsSkill) && /麦克风/.test(inputsSkill) && /停止图标钮/.test(inputsSkill), "C-01 botark-design inputs.md 已写入新输入条布局/菜单/停止钮规范");
 
+/* ── 第 305 轮：图片阅读面头部一体化（返回图标 + 标题/元信息 + 缩放段控 + 保存） ── */
+const mediaCssNoComments = mediaCss.replace(/\/\*[\s\S]*?\*\//g, "");
+check(/id="dp-back"[^>]*data-i18n-aria="docBack"[\s\S]{0,240}dp-back-ic[\s\S]{0,200}data-i18n="docBack"/.test(html), "MV-01 返回对话改 32px 圆形图标钮（aria/title 走 docBack 三语，文案仅读屏）");
+check(/querySelector\(":scope > \.dp-bar"\)/.test(media) && /head\.insertBefore\(bar, save\)/.test(media), "MV-01 缩放工具条插入 #doc-pane .dp-bar（与返回/标题/保存同一行）");
+check(/dp-title-main/.test(media) && /dp-title-meta/.test(media) && /naturalWidth/.test(media) && /formatBytes/.test(media), "MV-01 标题拆主标题 + 元信息（文件名 · 尺寸 · 人性化大小）");
+check(/mkIconBtn\("minus"/.test(media) && /mkIconBtn\("plus"/.test(media) && /mkIconBtn\("fit"/.test(media) && /icon\("chevron-left", 18\)/.test(media), "MV-01 查看器全部动作走共享图标注册表（chevron-left / minus / plus / fit）");
+check(/minus:\s*'<path/.test(iconsJs) && /fit:\s*'<path/.test(iconsJs) && /`minus` \/ `fit`/.test(read("harness/skills/botark-design/references/icons.md")), "MV-01 注册表与 icons.md 已登记 minus / fit");
+check(/#doc-pane \.dp-bar \.ark-lb-bar \{/.test(mediaCssNoComments) && /#doc-pane \.dp-back \{[\s\S]{0,240}width:\s*32px[\s\S]{0,240}border-radius:\s*999px/.test(mediaCssNoComments), "MV-02 头部工具条是胶囊段控，返回钮 32px 圆形");
+check(/#doc-pane \.dp-title:has\(\.dp-title-main\)/.test(mediaCssNoComments) && /font-size:\s*15px[\s\S]{0,120}font-weight:\s*600/.test(mediaCssNoComments) && /font-variant-numeric:\s*tabular-nums/.test(mediaCssNoComments), "MV-02 标题 15/600 + 元信息 12 弱文等宽数字");
+check(/#doc-pane #dp-save \{[\s\S]{0,320}background:\s*var\(--ark-accent\)/.test(mediaCssNoComments), "MV-02 保存是唯一实心主按钮（accent 胶囊）");
+check(/#doc-pane \.dp-body\.is-media \{[\s\S]{0,240}overflow:\s*auto/.test(mediaCssNoComments) && /is-zoomed/.test(media), "MV-02 图片画布可滚动，缩放后不裁死");
+check(/prefers-reduced-motion:\s*reduce/.test(mediaCssNoComments) && /#doc-pane \.dp-body\.is-media > img\.ark-lb-img/.test(mediaCssNoComments), "MV-02 reduced-motion 兜底覆盖新查看器");
+const mediaHex = mediaCssNoComments.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+const mediaRgb = mediaCssNoComments.match(/\b(?:rgba?|hsla?)\(/g) || [];
+check(mediaHex.length === 0 && mediaRgb.length === 0, "MV-02 botark_chat_media.css 无裸 hex/rgb/hsl", [...mediaHex, ...mediaRgb].join(","));
+
 console.log(`\nprove_view_coord: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

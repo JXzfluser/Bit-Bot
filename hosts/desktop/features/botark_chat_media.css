@@ -294,58 +294,223 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .vo
   line-height: 1.6;
 }
 
-/* ── 8. 灯箱（#dp-body.is-media）图片工具条 ────────────────────────────── */
-body.grok-ui.ref-surface .ark-lb-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 0 0 10px;
+/* ── 8. 阅读面头部与图片查看器（#doc-pane） ─────────────────────────────
+   第 305 轮（botark-design）：头部统一为
+   [32px 圆形返回图标] [标题 15/600 + 元信息 12 弱文] [缩放段控胶囊] [保存主按钮]；
+   图片区只留画布与画框，工具条不再悬在正文顶部挤掉图片底部。 */
+body.grok-ui #doc-pane .dp-bar {
+  min-height: 52px;
+  padding: 10px 20px;
+  gap: 12px;
+  background: var(--ark-surface);
+  border-bottom: 1px solid var(--ark-hairline);
 }
 
-body.grok-ui.ref-surface .ark-lb-bar button {
+body.grok-ui #doc-pane .dp-back {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--ark-hairline-strong);
-  background: var(--ark-surface);
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane .dp-back::before { content: none; }
+
+body.grok-ui #doc-pane .dp-back:hover {
+  background: var(--ark-hover);
   color: var(--ark-ink);
+}
+
+body.grok-ui #doc-pane .dp-back:active { transform: scale(.9); }
+
+body.grok-ui #doc-pane .dp-back:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 1px;
+}
+
+body.grok-ui #doc-pane .dp-back-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.grok-ui #doc-pane .dp-back-ic svg { display: block; }
+
+body.grok-ui #doc-pane .dp-back-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.grok-ui #doc-pane .dp-title:has(.dp-title-main) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  color: var(--ark-ink);
+}
+
+body.grok-ui #doc-pane .dp-title-main {
+  max-width: 100%;
+  color: var(--ark-ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.grok-ui #doc-pane .dp-title-meta {
+  max-width: 100%;
+  color: var(--ark-ink-3);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.grok-ui #doc-pane .dp-title-meta:empty { display: none; }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+}
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
   font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
 }
 
-body.grok-ui.ref-surface .ark-lb-bar button:hover {
-  background: var(--ark-hover);
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button:hover {
+  background: var(--ark-active);
+  color: var(--ark-ink);
 }
 
-body.grok-ui.ref-surface .ark-lb-bar .ark-lb-pct {
-  min-width: 52px;
-  cursor: default;
-  border-color: transparent;
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button:active { transform: scale(.9); }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button svg { display: block; }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-pct {
+  width: 46px;
+  min-width: 46px;
+  padding: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--ark-ink-2);
 }
 
-body.grok-ui.ref-surface .ark-lb-bar .ark-lb-pct:hover {
-  background: transparent;
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-pct:hover { background: var(--ark-active); }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-sep {
+  width: 1px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0 2px;
+  background: var(--ark-hairline-strong);
 }
 
-body.grok-ui.ref-surface .ark-lb-img {
-  transform-origin: center top;
+body.grok-ui #doc-pane #dp-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane #dp-save:hover {
+  background: color-mix(in srgb, var(--ark-accent) 88%, var(--ark-ink));
+}
+
+body.grok-ui #doc-pane #dp-save:active { transform: scale(.96); }
+
+body.grok-ui #doc-pane #dp-save[hidden] { display: none; }
+
+body.grok-ui #doc-pane .dp-body.is-media {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 20px 24px 24px;
+  overflow: auto;
+  background: var(--ark-canvas);
+}
+
+body.grok-ui #doc-pane .dp-body.is-media > img.ark-lb-img,
+body.grok-ui #doc-pane .dp-body.is-media > video {
+  flex: 0 0 auto;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+  transform-origin: center center;
   transition: transform var(--ark-dur) var(--ark-ease);
 }
 
+body.grok-ui #doc-pane .dp-body.is-media > video { background: var(--ark-ink); }
+
+body.grok-ui #doc-pane .dp-body.is-media:has(> .lb-gallery) > img.ark-lb-img {
+  max-height: calc(100% - 72px);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  body.grok-ui.ref-surface .ark-lb-img,
-  body.grok-ui.ref-surface .ark-lb-bar button,
+  body.grok-ui #doc-pane .dp-body.is-media > img.ark-lb-img,
+  body.grok-ui #doc-pane .dp-bar button,
+  body.grok-ui #doc-pane .dp-back,
+  body.grok-ui #doc-pane #dp-save,
   body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button {
     transition: none;
   }
