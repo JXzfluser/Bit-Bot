@@ -11048,3 +11048,21 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - CDP 真机（重启开发版后）：失败/普通/文章/媒体会话所有行 left=458 width=806；prose/文章正文 left=504；失败行子节点 body/依据/actions/tech-note/tech 全 504；媒体卡 body 504；文章行 `rowKind=article` 网格生效 body 504；重试行 `.tr-line` 504；截图为 `artifacts/workbench-walk/310-chat-row-align.png`。
 
 **遗留 / 边界**：`botark_chat_media.js` 的 `decorateEvidence` 暂留（presenter 先搬走后它自然空跑，门禁 CP-24 仍锁其函数存在），下一轮可删并同步 gate；`botark_chat_rows.css` 仍保留旧 typography 副本（旧 CP-12..18 锁定）与 extimg/step-live，未在本轮彻底搬家；群聊 `.v16-rooms-scope` 不受影响。
+
+---
+
+### 第 311 轮：chat_row 收尾 — media 装饰器退役 evidence 搬迁与 800ms 轮询
+
+**三行结论**：第 310 轮上线后，`botark_chat_media.js` 里旧的 `decorateEvidence` 已空跑（依据注脚先被 presenter 搬到行级），且还挂着 `setInterval(..., 800)` 补扫；本轮删掉 media 的 evidence 逻辑、导出与 800ms 轮询，Markdown 外链图标仍由 MutationObserver + 首屏 `decorateAll` 处理；单聊消息行相关的 800ms 定时扫描全部清零。
+
+**改动**：
+- `hosts/desktop/features/botark_chat_media.js`：删 `decorateEvidence` 函数、三处调用、`__bbArkChatMedia.decorateEvidence` 导出；删 `setInterval(decorateEvidence+decorateExtimg, 800)`；保留 `decorateExtimg` 与媒体卡 `decorate`，MutationObserver 仍监听新增节点。
+- `hosts/desktop/index.html`：`features/index.js?v=20261223a → 20261223b`（带动导入的 feature 模块缓存刷新），同步更新所有钉该版本串的门禁。
+- `scripts/prove_chat_prose_layout.js`：CP-24 改为锁 presenter `moveEvidence` + media 不再出现 `decorateEvidence|msg-evidence|setInterval`。
+- `scripts/prove_chat_row.js`：新增 CR-16 锁「media 退役 evidence + 800ms 轮询，保留 decorateExtimg」→ 16 条。
+
+**验证**：
+- `prove_chat_row` 16/0、`prove_chat_content` 25/0、`prove_chat_prose_layout` 25/0、`prove_chat_tool_leak` 28/0、`prove_view_coord` 109/0、`prove_image_lightbox` 17/0、`prove_hot_collect` 76/0、`prove_hot_digest` 41/0、`prove_llm_gateway` 235/0、`prove_local_model_sync` 40/0、`prove_local_tool_fallback` 62/0、`prove_space_sync_ui` 91/0、`prove_workbuddy_agent` 46/0、`prove_workbuddy_dialog_models` 51/0；`audit_style` 0 违规；`verify_ui` 4/4（仅既有 ⚠ AH-05）。
+- CDP 真机重载：`__bbArkChatMedia.decorateEvidence` 已不存在；失败/文章会话 `rowKind`、依据注脚仍由 presenter 放在行级（`evDirect:true`），文章正文 left=504 不变。
+
+**遗留 / 边界**：`botark_chat_rows.css` 还保留旧 typography 副本（旧 CP-14..18 锁旧值），下一轮若要彻底单一排版 owner，需要同步重写 CP-14..18 到 `botark_chat_content.css`；群聊未动。

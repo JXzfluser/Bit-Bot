@@ -66,7 +66,7 @@ check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index
 check("CP-10",
   /features\/botark_chat_rows\.css\?v=20261222a/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
-  /features\/index\.js\?v=20261223a/.test(html),
+  /features\/index\.js\?v=20261223b/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");
 check("CP-11", /features\/botark_article_card\.css[^>]*>\s*[\s\S]{0,200}features\/botark_chat_rows\.css/.test(html),
   "载入顺序：botark_article_card.css 在 botark_chat_rows.css 之前（第 272 轮覆盖写在 rows）");
@@ -151,14 +151,15 @@ check("CP-23", badRows.length === 0 && badAc.length === 0,
 
 /* ── CP-08 第 296 轮：依据注脚独立行 + Markdown 图片外链卡片 ── */
 const chatMedia = read("hosts/desktop/features/botark_chat_media.js");
+const rowJs311 = read("hosts/desktop/features/botark_chat_row.js");
 check("CP-24",
-  /function decorateEvidence\(sc\)/.test(chatMedia) &&
-  /querySelectorAll\("\.msg\.assistant\.ark-row > \.body > \.msg-evidence"\)/.test(chatMedia) &&
-  /msg\.insertBefore\(ev, meta\)/.test(chatMedia) &&
-  /decorateEvidence\(sc\)/.test(chatMedia) &&
+  /function moveEvidence\(el\)/.test(rowJs311) &&
+  /querySelector\(":scope > \.body > \.msg-evidence"\)/.test(rowJs311) &&
+  /el\.insertBefore\(ev, body\.nextSibling\)/.test(rowJs311) &&
+  !/decorateEvidence|msg-evidence/.test(chatMedia) && !/setInterval/.test(chatMedia) &&
   /> \.msg\.assistant\.ark-row > \.msg-evidence \{[^}]*grid-row:\s*2/.test(rowCss) &&
   /:has\(> \.msg-evidence\) > \.msg-actions\.ark-row-meta \{ grid-row: 3; \}/.test(rowCss),
-  "依据注脚从气泡内移到 .msg 独立行（grid-row 2），meta 顺延到第 3 行");
+  "依据注脚由 chat_row presenter 搬到 .msg 独立行（grid-row 2），meta 顺延到第 3 行；media 装饰器不再重复管/不再轮询");
 check("CP-25",
   /\.md-extimg \{[^}]*border:\s*1px solid var\(--ark-hairline\)/.test(rowsCss) &&
   /\.md-extimg-alt \{[^}]*text-overflow:\s*ellipsis/.test(rowsCss) &&

@@ -42,12 +42,14 @@ ok("CR-09 app_main 行数守住 AH-05 基线 25,700", appMain.split("\n").length
 ok("CR-10 features/index.js 改为 import botark_chat_row.js，旧 rows.js 已退场", /import "\.\/botark_chat_row\.js";/.test(indexJs) && !/import "\.\/botark_chat_rows\.js";/.test(indexJs) && !fs.existsSync(path.join(ROOT, "hosts/desktop/features/botark_chat_rows.js")));
 ok("CR-11 index.html 最后加载 botark_chat_row.css，content/features 版本串已 bump", (() => {
   const row = html.indexOf("botark_chat_row.css?v=20261223a");
-  return row > html.indexOf("botark_image_lightbox.css") && html.indexOf("botark_chat_content.css?v=20261223a") > 0 && html.includes("features/index.js?v=20261223a");
+  return row > html.indexOf("botark_image_lightbox.css") && html.indexOf("botark_chat_content.css?v=20261223a") > 0 && html.includes("features/index.js?v=20261223b");
 })());
 ok("CR-12 botark_chat_row.css 是行级形状 owner（含列宽/失败卡/依据/meta 行号）", /--ark-chat-col: calc\(var\(--ark-chat-indent\) \+ var\(--ark-chat-body\)\)/.test(rowCss) && /\.msg\.assistant\.turn-failed > \.body/.test(rowCss) && /\.msg\.assistant\.ark-row > \.msg-evidence/.test(rowCss) && /:has\(> \.msg-evidence\) > \.msg-actions\.ark-row-meta \{ grid-row: 3; \}/.test(rowCss));
 ok("CR-13 content.css 只留正文排版，不再持有列宽/气泡/失败卡", !/--ark-chat-av:/.test(contentCss) && !/--ark-chat-col:/.test(contentCss) && !/\.msg\.assistant\.turn-failed/.test(contentCss) && /\.bb-md h1 \{/.test(contentCss));
 ok("CR-14 旧灰气泡/深色用户胶囊已从 layout.css / rows.css 删除", !/background: var\(--ark-obsidian\)/.test(layoutCss) && !/\.msg\.assistant\.ark-row > \.body[^{}]*\{[^}]*background: color-mix\(in srgb, var\(--ark-ink\) 6%, transparent\)/.test(rowsCss) && !/\.msg\.user > \.body[^{}]*\{[^}]*background: var\(--ark-obsidian\)/.test(layoutCss));
 ok("CR-15 行级形态只用 --ark-* token / color-mix（无裸色值）", !/#[0-9a-fA-F]{3,8}\b/.test(rowCss) && !/rgba?\(/.test(rowCss));
+const mediaJs = read("hosts/desktop/features/botark_chat_media.js");
+ok("CR-16 media 装饰器退役 evidence 搬迁与 800ms 轮询（单聊行零 setInterval）", !/decorateEvidence|msg-evidence/.test(mediaJs) && !/setInterval/.test(mediaJs) && /function decorateExtimg/.test(mediaJs));
 
 console.log(`\nprove_chat_row: PASS=${pass} FAIL=${fail}`);
 process.exit(fail ? 1 : 0);

@@ -119,24 +119,9 @@
     }
   }
 
-  /* 第 296 轮：对话内容阅读增强（仍只做渲染后装饰，不改 app_main / 业务监听）
-     - 「依据」注脚原本塞在 .body 气泡里，长回复会像正文尾巴；挪到 .ark-row 网格的独立一行（气泡下、meta 上）。
-     - Markdown 图片降级成 a.md-extimg 外链卡片后，给左侧图标槽填上 registry 里的 image 图标（不加载远端图）。 */
-  function decorateEvidence(sc) {
-    if (!sc || !sc.querySelectorAll) return;
-    var list = sc.querySelectorAll(".msg.assistant.ark-row > .body > .msg-evidence");
-    for (var i = 0; i < list.length; i++) {
-      var ev = list[i];
-      var body = ev.parentNode;
-      var msg = body && body.parentNode;
-      if (!msg || !msg.classList || !msg.classList.contains("ark-row")) continue;
-      var meta = msg.querySelector(":scope > .msg-actions");
-      if (meta) msg.insertBefore(ev, meta);
-      else msg.appendChild(ev);
-      ev.dataset.arkEv = "1";
-    }
-  }
-
+  /* 第 296 轮：Markdown 图片降级成 a.md-extimg 外链卡片后，给左侧图标槽填上 registry 里的
+     image 图标（不加载远端图）。第 311 轮：依据注脚搬迁归 botark_chat_row.js presenter，
+     这里不再重复管 evidence，也不再挂 800ms 轮询。 */
   function decorateExtimg(sc) {
     if (!sc || !sc.querySelectorAll) return;
     var list = sc.querySelectorAll("a.md-extimg");
@@ -176,13 +161,11 @@
     if (!sc) return;
     if (sc.classList && sc.classList.contains("msg")) {
       decorate(sc);
-      decorateEvidence(sc);
       decorateExtimg(sc);
       return;
     }
     var list = sc.querySelectorAll ? sc.querySelectorAll(".msg.media") : [];
     for (var i = 0; i < list.length; i++) decorate(list[i]);
-    decorateEvidence(sc);
     decorateExtimg(sc);
   }
 
@@ -373,13 +356,10 @@
               else if (n.querySelectorAll) decorateAll(n);
             }
           }
-          decorateEvidence(log);
           decorateExtimg(log);
         }).observe(log, { childList: true, subtree: true });
       } catch (_) { /* 无 MutationObserver 时首屏 decorateAll 仍生效 */ }
     }
-    /* 行重排（ark-row）与注脚挂载可能不同拍：低频补扫一次，幂等且只动未处理的节点。 */
-    setInterval(function () { decorateEvidence(log); decorateExtimg(log); }, 800);
     var pane = document.getElementById("doc-pane");
     if (pane) {
       try {
@@ -395,7 +375,6 @@
   window.__bbArkChatMedia = {
     decorate: decorate,
     decorateAll: function () { decorateAll(null); },
-    decorateEvidence: function () { decorateEvidence(document.getElementById("log")); },
     decorateExtimg: function () { decorateExtimg(document.getElementById("log")); },
     decorateLightbox: decorateLightbox,
   };
