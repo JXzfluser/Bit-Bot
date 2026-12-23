@@ -11066,3 +11066,22 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - CDP 真机重载：`__bbArkChatMedia.decorateEvidence` 已不存在；失败/文章会话 `rowKind`、依据注脚仍由 presenter 放在行级（`evDirect:true`），文章正文 left=504 不变。
 
 **遗留 / 边界**：`botark_chat_rows.css` 还保留旧 typography 副本（旧 CP-14..18 锁旧值），下一轮若要彻底单一排版 owner，需要同步重写 CP-14..18 到 `botark_chat_content.css`；群聊未动。
+
+---
+
+### 第 312 轮：chat_row 收尾 — rows.css 旧 typography 副本清零，content.css 成正文排版唯一 owner
+
+**三行结论**：删掉 `botark_chat_rows.css` 第 216–425 行残留的旧排版副本（用户 pre-wrap / 旧文章 host 82%/720 / 旧 `.bb-md` p、h1-h4、列表、表格、代码块），这些规则此前已被新 `botark_chat_row.css` + `botark_chat_content.css` 覆盖；把用户原样文本规则并入 row.css 用户气泡块，把表格/代码块仍依赖的结构位（全格线归零、只留横线、hover、代码块顶条 `::before` 绝对定位与语言/复制钮定位）承接进 content.css；`prove_chat_prose_layout` CP-12..18 全部改锁新 owner 与现值。
+
+**改动**：
+- `hosts/desktop/features/botark_chat_rows.css`（500→291 行，`!important` 142→64）：删旧 typography 大块，仅保留引用条、时间操作、Markdown 外链与实时步骤胶囊。
+- `hosts/desktop/features/botark_chat_row.css`：用户 `.bb-user-text` 补回 `white-space: pre-wrap !important / overflow-wrap: anywhere / word-break: break-word / text-align: left` 与 `a { color: inherit }`。
+- `hosts/desktop/features/botark_chat_content.css`：追加第 312 轮结构位（表格 `width:100% / border-collapse / th td border:0 / 仅横线 / hover`，代码块 `position:relative / ::before 绝对定位 / lang·copy 定位与交互`），保证删旧副本后表格与代码块视觉不回退。
+- `hosts/desktop/index.html`：`chat_rows / chat_content / chat_row` 三个 CSS 查询串统一 `?v=20261223b`；`prove_chat_row.js`、`prove_chat_content.js`、`prove_chat_prose_layout.js` 版本与 CP-12..18/CP-10 同步改锁新 owner（CP-12 锁 row.css pre-wrap、CP-13 锁 row.css 100%/--ark-chat-body/去气泡、CP-14..18 锁 content.css 新值与结构位）。
+- 度量：本轮 rows.css 500→291 行、`!important` 142→64；当前 5 个 chat CSS 合计 1874 行 / 474 个 `!important`。
+
+**验证**：
+- `prove_chat_row` 16/0、`prove_chat_content` 25/0、`prove_chat_prose_layout` 25/0、`prove_chat_tool_leak` 28/0、`prove_view_coord` 109/0、`prove_image_lightbox` 17/0、`prove_cockpit` 187/0、`prove_bot_session_scope` 23/0、`prove_hot_collect` 76/0、`prove_hot_digest` 41/0、`prove_llm_gateway` 235/0、`prove_local_model_sync` 40/0、`prove_local_tool_fallback` 62/0、`prove_space_sync_ui` 91/0、`prove_workbuddy_agent` 46/0、`prove_workbuddy_dialog_models` 51/0；`audit_style` 0 违规；`verify_ui` 4/4（唯一 ⚠ 为既有 AH-05 `runtime_server.js 4479>4437`）。
+- CDP 真机重载（`?v=20261223b` 生效）：文章会话消息行 left=458 width=806，正文 left=504 width=760，段落 pre-wrap；失败会话 user/prose/failure 行同步 458/806，失败卡 body 与行级依据均 504；截图 `artifacts/workbench-walk/312-rows-cleanup.png`。
+
+**遗留 / 边界**：`botark_chat_rows.css` 仍留 `.md-extimg` 与 `#agent-step-live`（尚未迁入 row/content）；本地 3 个提交（310/311/312）仍待 push（GitHub 网络恢复后推送）。

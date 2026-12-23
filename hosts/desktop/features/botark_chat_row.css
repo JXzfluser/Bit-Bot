@@ -99,6 +99,10 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
   grid-column: 1 / -1;
   grid-row: 1;
   justify-self: end;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: left;
   width: fit-content !important;
   max-width: min(78%, 600px) !important;
   margin: 0 !important;
@@ -117,6 +121,9 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .body.bb-md :is(p, li, strong, em, code, a) {
   color: inherit !important;
   font-weight: inherit !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .body.bb-user-text a {
+  color: inherit;
 }
 
 /* ── 4b. 媒体 / 附件卡：挂在正文列左边缘，不再顶到整个消息列最左边 ─────── */

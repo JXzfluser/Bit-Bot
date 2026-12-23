@@ -64,7 +64,9 @@ const html = read("hosts/desktop/index.html");
 const feIndex = read("hosts/desktop/features/index.js");
 check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index.js 导入 chat_user_text.js");
 check("CP-10",
-  /features\/botark_chat_rows\.css\?v=20261222a/.test(html) &&
+  /features\/botark_chat_rows\.css\?v=20261223b/.test(html) &&
+  /features\/botark_chat_content\.css\?v=20261223b/.test(html) &&
+  /features\/botark_chat_row\.css\?v=20261223b/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
   /features\/index\.js\?v=20261223b/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");
@@ -75,48 +77,52 @@ check("CP-11", /features\/botark_article_card\.css[^>]*>\s*[\s\S]{0,200}features
 const rowsCss = read("hosts/desktop/features/botark_chat_rows.css");
 const rowCss = read("hosts/desktop/features/botark_chat_row.css");
 const stripCss = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
-const rowsCode = stripCss(rowsCss);
-const c01 = /#log > \.msg\.user > \.body\.bb-user-text \{[^}]*white-space:\s*pre-wrap !important/.test(rowsCode);
-check("CP-12", c01, "用户气泡 .bb-user-text：white-space: pre-wrap（换行原样保留）");
-const c02 = /\.msg\.assistant\.ark-row\.ark-row--article > \.body\.ark-ac-host[^{]*\{[^}]*background:\s*none !important[^}]*\}/.test(rowsCode) &&
-  /\.msg\.assistant\.ark-row\.ark-row--article > \.body\.ark-ac-host[\s\S]{0,400}?width:\s*min\(82%, 720px\) !important/.test(rowsCode);
-check("CP-13", c02, "文章卡外层 .body：去 6% 气泡底 + 宽度 min(82%, 720px)（不再气泡套卡片）");
-const prose = rowsCode.slice(rowsCode.indexOf("#log > .msg.user > .body.bb-user-text"));
-check("CP-14", /\.bb-md p \{[^}]*margin:\s*4px 0 !important[^}]*white-space:\s*pre-wrap !important/.test(prose),
-  "段落：4px 段距 + pre-wrap（单换行不塌成空格）");
-check("CP-15",
-  /\.bb-md h1 \{ margin: 12px 0 6px !important; font-size: 16px !important; line-height: 24px !important; \}/.test(prose) &&
-  /\.bb-md h2 \{ margin: 10px 0 4px !important; font-size: 15px !important; line-height: 20px !important; \}/.test(prose) &&
-  /\.bb-md h3 \{ margin: 8px 0 4px !important; font-size: 14px !important; line-height: 20px !important; \}/.test(prose),
-  "标题阶梯 = BotArk（h1 16/24、h2 15/20、h3 14/20）且压过 ui_v16 的 !important");
-check("CP-16", /\.bb-md p:has\(> strong:only-child\) \{[^}]*margin-top:\s*12px !important/.test(prose),
-  "整行加粗（**卡在哪**）按小标题留白");
-const ruleAt = (code, marker) => {
-  const i = code.indexOf(marker);
+const rowCode = stripCss(rowCss);
+const contentCode = stripCss(read("hosts/desktop/features/botark_chat_content.css"));
+const rowRule = (sel) => {
+  const i = rowCode.indexOf(sel);
   if (i < 0) return "";
-  const j = code.indexOf("}", i);
-  return code.slice(i, j < 0 ? undefined : j);
+  const j = rowCode.indexOf("}", i);
+  return rowCode.slice(i, j < 0 ? undefined : j);
 };
-const tw = ruleAt(prose, "#log .bb-md .md-tablewrap {");
-const tb = ruleAt(prose, "#log .bb-md table.md-table {");
-const tcell = ruleAt(prose, "#log .bb-md table.md-table th,\nbody.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table td {");
-const th = ruleAt(prose, "#log .bb-md table.md-table th {");
+const c01 = /#log > \.msg\.user > \.body\.bb-user-text \{[^}]*white-space:\s*pre-wrap !important/.test(rowCode);
+check("CP-12", c01, "用户气泡 .bb-user-text：white-space: pre-wrap（换行原样保留，归 chat_row.css）");
+const articleHost = rowRule(".ark-row--article > .body.ark-ac-host.bb-md {");
+const c02 = /width:\s*100% !important/.test(articleHost) &&
+  /max-width:\s*var\(--ark-chat-body\) !important/.test(articleHost) &&
+  /padding:\s*0 !important/.test(articleHost) &&
+  /background:\s*transparent !important/.test(articleHost);
+check("CP-13", c02, "文章卡外层 .body：去气泡底 + 宽度 100%/--ark-chat-body 对齐正文列（不再 82%/720）");
+check("CP-14",
+  /#log \.bb-md p \{[^}]*margin:\s*10px 0 !important[^}]*line-height:\s*inherit !important[^}]*white-space:\s*pre-wrap !important/.test(contentCode),
+  "段落：10px 段距 + 继承行高 + pre-wrap（content.css 独占）");
+check("CP-15",
+  /#log \.bb-md h1 \{ margin: 22px 0 10px !important; font-size: 20px !important; line-height: 28px !important; \}/.test(contentCode) &&
+  /#log \.bb-md h2 \{ margin: 20px 0 8px !important; font-size: 17px !important; line-height: 26px !important; \}/.test(contentCode) &&
+  /#log \.bb-md h3 \{ margin: 16px 0 6px !important; font-size: 15\.5px !important; line-height: 24px !important; \}/.test(contentCode) &&
+  /#log \.bb-md h4 \{ margin: 14px 0 4px !important; font-size: 15px !important; line-height: 23px !important; \}/.test(contentCode),
+  "标题阶梯（content.css）：h1 20/28、h2 17/26、h3 15.5/24、h4 15/23");
+check("CP-16", /#log \.bb-md p:has\(> strong:only-child\) \{[^}]*margin-top:\s*18px !important/.test(contentCode),
+  "整行加粗（**卡在哪**）按小标题留白");
 check("CP-17",
-  /border-radius:\s*12px/.test(tw) &&
-  /border:\s*0 !important/.test(tcell) && /padding:\s*6px 12px !important/.test(tcell) &&
-  /border-bottom:\s*1px solid var\(--ark-hairline\) !important/.test(th) &&
-  /font-variant-numeric:\s*tabular-nums/.test(tb) && /font-size:\s*12\.5px !important/.test(tb) && /font-size:\s*12\.5px !important/.test(th),
-  "表格：圆角 12 卡片 + 只留横线（无全格线）+ 12.5px tabular-nums");
-const pre = ruleAt(prose, "#log .bb-md pre.bb-codeblock {");
-const preBefore = ruleAt(prose, "#log .bb-md pre.bb-codeblock::before {");
-const lang = ruleAt(prose, "#log .bb-md pre.bb-codeblock .bb-codeblock-lang {");
-const copy = ruleAt(prose, "#log .bb-md pre.bb-codeblock .bb-codeblock-copy {");
+  /\.md-tablewrap \{[^}]*margin:\s*14px 0 !important[^}]*border-radius:\s*12px !important[^}]*background:\s*var\(--ark-surface\) !important/.test(contentCode) &&
+  /table\.md-table \{[^}]*font-variant-numeric:\s*tabular-nums/.test(contentCode) &&
+  /table\.md-table \{[^}]*font-size:\s*13px !important/.test(contentCode) &&
+  /table\.md-table td \{[^}]*padding:\s*8px 12px !important/.test(contentCode) &&
+  /table\.md-table th,\nbody[^{]*table\.md-table td \{[^}]*border:\s*0 !important/.test(contentCode) &&
+  /table\.md-table th \{[^}]*border-bottom:\s*1px solid var\(--ark-hairline\) !important/.test(contentCode) &&
+  /table\.md-table th \{[^}]*font-size:\s*12\.5px !important/.test(contentCode),
+  "表格：圆角 12 卡片 + 只留横线（无全格线）+ 13px 正文 / 12.5px 表头 tabular-nums");
 check("CP-18",
-  /padding:\s*36px 12px 10px !important/.test(pre) && /border-radius:\s*12px !important/.test(pre) &&
-  /height:\s*28px/.test(preBefore) && /border-bottom:\s*1px solid/.test(preBefore) &&
-  /font-size:\s*11px/.test(lang) && /text-transform:\s*lowercase/.test(lang) &&
-  /font-size:\s*11px/.test(copy) && /position:\s*absolute/.test(copy),
-  "代码块：12px 卡 + 顶部 28px 工具条（11px 语言名 / 复制 ghost 钮）");
+  /pre\.bb-codeblock \{[^}]*margin:\s*14px 0 !important[^}]*padding:\s*40px 14px 12px !important[^}]*border-radius:\s*12px !important/.test(contentCode) &&
+  /pre\.bb-codeblock \{[^}]*font-size:\s*12\.5px !important[^}]*line-height:\s*1\.65 !important/.test(contentCode) &&
+  /pre\.bb-codeblock::before \{[^}]*height:\s*30px/.test(contentCode) &&
+  /pre\.bb-codeblock::before \{[^}]*position:\s*absolute/.test(contentCode) &&
+  /bb-codeblock-lang \{[^}]*left:\s*14px[^}]*height:\s*30px[^}]*line-height:\s*30px[^}]*font-size:\s*11px[^}]*letter-spacing:\s*0\.02em/.test(contentCode) &&
+  /bb-codeblock-lang \{[^}]*text-transform:\s*lowercase/.test(contentCode) &&
+  /bb-codeblock-copy \{[^}]*top:\s*4px[^}]*right:\s*8px[^}]*height:\s*22px[^}]*padding:\s*0 8px[^}]*border-radius:\s*6px/.test(contentCode) &&
+  /bb-codeblock-copy \{[^}]*position:\s*absolute/.test(contentCode),
+  "代码块：12px 卡 + 顶部 30px 工具条（11px 语言名 / 复制 ghost 钮），结构位随排版同归 content.css");
 
 /* ── CP-06 文章卡 ──────────────────────────────────────────────────── */
 const acJs = read("hosts/desktop/features/botark_article_card.js");
@@ -131,7 +137,7 @@ check("CP-21",
   /\.ark-ac\.is-collapsible:not\(\.is-expanded\) \.ark-ac-body \{[^}]*max-height:\s*340px/.test(acCss) &&
   !/\.ark-ac:not\(\.is-expanded\) \.ark-ac-body \{/.test(acCss),
   "文章卡 CSS：限高只作用于可折叠卡（短报告不再被截断且无展开钮）");
-check("CP-22", /\.ark-ac \{[\s\S]{0,180}max-width:\s*100%/.test(acCss), "文章卡自身 max-width:100%（宽度交给外层 host 的 82%/720）");
+check("CP-22", /\.ark-ac \{[\s\S]{0,180}max-width:\s*100%/.test(acCss), "文章卡自身 max-width:100%（宽度交给外层 host 的 --ark-chat-body 列）");
 
 /* ── CP-07 样式合规（只扫本轮动过的两个 CSS；规则同 audit_style.js） ── */
 function rawColorViolations(src) {
