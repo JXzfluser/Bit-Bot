@@ -11085,3 +11085,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - CDP 真机重载（`?v=20261223b` 生效）：文章会话消息行 left=458 width=806，正文 left=504 width=760，段落 pre-wrap；失败会话 user/prose/failure 行同步 458/806，失败卡 body 与行级依据均 504；截图 `artifacts/workbench-walk/312-rows-cleanup.png`。
 
 **遗留 / 边界**：`botark_chat_rows.css` 仍留 `.md-extimg` 与 `#agent-step-live`（尚未迁入 row/content）；本地 3 个提交（310/311/312）仍待 push（GitHub 网络恢复后推送）。
+
+---
+
+### 第 313 轮：skill 进化（darwin-skill 3.0）— botark-design 已合入，wechat-writer 三轮全回滚
+
+**三行结论**：装上 darwin-skill 3.0（`.agents/skills/darwin-skill`，E0/E1/E2/E3 证据阶梯 + 盲评实跑棘轮 + git revert 回滚），botark-design 进 1 保留 2 回滚、总分 71.5→80.8、已合入本分支；wechat-writer 基线 82.6（对裸跑 2 胜 0 平 0 负、检查项 9/9）、3 轮改动（2 次单点 + 1 次探索性重写）全部撤退，最终版与 `09eb98f6` 逐字节一致；测试集作为资产入库。
+
+**改动**：
+- 新增评测资产：`harness/skills/botark-design/test-prompts.json`、`harness/skills/botark-design/trigger-tests.json`、`harness/skills/wechat-writer/test-prompts.json`（各 2 dev + 2 holdout，checks 写可核对的结果不写过程）。
+- botark-design：保留轮 `15748eb1`（参考文件读取改为「改什么→读哪份」路由），合入后为 `1041663e`；回滚 2 轮。
+- wechat-writer（本轮，全部 revert，无净改动）：
+  - 轮 1 `f8a280df` 统一标题阈值 ≤22 字 → `0e8da248` revert：1 胜 1 平 0 负、检查项 9→9、+2% 体积。
+  - 轮 2 `9145c792`「第一……第二」只禁连用并列枚举 → `756d3394` revert：0 胜 1 平 1 负、9→9、+3%。
+  - 轮 3 `95cfe698` 探索性重写：标题/字数/禁用词三处口径合并成 12 行判定表、删第 14–52 与 91–129 行重复段，**体积 9275→6799 B（−27%）** → `e87c2d6e` revert：0 胜 0 平 2 负；检查项仍 9/9，但新版成稿出现 5 处 `[src:brief.facts]` 机器标记（判定表把「`数据来源：` 或就近 `[src:…]`」抬成主选项），2 位评委判「不能直接粘进草稿箱」。
+
+**验证**：
+- E0：`python3 .agents/skills/darwin-skill/scripts/darwin.py check harness/skills/wechat-writer` → 0 错 0 警 0 提示（127 行 / description 58 字符）；botark-design 同法 0/0/0。
+- E1：wechat-writer 维度 1–7、9 加权 59.6/77；E2：dev 实跑 3 轮 ×2 条 ×2 版 = 12 个执行者，盲评 10 票（基线 1 + 每轮 3）。
+- `darwin.py tally` 三轮裁决均为 revert；results.tsv 记 6 行（baseline / 轮1 / 轮2 / final / 轮3 / final）。
+- 分支 `auto-optimize/20261223-2247` 净 diff 为 0，已删除；`cmp` 校验 SKILL.md 与 `09eb98f6` 版本逐字节一致。
+
+**遗留 / 边界**：E3 真机未验证（写公众号草稿箱需真实登录态，未授权代跑）；测试集各只有 4 条（2 dev + 2 holdout），两条 dev 上两版检查项全部打平、16 票全是 slight，已无区分度；dim2（标题三套阈值 / 字数口径未定义 / 禁枚举与序数词冲突）仍是最大加权短板，结论是**文档层已到瓶颈，需要更难的测试**才能继续棘轮。裸跑对照组不纯（环境里装有同名 wechat-writer skill）。报告与成果卡片在 `/tmp/darwin-wechat-20261223-2235/{report.md,card.html}`（临时目录，未入库）。
