@@ -11,7 +11,7 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 
 ## 快速路径（按这个顺序做，别跳）
 
-1. **读**：本文件 + 按需 `references/layout.md` / `components.md` / `inputs.md` / `icons.md` / `motion.md` / `tokens.md`。
+1. **读**：本文件 + 按「改什么 → 读哪份」查 `references/`（拿不准再读全量）：颜色 / 字号 / 圆角 / 阴影 / 变量 → `tokens.md`；壳层 / 头部 / 内容列 / 窄窗 → `layout.md`；按钮 / 卡片 / 弹窗 / 徽章 / 分段 / 提示条 → `components.md`；搜索胶囊 / 表单 / 对话输入条 → `inputs.md`；图标 / 注册表 → `icons.md`；弹簧 / 时长 / 按压 / 减弱动效 → `motion.md`；新增 IPC / 模块边界 → `architecture.md`；交付走查 / 已知错例 → `checklist.md`。
 2. **改**：`hosts/desktop/features/<feature>.js|.css` 独立模块；图标一律 `window.__arkIcon(name, size)`；文字三语进 `i18n_dict.js`；同步升 `index.html` 的 `?v=`。
 3. **验**：`node harness/skills/botark-design/scripts/verify_ui.js`（一条命令跑完 audit_style + copy_contract + architecture_health + desktop_start；加 `--full` 连 `prove_content_workbench` / `moon test` / `gate --all` 一起跑）。
 
@@ -36,8 +36,8 @@ description: BotArk 的页面布局、样式语言（Sand：浅底白面、单�
 
 ## 每轮 UI 改动流程
 
-1. **读材料**：本文件 + 按需读 `references/tokens.md`、`layout.md`、`components.md`、`inputs.md`、`motion.md`、`architecture.md`。
-2. **先盘点再动手**：在 `hosts/desktop/` 找现有 token、同类组件与既有约定，能复用就不新造；新增 CSS 放 `hosts/desktop/features/<feature>.css`，按需从 `assets/sand-tokens.css` 取补充 token，不改旧大文件风格。
+1. **读材料**：本文件 + 按快速路径的「改什么 → 读哪份」表读对应 reference，只读相关的那几份。
+2. **先盘点再动手**：在 `hosts/desktop/` 找现有 token、同类组件与既有约定，能复用就不新造；新增 CSS 放 `hosts/desktop/features/<feature>.css`；缺 `--ark-*` 补充 token 时从 `assets/sand-tokens.css` 取（明暗两套已配好）；不改旧大文件风格。
 3. **先写全状态**：正常态之外还要有 loading / 空态 / 受限态 / 错误态；空态 = 虚线卡 + 一句人话 + 一个主 CTA。
 4. **排结构**：照 `references/layout.md` 的壳层、头部、内容列、卡片网格；不要自创边距。
 5. **写样式**：值从 `references/tokens.md` 抄；只用 `var(--…)`；新增 token 必须同时给 light/dark 两个值。
