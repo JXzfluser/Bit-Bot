@@ -153,41 +153,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #v16-chat-head#v16-
 }
 
 /* ── 3. 对话气泡（BotArk MessageBubble） ────────────────────────────────── */
-/* 用户：墨水胶囊（浅色墨底浅字 / 深色浅底深字），四角 18px 无尾巴 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user > .body,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user.room-user > .body,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user > .body.bb-md {
-  background: var(--ark-obsidian) !important;
-  color: var(--ark-canvas) !important;
-  border-radius: 18px !important;
-  padding: 10px 14px !important;
-  max-width: min(78%, 560px) !important;
-  box-shadow: none !important;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.user .body.bb-md :is(p, li, strong, em, code) {
-  color: inherit !important;
-}
-/* 助手（单聊）：6% 墨底气泡 + 18px 圆角 + 14px/24 正文（BotArk bg-bubble） */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md {
-  background: color-mix(in srgb, var(--ark-ink) 6%, transparent) !important;
-  color: var(--ark-ink) !important;
-  border-radius: 18px !important;
-  padding: 10px 14px !important;
-  width: fit-content !important;
-  max-width: min(78%, 640px) !important;
-  box-shadow: none !important;
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md > :first-child { margin-top: 0; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md > :last-child { margin-bottom: 0; }
-/* 单一助手气泡里表格/代码不撑破 78% 列宽 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md pre,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .msg.assistant > .body.bb-md .md-tablewrap {
-  max-width: 100%;
-  overflow-x: auto;
-}
+/* 第 310 轮：单聊用户/助手气泡形状已迁到 botark_chat_row.css（row owner），此处不再叠旧气泡。 */
 /* 助手头像收成 28px 圆（BotArk MessageList 的 w-7 rounded-full 头像位） */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main #log .msg.assistant .msg-grok-avatar {
   border-radius: 999px !important;

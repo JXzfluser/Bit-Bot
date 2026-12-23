@@ -2100,56 +2100,14 @@
       return card;
     }
 
-    /* 第 140 轮（H-01）：失败轮的技术详情与已完成步骤收进可展开区域；
-       正文只留白话收尾，不把 kernel_timeout 原始英文铺在对话里。 */
-    function turnStepPlain(category) {
-      const c = String(category || "");
-      if (c === "model_reply") return t("turnStepModel");
-      if (c === "tool_activity") return t("turnStepTool");
-      if (c === "approval_request") return t("turnStepApproval");
-      return t("turnStepOther");
-    }
-    function appendMsgTech(el, m) {
-      if (!el || !m) return;
-      const raw = String(m.technical_detail || "");
-      const code = String(m.error_code || "");
-      const steps = Array.isArray(m.progress_steps) ? m.progress_steps : [];
-      if (!raw && !code && !steps.length) return;
-      if (steps.length) {
-        const note = document.createElement("div");
-        note.className = "msg-tech-note";
-        const failedTurn = !!(raw || code);
-        note.textContent = t(failedTurn ? "turnPartialSteps" : "turnDoneSteps", { n: String(steps.length) });
-        el.appendChild(note);
-      }
-      const det = document.createElement("details");
-      det.className = "msg-tech";
-      const sm = document.createElement("summary");
-      sm.textContent = t("techDetails");
-      det.appendChild(sm);
-      if (steps.length) {
-        const box = document.createElement("div");
-        box.className = "msg-tech-steps";
-        for (const st of steps) {
-          const row = document.createElement("div");
-          row.className = "msg-tech-step";
-          const done = st && st.ok !== false;
-          row.textContent = turnStepPlain(st && st.category) + " · " +
-            (st && st.awaiting === "approval"
-              ? t("turnStepAwaiting")
-              : done ? t("turnStepDone") : t("turnStepFailed")) +
-            (st && st.error ? "（" + String(st.error).slice(0, 80) + "）" : "");
-          box.appendChild(row);
-        }
-        det.appendChild(box);
-      }
-      if (raw || code) {
-        const pre = document.createElement("pre");
-        pre.className = "msg-tech-raw";
-        pre.textContent = (code ? code + "\n" : "") + raw;
-        det.appendChild(pre);
-      }
-      el.appendChild(det);
+    /* 第 310 轮（chat_row）：消息行的 DOM / 技术详情 / 失败重试 / 依据归位统一由
+       features/botark_chat_row.js 的 presenter 负责；app_main 只传 message + 回调。
+       模块尚未就绪（经典脚本先于 deferred module）时入队，模块 boot 后统一 drain。 */
+    function presentChatRow(el, m, ctx) {
+      const api = window.__bitbotChatRow;
+      if (api) return api.present(el, m, ctx || null);
+      (window.__bitbotChatRowQueue = window.__bitbotChatRowQueue || []).push([el, m || null, ctx || null]);
+      return el;
     }
 
     function addMsg(role, text, opts) {
@@ -10615,33 +10573,14 @@
           // GP-M31: reactions restored from the same store row.
           reactions: m.reactions || null,
         });
-        if (m.role !== "user") appendMsgTech(restoredRow, m);
-        if (m.error_code) restoredRow.classList.add("turn-failed");
-        /* 第 140 轮（H-01）：失败轮刷新后也能一键重试，不只是本次内存里有按钮。 */
-        if (m.role !== "user" && (m.retryable === true || m.error_code) &&
-            lastUserPromptForRetry && !/^list\s*machines\s*$/i.test(lastUserPromptForRetry)) {
-          const rr = document.createElement("div");
-          rr.className = "turn-recovery";
-          const line = document.createElement("span");
-          line.className = "tr-line";
-          line.textContent = wavegT("turnRetryTitle");
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "tr-btn";
-          btn.textContent = wavegT("turnRetryAction");
-          btn.addEventListener("click", async () => {
-            if (btn.disabled) return;
-            btn.disabled = true;
-            btn.textContent = wavegT("turnRetrying");
-            try { await runUserTurn(lastUserPromptForRetry, { retryOf: m.error_code || "turn_failed" }); }
-            finally { btn.disabled = false; btn.textContent = wavegT("turnRetryAction"); }
-          });
-          rr.appendChild(line);
-          rr.appendChild(btn);
-          log.appendChild(rr);
-          log.scrollTop = log.scrollHeight;
-        }
         if (m.role !== "user" && m.evidence) renderMsgEvidence(restoredRow, m.evidence);
+        const retryEligible = m.role !== "user" && (m.retryable === true || m.error_code) &&
+          lastUserPromptForRetry && !/^list\s*machines\s*$/i.test(lastUserPromptForRetry);
+        presentChatRow(restoredRow, m, retryEligible ? {
+          retry: {
+            onRetry: () => runUserTurn(lastUserPromptForRetry, { retryOf: m.error_code || "turn_failed" }),
+          },
+        } : null);
         /* M52b：这一轮的产物在刷新后重建。以前它们只活在渲染层内存里 ——
            「发图 → 重启 → 图没了」，而库里那条回复还在，看起来像被吞了。
            先问 Host 文件还在不在：不在就如实写一行「已不在本机」，不画一张
@@ -12938,31 +12877,11 @@
       const code = turnFailureCode(r);
       if (!code) return;
       const priorAssistant = [...log.querySelectorAll(".msg.assistant")].pop();
-      if (priorAssistant) priorAssistant.classList.add("turn-failed");
-      const row = document.createElement("div");
-      row.className = "turn-recovery";
-      const line = document.createElement("span");
-      line.className = "tr-line";
-      line.textContent = wavegT("turnRetryTitle");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tr-btn";
-      btn.textContent = wavegT("turnRetryAction");
-      btn.addEventListener("click", async () => {
-        if (btn.disabled) return;
-        btn.disabled = true;
-        btn.textContent = wavegT("turnRetrying");
-        try {
-          await runUserTurn(text, { retryOf: code });
-        } finally {
-          btn.disabled = false;
-          btn.textContent = wavegT("turnRetryAction");
-        }
+      if (!priorAssistant) return;
+      priorAssistant.classList.add("turn-failed");
+      presentChatRow(priorAssistant, null, {
+        retry: { onRetry: () => runUserTurn(text, { retryOf: code }) },
       });
-      row.appendChild(line);
-      row.appendChild(btn);
-      log.appendChild(row);
-      log.scrollTop = log.scrollHeight;
     }
 
     async function runUserTurn(text, opts) {
@@ -13166,7 +13085,6 @@
             const el = addMsg(replyRole, locText, {
               speaker: replyRole === "assistant" && !isHostNotice(locText) && !hostFailure ? dmBotInfo() : undefined,
             });
-            if (replyRole !== "user") appendMsgTech(el, m);
             if (m && Array.isArray(m.sources)) renderCitations(el, m.sources);
             const aid = storedIds && Array.isArray(storedIds.assistant)
               ? storedIds.assistant[assistantCursor]
@@ -13178,6 +13096,8 @@
               // raw kernel English in a Chinese UI.
               attachMessageActions(el, m.role || "assistant", locText);
             }
+            if (replyRole !== "user" && m && m.evidence) renderMsgEvidence(el, m.evidence);
+            presentChatRow(el, m, null);
             if (!el.classList.contains("debug-only")) visibleAssistant++;
           }
         } else if (r && r.error) {
@@ -15598,8 +15518,10 @@
              并给可点的重试；绝不把英文错误丢到另一个会话里。 */
           const code = (e && (e.error_code || e.code)) || "turn_failed";
           const el = addMsg("assistant", t("turnIpcFailedHuman"));
-          appendMsgTech(el, { error_code: code, technical_detail: msg });
-          renderTurnRecovery(text, { ok: false, error_code: code, error: msg });
+          el.classList.add("turn-failed");
+          presentChatRow(el, { error_code: code, technical_detail: msg }, {
+            retry: { onRetry: () => runUserTurn(text, { retryOf: code }) },
+          });
         } else {
           try { await refreshSessions(); } catch (_) {}
           try { if (typeof cmdToast === "function") cmdToast(t("turnFinishedElsewhere"), "info"); } catch (_) {}

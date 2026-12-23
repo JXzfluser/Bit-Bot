@@ -66,13 +66,14 @@ check("CP-09", /import "\.\/chat_user_text\.js";/.test(feIndex), "features/index
 check("CP-10",
   /features\/botark_chat_rows\.css\?v=20261222a/.test(html) &&
   /features\/botark_article_card\.css\?v=20261220a/.test(html) &&
-  /features\/index\.js\?v=20261222f/.test(html),
+  /features\/index\.js\?v=20261223a/.test(html),
   "index.html 版本串已 bump（botark_chat_rows.css / botark_article_card.css / features/index.js）");
 check("CP-11", /features\/botark_article_card\.css[^>]*>\s*[\s\S]{0,200}features\/botark_chat_rows\.css/.test(html),
   "载入顺序：botark_article_card.css 在 botark_chat_rows.css 之前（第 272 轮覆盖写在 rows）");
 
 /* ── CP-04 / CP-05 CSS 契约 ────────────────────────────────────────── */
 const rowsCss = read("hosts/desktop/features/botark_chat_rows.css");
+const rowCss = read("hosts/desktop/features/botark_chat_row.css");
 const stripCss = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 const rowsCode = stripCss(rowsCss);
 const c01 = /#log > \.msg\.user > \.body\.bb-user-text \{[^}]*white-space:\s*pre-wrap !important/.test(rowsCode);
@@ -155,8 +156,8 @@ check("CP-24",
   /querySelectorAll\("\.msg\.assistant\.ark-row > \.body > \.msg-evidence"\)/.test(chatMedia) &&
   /msg\.insertBefore\(ev, meta\)/.test(chatMedia) &&
   /decorateEvidence\(sc\)/.test(chatMedia) &&
-  /> \.msg\.assistant\.ark-row > \.msg-evidence \{[^}]*grid-row:\s*2/.test(rowsCss) &&
-  /:has\(> \.msg-evidence\) > \.msg-actions\.ark-row-meta \{ grid-row: 3; \}/.test(rowsCss),
+  /> \.msg\.assistant\.ark-row > \.msg-evidence \{[^}]*grid-row:\s*2/.test(rowCss) &&
+  /:has\(> \.msg-evidence\) > \.msg-actions\.ark-row-meta \{ grid-row: 3; \}/.test(rowCss),
   "依据注脚从气泡内移到 .msg 独立行（grid-row 2），meta 顺延到第 3 行");
 check("CP-25",
   /\.md-extimg \{[^}]*border:\s*1px solid var\(--ark-hairline\)/.test(rowsCss) &&

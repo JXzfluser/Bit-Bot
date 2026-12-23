@@ -11028,3 +11028,23 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 真机截图确认失败卡不再灰气泡、不再缩在左侧，重试按钮与正文同一左缘。
 
 **遗留 / 边界**：失败轮历史里的「依据」注脚仍在失败卡内（因为 `botark_chat_media.js decorateEvidence` 只搬 `.ark-row`），未改 JS 以避免 bump `features/index.js` 与旧 CP 钉版本；如需外置可下一轮在独立 feature 里补；第 307/308/309 轮提交均未 push（GitHub 443 超时）。
+
+---
+
+### 第 310 轮：chat_row module — 消息行唯一 presenter + 行级样式 owner（架构评审 1A/2A/3A）
+
+**三行结论**：按架构评审推荐落地 chat_row：新增 `features/botark_chat_row.js` 作为单聊消息行唯一 presenter（`present(el, m, ctx)`，输出 `data-row-kind`），app_main 的 restore / realtime / renderTurnRecovery / IPC catch 四处只调 `presentChatRow` 桥；新增 `features/botark_chat_row.css` 作为行级形状唯一 owner，`botark_chat_content.css` 收缩为正文排版层；退掉旧 `botark_chat_rows.js` 800ms 轮询，失败轮/依据/技术详情/重试行都从 presenter 统一产出。
+
+**改动**：
+- 新增 `hosts/desktop/features/botark_chat_row.js`：IIFE 挂 `window.__bitbotChatRow`，kind=user/prose/article/media/failure/notice/debug；`transformHead` 搬 `.ark-row-av` + `.ark-row-meta-lead`，`appendTech` 收技术详情/步骤，`moveEvidence` 把依据从 `.body` 搬到行级，`attachRecovery` 统一重试行；`MutationObserver` + 首屏 `scan` 替代 800ms 轮询；队列 `__bitbotChatRowQueue` 解决经典脚本 app_main 早于 deferred module 的时序。
+- `hosts/desktop/app_main.js`（25,699 → 25,621 行，守住 AH-05 ≤25,700）：删 `appendMsgTech` / `turnStepPlain` / 手建 `.turn-recovery` 代码；新增 `presentChatRow(el, m, ctx)` 桥（未就绪入队）；restore / realtime / `renderTurnRecovery` / IPC catch 全部改走 presenter（realtime 顺手补 `m.evidence` 渲染）。
+- 新增 `hosts/desktop/features/botark_chat_row.css`（`?v=20261223a`，最后加载）：承接列宽变量、助手网格/头像、白面正文、用户气泡、媒体卡对齐、失败卡/技术详情/重试行、依据注脚、分日线、步骤条、meta 行，并补 `[data-row-kind]` 与 `:not(.ark-row)` 失败行 contract。
+- `hosts/desktop/features/botark_chat_content.css`（`?v=20261223a`）：只留 §3 正文块级排版与 `.ark-ac-body`；`botark_chat_layout.css` 删旧深色用户胶囊/灰气泡块；`botark_chat_rows.css` 删旧助手网格/头像、旧用户气泡、旧依据块（保留引用条/时间操作/文章卡/typography/extimg）；`botark_article_card.js` 写 `dataset.rowKind="article"`。
+- `hosts/desktop/features/index.js` 改 import `./botark_chat_row.js`、删 `botark_chat_rows.js`；`index.html` 同步 `features/index.js?v=20261223a`、`chat_content?v=20261223a`、新增 `chat_row.css?v=20261223a`；各钉版本门禁同步，新增 `scripts/prove_chat_row.js`（15 条）；`prove_chat_content` 合并读 row/content 两份 CSS，`prove_chat_prose_layout` 的 CP-24 改读 rowCss。
+- 复盘度量：5 个 chat CSS 合计 2023→1988 行、`!important` 535→532（行级重复清掉后基本持平，新增了显式 contract；下一步可继续清 rows.css 里的旧 typography 重复）。
+
+**验证**：
+- `prove_chat_content` 25/0、`prove_chat_prose_layout` 25/0、`prove_chat_row` 15/0、`prove_chat_tool_leak` 28/0、`prove_view_coord` 109/0、`prove_image_lightbox` 17/0、`prove_cockpit` 187/0、`prove_bot_session_scope` 23/0、`prove_hot_collect` 76/0、`prove_hot_digest` 41/0、`prove_llm_gateway` 235/0、`prove_local_model_sync` 40/0、`prove_local_tool_fallback` 62/0、`prove_space_sync_ui` 91/0、`prove_workbuddy_agent` 46/0、`prove_workbuddy_dialog_models` 51/0；`audit_style` 4 文件 0 违规；`verify_ui` PASS 4/4（仅既有 ⚠ AH-05 `runtime_server.js 4479>4437`，非本轮改动）。
+- CDP 真机（重启开发版后）：失败/普通/文章/媒体会话所有行 left=458 width=806；prose/文章正文 left=504；失败行子节点 body/依据/actions/tech-note/tech 全 504；媒体卡 body 504；文章行 `rowKind=article` 网格生效 body 504；重试行 `.tr-line` 504；截图为 `artifacts/workbench-walk/310-chat-row-align.png`。
+
+**遗留 / 边界**：`botark_chat_media.js` 的 `decorateEvidence` 暂留（presenter 先搬走后它自然空跑，门禁 CP-24 仍锁其函数存在），下一轮可删并同步 gate；`botark_chat_rows.css` 仍保留旧 typography 副本（旧 CP-12..18 锁定）与 extimg/step-live，未在本轮彻底搬家；群聊 `.v16-rooms-scope` 不受影响。

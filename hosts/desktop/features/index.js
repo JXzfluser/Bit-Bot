@@ -18,7 +18,7 @@ import "./botark_info_panel.js";
 import "./botark_room_inspector.js";
 import "./botark_article_card.js";
 import "./botark_error_copy.js";
-import "./botark_chat_rows.js";
+import "./botark_chat_row.js";
 import "./chat_user_text.js";
 import "./botark_shell_nav.js";
 import "./botark_composer.js";

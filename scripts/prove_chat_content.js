@@ -21,14 +21,17 @@ function ok(name, cond, detail) {
 }
 
 const html = read("hosts/desktop/index.html");
-const css = read("hosts/desktop/features/botark_chat_content.css");
+const contentCss = read("hosts/desktop/features/botark_chat_content.css");
+const rowCss = read("hosts/desktop/features/botark_chat_row.css");
+const css = contentCss + "\n" + rowCss;
 const flat = css.replace(/\s+/g, " ");
 const SCOPE = "body\\.grok-ui\\.ref-surface:not\\(#ref-scope-x\\):not\\(#ref-scope-y\\) #main:not\\(\\.v16-rooms-scope\\) #log";
 
-ok("CH-01 index.html 在 chat_rows 之后加载 botark_chat_content.css", (() => {
+ok("CH-01 index.html 在 chat_rows 之后加载 chat_content，并在媒体/灯箱之后加载 chat_row 行 owner", (() => {
   const a = html.indexOf("botark_chat_rows.css?v=20261222a");
-  const b = html.indexOf("botark_chat_content.css?v=20261222c");
-  return a > 0 && b > a;
+  const b = html.indexOf("botark_chat_content.css?v=20261223a");
+  const c = html.indexOf("botark_chat_row.css?v=20261223a");
+  return a > 0 && b > a && c > b && c > html.indexOf("botark_image_lightbox.css");
 })());
 ok("CH-02 样式只作用单聊 #log（排除群聊 .v16-rooms-scope）", new RegExp(SCOPE).test(css) && !/#room|\.room-/.test(css));
 ok("CH-03 消息列唯一宽度源：头像 32 + gap 14 + 正文 760 = 806", /--ark-chat-av: 32px;/.test(flat) && /--ark-chat-gap: 14px;/.test(flat) && /--ark-chat-body: 760px;/.test(flat) && /--ark-chat-indent: calc\(var\(--ark-chat-av\) \+ var\(--ark-chat-gap\)\);/.test(flat) && /--ark-chat-col: calc\(var\(--ark-chat-indent\) \+ var\(--ark-chat-body\)\);/.test(flat));

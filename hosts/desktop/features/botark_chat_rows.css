@@ -10,77 +10,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
   padding: 24px 32px 28px !important;
 }
 
-/* ── 1. 助手行：两列网格（28 头像列 + 内容列） ─────────────────────────── */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row {
-  display: grid !important;
-  grid-template-columns: 28px minmax(0, 1fr) !important;
-  column-gap: 10px !important;
-  row-gap: 4px !important;
-  align-items: start !important;
-  justify-items: start !important;
-  width: 100% !important;
-  max-width: 860px !important;
-  margin: 0 auto 18px !important;
-  padding: 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  position: relative;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .role {
-  display: none !important;
-}
-
-/* 头像槽：28px 圆（BotArk w-7 rounded-full 头像位），连续同 Bot 消息不重复露 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .ark-row-av {
-  grid-column: 1;
-  grid-row: 1 / span 5;
-  width: 28px;
-  height: 28px;
-  margin-top: 2px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .ark-row-av .msg-grok-avatar {
-  width: 28px !important;
-  height: 28px !important;
-  flex: 0 0 28px !important;
-  border-radius: 999px !important;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  line-height: 1 !important;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .ark-row-av .msg-grok-avatar svg {
-  width: 16px;
-  height: 16px;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row.ark-row--cont > .ark-row-av {
-  visibility: hidden;
-}
-
-/* 气泡：18px 圆角 / 8px 14px / 14·24 / 6% 墨底 / max-w min(78%, 640px) */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body.bb-md {
-  grid-column: 2;
-  grid-row: 1;
-  width: fit-content !important;
-  max-width: min(78%, 640px) !important;
-  margin: 0 !important;
-  padding: 8px 14px !important;
-  border: 0 !important;
-  border-radius: 18px !important;
-  background: color-mix(in srgb, var(--ark-ink) 6%, transparent) !important;
-  color: var(--ark-ink) !important;
-  font-size: 14px !important;
-  line-height: 24px !important;
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body.bb-md > :first-child { margin-top: 0 !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .body.bb-md > :last-child { margin-bottom: 0 !important; }
+/* 第 310 轮：助手行网格/头像/正文形状归 botark_chat_row.css；这里只留引用条的网格占位。 */
 /* 引用条 / 附卡在气泡之上仍按同一列排 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-reply-quote {
   grid-column: 2;
@@ -179,21 +109,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
   border: 0 !important;
 }
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .role { display: none !important; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .body,
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .body.bb-md {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  justify-self: end;
-  width: fit-content !important;
-  max-width: min(78%, 560px) !important;
-  margin: 0 !important;
-  padding: 8px 14px !important;
-  border: 0 !important;
-  border-radius: 18px !important;
-  font-size: 14px !important;
-  line-height: 24px !important;
-  box-sizing: border-box;
-}
+/* 第 310 轮：用户气泡形状归 botark_chat_row.css；这里只留时间/操作/折叠按钮的行内位置。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .v16-user-time {
   grid-column: 1;
   grid-row: 2;
@@ -507,41 +423,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-room
 }
 
 
-/* ── 第 296 轮：对话内容阅读增强 ────────────────────────────────────────
-   依据注脚从气泡里挪到独立一行（与 BotArk 正文/元信息分层一致）；Markdown 图片降级为安全外链卡片，
-   不加载远端图，点开仍走 .msg-link 的 Host 链接政策。 */
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: start;
-  max-width: min(78%, 640px);
-  margin: 0 !important;
-  padding: 0 2px;
-  color: var(--ark-ink-3);
-  font-size: 11px;
-  line-height: 16px;
-  text-align: left;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence summary {
-  cursor: pointer;
-  color: var(--ark-ink-3);
-  font-size: 11px;
-  line-height: 16px;
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-evidence .msg-evidence-list {
-  margin-top: 5px;
-  padding: 6px 8px;
-  border: 1px solid var(--ark-hairline);
-  border-radius: 10px;
-  background: var(--ark-surface);
-  color: var(--ark-ink-2);
-}
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-evidence) > .msg-actions.ark-row-meta { grid-row: 3; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-evidence) > .msg-reactions { grid-row: 4; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-evidence { grid-row: 3; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-actions.ark-row-meta { grid-row: 4; }
-body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-reactions { grid-row: 5; }
-
+/* 第 310 轮：依据注脚行级样式归 botark_chat_row.css；这里保留 Markdown 外链卡片。 */
 body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg {
   display: inline-flex;
   align-items: center;

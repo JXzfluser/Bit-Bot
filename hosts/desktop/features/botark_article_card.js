@@ -106,6 +106,7 @@
 
     body.classList.add("ark-ac-host");
     if (msg && msg.classList) msg.classList.add("ark-row--article");
+    if (msg && msg.dataset) msg.dataset.rowKind = "article";
     var card = el("div", "ark-ac");
     card.dataset.title = title;
     card.dataset.len = String(len);
