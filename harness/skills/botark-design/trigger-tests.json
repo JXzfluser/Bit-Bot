@@ -1,0 +1,12 @@
+[
+  {"query": "给「今天」页加一块数据统计，暗色下也要看得清", "should_trigger": true},
+  {"query": "顶部工具区那个下载入口太突兀了，帮我换成圆形的图标入口，点开有二次确认", "should_trigger": true},
+  {"query": "把 BitBot 设置弹窗里的空态卡片改成虚线边框样式", "should_trigger": true},
+  {"query": "给工作台「稿子」屏的卡片列表加一个状态徽章，颜色要用现有的 token", "should_trigger": true},
+  {"query": "走查一下对话区输入条的视觉回归，看看哪里不合设计规范", "should_trigger": true},
+  {"query": "把这周的项目进展整理成一份飞书文档发给我", "should_trigger": false},
+  {"query": "帮我在飞书群里发条消息，通知大家今晚发版", "should_trigger": false},
+  {"query": "写一份给客户看的产品介绍 Word 文档", "should_trigger": false},
+  {"query": "做一个新品发布的宣传海报，要高级感", "should_trigger": false},
+  {"query": "给飞书表格里的客户名单加一列跟进状态", "should_trigger": false}
+]
