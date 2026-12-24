@@ -10396,6 +10396,7 @@
           mcp: "evidenceKindMcp",
           search: "evidenceKindSearch",
           shell: "evidenceKindShell",
+          fs_write: "evidenceKindFsWrite",
         };
         const counts = {};
         for (const it of items) {

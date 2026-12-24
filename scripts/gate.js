@@ -108,6 +108,8 @@ const GATES = {
   prove_local_agent_room: "prove_local_agent_room.js",
   /* 本地 Agent Phase 1 切片 D：外援 Bot 跟随项目模型的回环网关桥（临时 key + 隔离配置）。 */
   prove_local_agent_model_bridge: "prove_local_agent_model_bridge.js",
+  /* 本地 Agent Phase 1 切片 G：外援 Bot 单聊回合（身份/历史 prompt、共享执行核心、失败归一、文件产物）。 */
+  prove_local_agent_chat: "prove_local_agent_chat.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

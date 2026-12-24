@@ -183,6 +183,7 @@ const { createRoomTurns } = require("../shared/room_turns");
 const { dispatchRoomTurn } = require("../shared/room_dispatch");
 const assistantPack = require("../shared/assistant_pack");
 const { turnEvidenceFromResult } = require("../shared/turn_evidence");
+const localAgentChat = require("../shared/local_agent/chat");
 const { buildAssistantTurnPrefix } = require("../shared/assistant_turn_context");
 /* 第 140 轮（H-02）：只读 Shell 审批归类与白话摘要。规则与桌面端共用一份。 */
 const shellApprovalPlan = require("../shared/shell_approval_plan");
@@ -3340,7 +3341,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     } catch (_) { /* 前缀失败不拦回合 */ }
     let result;
     try {
-      result = await runner.runTurn(turnText, {
+      result = await (localAgentChat.isLocalAgent(surface, botId) ? localAgentChat.runDmTurn({ surface, botId, sessionId, text: String(text || ""), history: (() => { try { const g = sessions.get(sessionId); return (g && g.session && g.session.messages) || []; } catch (_) { return []; } })(), dataRoot: DATA_ROOT, cancelPromise }) : runner.runTurn(turnText, {
       sessionId,
       machineId: resolveMachineId({ kind: "desktop" }),
       machineKind: "desktop",
@@ -3393,7 +3394,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
       },
       isCancelled: () => cancelState.requested,
       cancelPromise,
-      });
+      }));
     } catch (err) {
       /* 第 140 轮（H-01）：超时/内核异常也要落库，用户的话和这一轮进度不能消失。 */
       /* 第 143 轮（I-03）：超时前是否真有一条审批在等用户确认，决定收尾说哪种人话。 */

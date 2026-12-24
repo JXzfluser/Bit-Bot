@@ -37,12 +37,16 @@ function normalizeKind(raw) {
   if (k === "mcp_call") return "mcp";
   if (k === "search" || k === "web_search" || k === "webfetch") return "search";
   if (k === "shell" || k === "run_shell") return "shell";
+  if (k === "fs_write" || k === "file_write" || k === "local_agent_file_change") return "fs_write";
   return k;
 }
 
 /** 从一轮 result 抽出可展示的依据清单。 */
 function turnEvidenceFromResult(result) {
   const rows = Array.isArray(result && result.host_results) ? result.host_results : [];
+  /* 外援单聊只回正文、没有工具事件时，不要写成「本轮没读文件也没调连接」：
+     它跑的是本机 Agent，只是这一版没有把工作日志逐条接进 Host evidence。 */
+  if (result && result.local_agent && !rows.length) return null;
   const items = [];
   for (const h of rows) {
     if (!h || typeof h !== "object") continue;

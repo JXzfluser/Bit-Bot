@@ -11415,3 +11415,23 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 **下一步**：
 - 真实上游模型端到端（需模型中心可用账号/网络）；外援单聊入口与需求台分工；外部 Agent 工作过程/审批/文件 diff UI；`cursor-agent` / 豆包（无本地 headless CLI）。
+
+---
+
+### 第 328 轮：外援 Bot 单聊入口 — 私聊不再误走内置 BitBot 内核
+
+**三行结论**：新增 `hosts/shared/local_agent/direct_run.js`（群聊 / 单聊共用的外援执行核心）与 `hosts/shared/local_agent/chat.js`（DM 回合），在 `bitbot:turn` 中把 `kind:"local_agent"` 的私聊直接接到本机 CLI Agent：拼「身份 + 最近 8 条对话 + 当前任务」，返回标准 turn 契约；改动文件落为消息 artifact + `fs_write` 依据，纯正文回合不再显示误导性的「本轮没读文件」。Electron 真机门禁 `e2e_desktop_local_agent_dm.mjs` 验证两轮单聊、历史带入、产物与 reload 全部通过（13/0）。
+
+**本轮改动**：
+- 新增 `hosts/shared/local_agent/direct_run.js`：执行 adapter 选择、model bridge 准备/清理、cwd/timeout/cancel、正文与文件变更归一；`room_runtime.runLocalAgentResponder` 改用它（行为不变，去掉重复桥接代码）。
+- 新增 `hosts/shared/local_agent/chat.js`：`isLocalAgent` / `buildDmPrompt` / `runDmTurn`；prompt 带名字/职责/简介/补充指令 + 最近 8 条对话（每条截 2000 字）+ 当前任务 + 回复要求；失败归一为 canonical code（`llm_chat_failed` / `room_turn_timeout` / `cancelled`），保留技术详情；成功时把改动文件合成 `local_agent_file_change` host_results。
+- `hosts/desktop/main.js`：`bitbot:turn` 命中 `local_agent` 时调用 `runDmTurn`（历史取会话已有消息，支持取消），普通 Bot 仍走 `runner.runTurn`；main.js 仅增至 4927 行（基线 4928）。
+- `turn_artifacts.js`：识别 `local_agent_file_change` → `file_change` 产物；`turn_evidence.js`：文件变更归一为 `fs_write`，外援纯正文回合返回 `null` 不伪造「没读文件」；`app_main.js` + `i18n_dict.js` 补 `evidenceKindFsWrite` 三语。
+- 新增 `scripts/prove_local_agent_chat.js`（LC-01..05，21 项）并登记 `scripts/gate.js`；新增真机门禁 `scripts/e2e_desktop_local_agent_dm.mjs`（隔离数据根，fake Pi CLI 按真实 JSONL 协议输出并记录 argv/cwd/stdin）。
+
+**验证**：
+- `node scripts/prove_local_agent_chat.js` → 21/0；`prove_local_agent_room.js` 37/0；`prove_local_agent_model_bridge.js` 36/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_m52b_artifact_persist.js` 17/0；`prove_runtime_parity.js` 15/0；`verify_ui.js` 4/4（已知基线红 AH-05）。
+- `node scripts/e2e_desktop_local_agent_dm.mjs` → PASS=13 FAIL=0：UI 创建 Pi 外援 Bot → 自动进入 `PiDmE2E · DM` → 两轮消息均由真实 spawn 的 Pi fake CLI 回复；第一轮回复带 `fs_write` 依据与 `dm-e2e-output.txt` 文件卡，第二轮 prompt 带上一轮用户任务 + 助手回复，reload 后仍可见，真实 `data/desktop` 未改写。
+
+**下一步**：
+- 真实上游模型端到端（需模型中心可用账号/网络）；`bitbot:msg:regenerate` 也接到外援单聊；外部 Agent 工作过程/审批/文件 diff 完整 UI；需求台分工；`cursor-agent` / 豆包（无本地 headless CLI）。

@@ -28,9 +28,7 @@ const { resolveMachineId } = require("./machine_identity");
 const agentState = require("./agent_state");
 const agentActivity = require("./agent_activity");
 const localAgentBot = require("./local_agent_bot");
-const localAgentRunner = require("./local_agent/runner");
-const localAgentAdapters = require("./local_agent/adapters");
-const localAgentModelBridge = require("./local_agent/model_bridge");
+const { executeLocalAgent } = require("./local_agent/direct_run");
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -178,16 +176,6 @@ function createRoomRuntime(o) {
   /** 外援 Bot：把群上下文 + 任务交给本机 CLI Agent，再把结果接回群回合契约。 */
   async function runLocalAgentResponder(bot, task, ctx, info) {
     const spec = localAgentBot.botSpec(bot);
-    const adapter = localAgentAdapters.adapterFor(spec.engine);
-    if (!adapter) {
-      return {
-        ok: false,
-        error: "local_agent_engine_unsupported",
-        error_hint: `当前还不会驱动 ${spec.engine || "这个引擎"}，先用 Claude Code、Codex、Pi 或 OpenCode 外援。`,
-        text: "",
-        artifacts: [],
-      };
-    }
     const rc = buildRoomContext(info.room, info.id, ctx, task);
     const parts = [];
     if (rc) {
@@ -206,58 +194,32 @@ function createRoomRuntime(o) {
     parts.push("【群聊回复要求】\n直接完成任务，不要反问确认；最后用简洁中文说明结果、改动了哪些文件，以及需要其他成员跟进的事。");
     parts.push("【当前任务】\n" + String(task || ""));
     const cwd = String((ctx && ctx.repoWorktree) || spec.cwd || process.env.BITBOT_PROJECT_ROOT || process.cwd()).trim();
-    const timeoutMs = Number((ctx && ctx.timeoutMs) || process.env.BITBOT_LOCAL_AGENT_TIMEOUT_MS || 300000);
-    const bridge = await localAgentModelBridge.prepare({
-      engine: spec.engine,
+    const out = await executeLocalAgent({
+      record: bot,
       spec,
+      prompt: parts.join("\n\n"),
+      cwd,
+      timeoutMs: (ctx && ctx.timeoutMs) || process.env.BITBOT_LOCAL_AGENT_TIMEOUT_MS || 300000,
       dataRoot: dataRoot || process.env.BITBOT_DATA_ROOT,
       env: process.env,
+      cancelPromise: ctx && ctx.cancelPromise,
+      extraCtx: { roomId: info.room, botId: info.id },
     });
-    if (!bridge || bridge.ok !== true) {
-      return {
-        ok: false,
-        error: safe((bridge && bridge.error) || "model_bridge_failed"),
-        error_hint: safe((bridge && bridge.message) || "准备项目模型环境失败"),
-        text: "",
-        artifacts: [],
-      };
-    }
-    let out;
-    try {
-      out = await localAgentRunner.runLocalAgent({
-        record: bot,
-        prompt: parts.join("\n\n"),
-        adapter,
-        timeoutMs,
-        ctx: {
-          cwd,
-          repoRoot: cwd,
-          roomId: info.room,
-          botId: info.id,
-          home: process.env.HOME,
-          env: bridge.active ? bridge.env : process.env,
-          modelBridge: bridge,
-          cancelPromise: ctx && ctx.cancelPromise,
-        },
-      });
-    } finally {
-      try { if (bridge && typeof bridge.cleanup === "function") bridge.cleanup(); } catch (_) {}
-    }
     if (!out.ok) {
       return {
         ok: false,
-        error: safe((out.error && out.error.code) || "local_agent_failed"),
-        error_hint: safe((out.error && out.error.message) || ""),
-        text: safe(out.finalText || ""),
+        error: safe(out.error || "local_agent_failed"),
+        error_hint: safe(out.error_hint || ""),
+        text: safe(out.text || ""),
         artifacts: [],
       };
     }
-    const artifacts = (out.changedFiles || []).map((f) => {
-      const p = path.isAbsolute(f.path) ? f.path : path.resolve(cwd, f.path);
-      return { name: path.basename(p), path: p, kind: "file_change" };
-    });
-    const text = safe(out.finalText || "") || (artifacts.length ? `已完成，改动了 ${artifacts.length} 个文件。` : "已完成，但没有返回正文。");
-    return { ok: true, text, artifacts, progress: 0 };
+    const artifacts = (out.artifacts || []).map((a) => ({
+      name: a.name,
+      path: a.path,
+      kind: "file_change",
+    }));
+    return { ok: true, text: safe(out.text || ""), artifacts, progress: 0 };
   }
 
   /** 成员回合:一个 Bot 真的跑一轮,回话就是它的答案。 */
