@@ -228,12 +228,36 @@ function createRoomRuntime(o) {
       extraCtx: { roomId: info.room, botId: info.id },
     });
     if (!out.ok) {
+      /* 第 338 轮：群里这一棒被停下 / 失败时，也要把已经做过的事带回群里 ——
+         单聊第 337 轮已经这么做，群里不能只回一句「没跑成」。体积按房间档再收一次。 */
+      let partialRun = null;
+      try {
+        partialRun = compactRunView(
+          buildRunView({
+            engine: spec.engine,
+            cwd: out.cwd || cwd,
+            worklog: out.worklog || [],
+            changedFiles: await fillDiffs(out.cwd || cwd, out.changedFiles || []),
+          }),
+        );
+      } catch (_) {
+        partialRun = null;
+      }
+      let partialPerm = null;
+      try {
+        partialPerm = buildPermissionView(spec.engine, out.permissionRequests || [], spec.permission);
+      } catch (_) {
+        partialPerm = null;
+      }
       return {
         ok: false,
         error: safe(out.error || "local_agent_failed"),
         error_hint: safe(out.error_hint || ""),
         text: safe(out.text || ""),
         artifacts: [],
+        cancelled: Boolean(out.cancelled || /cancel/i.test(String(out.error || ""))),
+        local_agent_run: partialRun,
+        local_agent_permission: partialPerm,
       };
     }
     const artifacts = (out.artifacts || []).map((a) => ({

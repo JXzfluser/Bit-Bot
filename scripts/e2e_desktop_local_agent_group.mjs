@@ -112,6 +112,18 @@ process.stdin.on("end", () => {
     }) + "\\n");
   } catch (_) {}
   const sawTask = /E2E_PI_TASK/.test(input);
+  /* 第 338 轮：慢任务 —— 先做一步再挂住，只有真的杀掉进程这一棒才会结束。 */
+  if (/E2E_PI_STOP/.test(input)) {
+    const out = (o) => console.log(JSON.stringify(o));
+    out({ type: "session", id: "pi-room-stop", cwd: process.cwd() });
+    out({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "先写一个文件再说" } });
+    out({ type: "message_update", assistantMessageEvent: { type: "toolcall_end", toolCall: { id: "s9", name: "write", arguments: { path: "room-stop.txt", content: "half" } } } });
+    out({ type: "tool_execution_start", toolCallId: "s9", toolName: "write", args: { path: "room-stop.txt" } });
+    out({ type: "tool_execution_end", toolCallId: "s9", toolName: "write", result: { content: [{ type: "text", text: "written" }] }, isError: false });
+    try { fs.writeFileSync(process.cwd() + "/room-stop.txt", "half done", "utf8"); } catch (_) {}
+    setTimeout(() => {}, 30000);
+    return;
+  }
   /* 真的写一个文件并上报工具事件：群里的「工作过程」面板只能拿真实事件验证，
      否则门禁就变成看界面有没有字。diff 由 Host 现取（不靠 fake 编）。 */
   try { fs.writeFileSync(require("path").join(process.cwd(), "pi-group-output.txt"), "hello from pi group\\n"); } catch (_) {}
@@ -617,6 +629,72 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
     staleCard && staleCard.upgrade === 0 && /workspace/.test(staleCard.meta) && /已调到/.test(staleCard.note)
       ? ok("重渲染后历史权限卡不再挂提档按钮：按成员当前档位显示 workspace + 已调到")
       : bad("stale permission card", JSON.stringify(staleCard));
+
+    /* 第 338 轮：群里跑到一半按「停止」—— 真的停，并且群里也看得见它已经做过什么。
+       先把界面切回 Pi + OpenCode 那个群（前面为权限验收切去了 room2）。 */
+    await win.click('#room-list .agent-item[data-room-id="' + room.id + '"]');
+    await win.waitForFunction(() => {
+      const b = document.getElementById("room-banner");
+      return Boolean(b && b.style.display !== "none" && String(b.textContent || "").includes("外援联动"));
+    }, null, { timeout: 20000 });
+    await sendGroup("@" + PI_NAME + " E2E_PI_STOP 跑一个长任务");
+    const roomStopBtn = await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("turn-cancel");
+      return Boolean(b && !b.hidden && b.getClientRects().length);
+    }), 30000, 250);
+    roomStopBtn ? ok("群回合跑起来时输入条出现停止按钮") : bad("room turn-cancel not visible", "群里停止按钮没出现");
+    await new Promise((r) => setTimeout(r, 1500)); // 让它先做完第一步
+    await win.click("#turn-cancel");
+    const errRow = await waitUntil(() => {
+      const r = roomList().find((x) => x && x.id === room.id);
+      const tr = (r && Array.isArray(r.transcript)) ? r.transcript : [];
+      return tr.find((e) => e && e.kind === "bot_reply_error" && String(e.error_code || "") === "cancelled") || null;
+    }, 25000, 250);
+    if (!errRow) {
+      const r0 = roomList().find((x) => x && x.id === room.id) || {};
+      bad("群回合停止后没有落一条 cancelled 转录", JSON.stringify((r0.transcript || []).slice(-4).map((e) => ({ kind: e.kind, code: e.error_code, text: String(e.text || "").slice(0, 40) }))));
+    } else {
+      const rrun = errRow.local_agent_run;
+      String(errRow.error_code || "") === "cancelled" || /cancel|取消/i.test(String(errRow.error || ""))
+        ? ok("群转录里的错误码如实是 cancelled（正文是人话：" + String(errRow.error || "").slice(0, 24) + "）")
+        : bad("room cancelled error", String(errRow.error_code || errRow.error || ""));
+      rrun && Array.isArray(rrun.steps) && rrun.steps.some((st) => st && st.name === "write")
+        ? ok("群里的这一棒仍留着已经跑过的步骤（" + rrun.steps.length + " 步）")
+        : bad("room cancelled run view", JSON.stringify(rrun));
+      rrun && Array.isArray(rrun.files) && rrun.files.some((f) => /room-stop\.txt$/.test(String(f && f.path)))
+        ? ok("群里的这一棒仍留着已经改过的文件")
+        : bad("room cancelled files", JSON.stringify(rrun && rrun.files));
+    }
+    const roomStopReady = await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("send");
+      return Boolean(b && !b.disabled);
+    }), 30000, 250);
+    roomStopReady ? ok("群回合停下后输入条恢复可发送") : bad("group composer not ready after stop", "");
+    /* 等界面把「已停止」这一行画出来（transcript 落盘比 DOM 略快，别抢跑拿错行）。 */
+    const roomStopDom = await waitUntil(() => win.evaluate(() => {
+      const badgeEl = document.querySelector("#log .la-run-stopped");
+      if (!badgeEl) return null;
+      const row = badgeEl.closest(".room-reply") || badgeEl.closest(".msg") || badgeEl;
+      const box = row.querySelector(".la-run") || badgeEl.parentElement;
+      if (box && box.tagName === "DETAILS") box.open = true;
+      row.scrollIntoView({ block: "center" });
+      const r = row.getBoundingClientRect();
+      return {
+        badge: (row.querySelector(".la-run-stopped") || {}).textContent || "",
+        why: (row.querySelector(".rr-sec-text") || {}).textContent || "",
+        x: r.x, y: r.y, w: r.width, h: Math.min(r.height, 560),
+      };
+    }), 20000, 250);
+    roomStopDom && /停止/.test(roomStopDom.badge) && /停下/.test(roomStopDom.why)
+      ? ok("群里的失败卡说人话（这一棒已经停下）+ 面板挂「已停止」")
+      : bad("room stopped DOM", JSON.stringify(roomStopDom));
+    if (roomStopDom && roomStopDom.w > 40) {
+      await win.screenshot({
+        path: path.join(SHOT_DIR, "room-stop.png"),
+        clip: { x: Math.max(0, roomStopDom.x - 8), y: Math.max(0, roomStopDom.y - 8), width: Math.min(roomStopDom.w + 16, 1000), height: Math.min(roomStopDom.h + 16, 480) },
+      });
+    }
+    evidence.room_stop = { row: errRow ? { error: errRow.error, steps: (errRow.local_agent_run || {}).steps || [] } : null };
 
 
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({

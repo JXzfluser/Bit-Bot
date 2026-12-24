@@ -5166,9 +5166,10 @@
       let key = "roomFailProvider";
       if (/handoff_stuck/i.test(s)) key = "roomFailStuck";
       else if (/timeout/i.test(s)) key = "roomFailTimeout";
-      else if (/runner_required/i.test(s)) key = "roomFailRunner";
+      else if (/runner_required/i.test(s)) key = "roomFailRunner"; // 第 338 轮：加上 cancelled → roomFailStopped
       else if (/no_reply|no reply/i.test(s)) key = "roomFailNoReply";
       else if (/not_found/i.test(s)) key = "roomFailNotFound";
+      else if (/cancel|user_stop/i.test(s)) key = "roomFailStopped"; // 用户自己按的停止
       const label = wavegT(key);
       if (!s) return wavegT("roomNoReason");
       return devModeOn() ? label + " · " + s : label;
@@ -6465,10 +6466,9 @@
         body.appendChild(roomFoldBlock(wavegT("roomHtmlSource").replace("{n}", String(rawHead.length)), roomPublicText(rawHead)));
       }
       if (isError) {
-        const why = document.createElement("div");
-        why.className = "rr-sec-text";
-        why.textContent = roomFailReason(e.error || "");
-        body.appendChild(why);
+        const why = document.createElement("div"); why.className = "rr-sec-text";
+        why.textContent = roomFailReason(e.error_code || e.error || ""); body.appendChild(why);
+        if (window.__localAgentRun) window.__localAgentRun.mount(el, e); // 第 338 轮：停下/失败的一棒也挂「已经做过什么」
       } else {
         // 人话（head）已经画进气泡；执行回执收进折叠块，首屏不再是一堵墙。
         if (handoff) body.insertBefore(roomHandoffCard(handoff), body.firstChild);

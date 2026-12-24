@@ -11632,3 +11632,10 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 群聊被停止的回合走 error 分支，工作过程面板只在单聊挂（群里目前只给失败原因）；要补需改 `renderRoomBotReply` 的 `isError` 分支，等下一轮。
 - 真正的事前审批（引擎停半路等回执）仍未做，Claude headless 给不了，得从 Codex / OpenCode 的 hook 入手。
 - 需求台「执行者」派单、真实上游模型端到端、`cursor-agent` / 豆包（本机无 headless CLI）仍待办。
+
+## 第 338 轮（2026-12-25）：群里被停下的一棒也挂工作过程面板
+
+- **问题**：第 337 轮让「单聊」被停下时保住已做过的事，但群里按停止后只出一行「这一棒没跑完」，跑了什么全丢。
+- **改法**：`room_runtime.js` 的 local agent 失败分支带回 `partialRun`（同一套 `buildRunView`+`fillDiffs` 再 `compactRunView` 收档）与 `partialPerm`，返回 `cancelled`/`local_agent_run`/`local_agent_permission`；`app_main.js` 的 `renderRoomBotReply` 在 `isError` 分支补 `window.__localAgentRun.mount(el, e)`，`why` 文案改用 `error_code`，`roomFailReason` 加 `/cancel|user_stop/ → roomFailStopped`；i18n 三语各 +`roomFailStopped`（现各 3079 键）。
+- **门禁**：`prove_local_agent_room` 加 `fakeClaudeSlow` 与 LR-08 六项 → **43/0**；群 e2e 加停止场景（点 `#turn-cancel` → 等 transcript `bot_reply_error` 且 `error_code==="cancelled"` → 等 DOM `.la-run-stopped`）→ **32/0**，证据 `artifacts/e2e-local-agent-group/room-stop.png`；回归 room 43/0、architecture PASS=22（只剩既有 `runtime_server.js`）、`verify_ui` 4/4。
+- **踩坑**：① transcript 落盘比 DOM 快，直接查「最后一块 `.la-run`」会拿到上一轮成功行 —— 必须等标识元素（`.la-run-stopped`）出现再取行；② `app_main.js` 基线 25700 是硬线（健康检查按 wc+1 计），本轮两次压回 25699。

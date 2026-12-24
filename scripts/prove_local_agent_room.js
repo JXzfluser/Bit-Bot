@@ -12,6 +12,7 @@
  * LR-06 群聊分支：kind=local_agent 的成员走真实 CLI，不调用内置 runTurn；
  *       正文/变更文件回到群回合结果，普通 host 成员仍走 runTurn。
  * LR-07 Pi / OpenCode adapter：JSONL 事件 → 统一事件、工具/文件/usage、权限映射。
+ * LR-08 群里被停下的一棒：ok=false + cancelled，但仍带回已做过的步骤与文件（按房间档收体积）。
  */
 
 const fs = require("fs");
@@ -51,6 +52,21 @@ process.stdin.on("end", () => {
   ] } }));
   console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: false, content: "ok" }, { type: "tool_result", tool_use_id: "t2", is_error: false, content: "written" }] } }));
   console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "CLAUDE DONE " + prompt.length, session_id: "sess-1", usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01 }));
+});
+`);
+/* 慢任务：先报一步写入，再挂住 —— 只有 cancelPromise 进来才会结束。 */
+const fakeClaudeSlow = writeFake("claude-slow", `
+const chunks = [];
+process.stdin.on("data", (c) => chunks.push(c));
+process.stdin.on("end", () => {
+  console.log(JSON.stringify({ type: "system", subtype: "init", session_id: "sess-slow", cwd: process.cwd(), model: "fake-claude" }));
+  console.log(JSON.stringify({ type: "assistant", message: { content: [
+    { type: "text", text: "先改一个文件" },
+    { type: "tool_use", id: "s1", name: "Write", input: { file_path: "src/stop.js", content: "x" } }
+  ] } }));
+  console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "s1", is_error: false, content: "written" }] } }));
+  try { require("fs").writeFileSync(process.cwd() + "/src/stop.js", "half", "utf8"); } catch (_) {}
+  setTimeout(() => {}, 30000);
 });
 `);
 const fakeCodex = writeFake("codex-fake", `
@@ -252,6 +268,32 @@ console.log(JSON.stringify({ type: "step_finish", sessionID: "oc-sess-1", part: 
     });
     const out3 = await rt3.runResponderTurn("b-host", "【群任务】你好", { room: "room-1", task_sig: "sig-3", timeoutMs: 5000 });
     check(out3.ok === true && out3.text === "HOST" && calls.runTurn === 1, "LR-06 host 成员仍走内置 runTurn", JSON.stringify(out3));
+  }
+
+  /* LR-08 群里被停下的一棒 */
+  {
+    fs.mkdirSync(path.join(TMP, "src"), { recursive: true });
+    const bots = [
+      { id: "b-slow", name: "Claude 慢活", job: "写代码", kind: "local_agent", engine: "claude", permission: "workspace", cwd: TMP, modelSource: "follow" },
+    ];
+    const rt = roomRuntimeMod.createRoomRuntime({
+      surface: { loadBots: () => ({ bots }), loadRooms: () => ({ rooms: [] }) },
+      runTurn: async () => ({ ok: true, messages: [] }),
+    });
+    process.env.BITBOT_LOCAL_AGENT_CLAUDE_BIN = fakeClaudeSlow;
+    let release = () => {};
+    const cancelPromise = new Promise((r) => { release = r; });
+    setTimeout(() => release(), 700);
+    const t0 = Date.now();
+    const out = await rt.runResponderTurn("b-slow", "【群任务】跑一个慢任务", { room: "room-1", task_sig: "sig-8", timeoutMs: 30000, cancelPromise });
+    const dt = Date.now() - t0;
+    check(dt < 5000, "LR-08 群里按下停止后这一棒很快结束", "耗时 " + dt + "ms");
+    check(out.ok === false && out.cancelled === true && out.error === "cancelled", "LR-08 群里停下如实判失败", JSON.stringify({ ok: out.ok, error: out.error, cancelled: out.cancelled }));
+    const run = out.local_agent_run || null;
+    check(!!run && Array.isArray(run.steps) && run.steps.some((st) => st && String(st.name || "").toLowerCase() === "write"), "LR-08 群里仍带回已做过的步骤", JSON.stringify(run && run.steps));
+    check(!!run && Array.isArray(run.files) && run.files.some((f) => /stop\.js$/.test(String(f && f.path))), "LR-08 群里仍带回已改过的文件", JSON.stringify(run && run.files));
+    check(!!run && String(run.cwd || "") !== "", "LR-08 群里也带工作目录（面板算路径要用）", run && run.cwd);
+    check(!Array.isArray(run && run.steps) || run.steps.length <= 12, "LR-08 群档体积封顶（≤12 步）", String(run && run.steps && run.steps.length));
   }
 
   console.log(`\n${fail ? "FAIL" : "PASS"} — ${pass} passed, ${fail} failed`);
