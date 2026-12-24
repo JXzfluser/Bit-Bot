@@ -11150,3 +11150,23 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `node scripts/prove_architecture_health.js` → 22/1，唯一既有红 AH-05 `runtime_server.js`。
 
 **遗留 / 边界**：本机计划绑定当前沙箱 Node 绝对路径与 `/Users/zfl/Downloads/bitbot/data`；打包态需用 `BITBOT_KERNEL_BIN` 重新 `--install --load`。`--local` 真实回合尚未在带目标的数据上验证。
+
+---
+
+### 第 316 轮：迭代方向可见化 + DeepSeek/OpenAI 兼容插件工具声明（P0 第一切片）
+
+**三行结论**：新增 `docs/ITERATION_DIRECTION.md` 并在 README / ROADMAP 顶部挂出，明确当前主线是「模型/工具协议兼容 → 插件能力面 → 任务闭环 → 评测取舍」；插件清单新增可选 `tools[]`，接受 DeepSeek Chat Completions 嵌套格式与 Responses 扁平格式并做限制校验；内置 DeepSeek 目录补 `deepseek-v4-pro` / `deepseek-flash`，旧模型名保留兼容。
+
+**改动**：
+- `docs/ITERATION_DIRECTION.md`（新）：现在在哪、P0/P1/P2 方向、每项验收与明确不做；DeepSeek“插件”按 OpenAI 兼容 function calling 协议处理，并写明工具执行适配器是下一步。
+- `README.md` / `docs/ROADMAP.md`：顶部挂迭代方向入口；I4 口径与本机已启用的 `com.bitbot.goal-tick` 对齐。
+- `hosts/shared/plugin_tools.js`（新）：`parseTools` / `normalizeTool` / `toResponsesTools` / `summarizeTools`；限制 128 个工具、name `[A-Za-z0-9_-]{1,64}`、description ≤1024、parameters 必须为对象且 ≤64KB、可带 boolean `strict`。
+- `hosts/shared/plugin_manifest.js`：manifest 接受可选 `tools[]`，归一后落 `install.json`；`listPlugins` 暴露 tools 摘要。声明只做 schema，不执行；执行仍走 `mcpServers` / `hooks` 并受权限约束。
+- `hosts/shared/llm_providers.js`：DeepSeek 默认模型改 `deepseek-v4-pro`，models 增 `deepseek-flash` 并保留 `deepseek-chat` / `deepseek-reasoner`。
+- `scripts/prove_plugin_manifest.js`：新增 T30–T38（两种格式归一、Responses 转换、非法名/重复/超 128/坏 parameters 拒绝、manifest 接受、list 摘要）。
+
+**验证**：
+- `node scripts/prove_plugin_manifest.js` → pass=38 fail=0。
+- `node scripts/prove_llm_provider_catalog.js` → PASS=19 FAIL=0；`prove_llm_model_picker.js` → 10/0；`prove_llm_thinking.js` → 38/0。
+
+**遗留 / 边界**：插件 tools 目前只完成声明与目录可见，尚未接入 Agent 回合 tool catalog 与执行适配器；`docs/ITERATION_DIRECTION.md` 已把它列为 P0.1 验收项。

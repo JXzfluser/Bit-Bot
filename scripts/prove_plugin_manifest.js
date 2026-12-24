@@ -131,6 +131,31 @@ function main() {
   const html = readUiSource(ROOT);
   check(html.includes('id="ca-local-install"') && html.includes('caLocalTitle: "本地插件包"') && html.includes("plugins.manifest.install"), "T29 local plugin UI is wired");
 
+  // T30-T37: DeepSeek / OpenAI 兼容的 function tools 声明。
+  const pt = require(path.resolve(__dirname, "../hosts/shared/plugin_tools"));
+  const nested = pt.parseTools([{ type: "function", function: { name: "get_weather", description: "查天气", parameters: { type: "object", properties: { city: { type: "string" } } }, strict: true } }]);
+  check(nested.ok && nested.tools[0].function.name === "get_weather" && nested.tools[0].function.strict === true, "T30 OpenAI 嵌套 function tool 归一化", JSON.stringify(nested));
+  const flat = pt.parseTools([{ type: "function", name: "search_docs", description: "查文档", parameters: { type: "object", properties: { q: { type: "string" } } } }]);
+  check(flat.ok && flat.tools[0].function.name === "search_docs" && flat.tools[0].function.parameters.properties.q.type === "string", "T31 DeepSeek Responses 扁平 tool 归一化", JSON.stringify(flat));
+  const resp = pt.toResponsesTools(flat.tools);
+  check(resp[0].name === "search_docs" && resp[0].function === undefined && resp[0].type === "function", "T32 转回 Responses API 扁平格式", JSON.stringify(resp));
+  const badName = pt.parseTools([{ type: "function", function: { name: "bad name!", description: "x" } }]);
+  check(!badName.ok && badName.error === "bad_tool_name", "T33 非法工具名拒绝", JSON.stringify(badName));
+  const dupTool = pt.parseTools([{ type: "function", function: { name: "a" } }, { type: "function", function: { name: "a" } }]);
+  check(!dupTool.ok && dupTool.error === "duplicate_tool", "T34 重复工具名拒绝", JSON.stringify(dupTool));
+  const tooMany = pt.parseTools(Array.from({ length: 129 }, (_, i) => ({ type: "function", function: { name: "t" + i } })));
+  check(!tooMany.ok && tooMany.error === "too_many_tools", "T35 超过 128 个工具拒绝", JSON.stringify(tooMany));
+  const badParams = pt.parseTools([{ type: "function", function: { name: "x", parameters: [] } }]);
+  check(!badParams.ok && badParams.error === "bad_tool_parameters", "T36 非对象 parameters 拒绝", JSON.stringify(badParams));
+  const withTools = pm.parseManifest(base({ tools: [{ type: "function", function: { name: "get_weather", description: "查天气", parameters: { type: "object" } } }] }), { root });
+  check(withTools.ok && withTools.manifest.tools.length === 1 && withTools.manifest.tools[0].type === "function", "T37 manifest 接受 tools 并保持 DeepSeek 兼容格式", JSON.stringify(withTools));
+  const dataRoot2 = path.join(root, "data2");
+  const src3 = path.join(root, "src3");
+  makePlugin(src3, base({ id: "com.example.tools", tools: withTools.manifest.tools }));
+  pm.installPlugin(dataRoot2, src3);
+  const listed = pm.listPlugins(dataRoot2);
+  check(listed.ok && listed.plugins[0].tools && listed.plugins[0].tools[0].name === "get_weather", "T38 listPlugins 暴露 tools 摘要", JSON.stringify(listed));
+
   console.log("prove_plugin_manifest pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const pluginTools = require("./plugin_tools");
 
 const VERSION = 1;
 const MAX_MANIFEST = 256 * 1024;
@@ -111,6 +112,14 @@ function parseManifest(raw, opts) {
       mcpServers.push({ name: key, command, args, env });
     }
   }
+  /* DeepSeek / OpenAI 兼容的 function tools 声明（可选）。只做 schema 归一化与校验，
+     不执行任何东西；真正执行仍走 mcpServers / hooks 并受权限约束。 */
+  let tools = [];
+  if (doc.tools != null) {
+    const tr = pluginTools.parseTools(doc.tools);
+    if (!tr.ok) return tr;
+    tools = tr.tools;
+  }
   const permissions = [];
   for (const p of list(doc.permissions)) {
     const s = String(p || "").trim();
@@ -185,6 +194,7 @@ function parseManifest(raw, opts) {
       agents,
       hooks,
       mcpServers,
+      tools,
       permissions,
       evals,
       assistant,
@@ -315,6 +325,7 @@ function listPlugins(dataRoot) {
         enabled: rec.enabled,
         granted: rec.granted,
         permissions: rec.manifest.permissions,
+        tools: pluginTools.summarizeTools(rec.manifest.tools),
         assistant: rec.manifest.assistant || null,
       });
     }
