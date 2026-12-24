@@ -1131,6 +1131,35 @@
               </label>
             </section>
 
+            <!-- 1b) 外援引擎：仅新建时可选；选了本机 Coding Agent 就由它作为群成员执行。 -->
+            <section class="bf-section" id="bf-engine-section">
+              <div class="bf-section-title" data-i18n="bfEngine">执行引擎</div>
+              <label class="bf-label">
+                <span data-i18n="bfEngineLabel">由谁执行</span>
+                <select id="bc-engine" class="bf-input">
+                  <option value="host" data-i18n="bfEngineHost">内置 BitBot</option>
+                  <option value="claude" data-i18n="bfEngineClaude">Claude Code</option>
+                  <option value="codex" data-i18n="bfEngineCodex">Codex</option>
+                </select>
+              </label>
+              <div id="bf-local-fields" hidden>
+                <label class="bf-label">
+                  <span data-i18n="bfCwd">工作目录</span>
+                  <input id="bc-cwd" class="bf-input" type="text" autocomplete="off" placeholder="留空 = 当前项目仓库" data-i18n-ph="bfCwdPh" />
+                </label>
+                <label class="bf-label">
+                  <span data-i18n="bfPermission">权限</span>
+                  <select id="bc-permission" class="bf-input">
+                    <option value="workspace" data-i18n="bfPermWorkspace">可改本仓</option>
+                    <option value="plan" data-i18n="bfPermPlan">只读方案</option>
+                    <option value="ask" data-i18n="bfPermAsk">每步都问</option>
+                  </select>
+                </label>
+                <div class="bf-hint" data-i18n="bfLocalAgentNote">外援 Bot 由本机命令行 Agent 执行，会作为成员加入群聊；登录态沿用该 Agent 自己的本机配置。</div>
+              </div>
+              <div class="bf-hint" data-i18n="bfEngineHint">内置 Bot 用项目模型；外援 Bot 在本机工作目录里执行，适合接代码开发与验证。</div>
+            </section>
+
             <!-- 2) 能力包：模板带来的工具与配置项。配置跟着这个 Bot 走，
                  密钥只回显后四位；跟其它字段一起由底部「保存」写入。 -->
             <section class="bf-section" id="bf-ability" hidden>

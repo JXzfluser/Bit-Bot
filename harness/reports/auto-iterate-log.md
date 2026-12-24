@@ -11323,3 +11323,28 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **阻塞/下一步**：
 - 外部阻塞未变：WorkBuddy refresh token 401；公众号 API 40164（出口 IP 不在白名单）。当前路线：双击 `handoff/paste.html` 全选复制 → 公众号后台新建图文粘正文 → 传 `cards/cover-01.png` → 发表；发表后 `wx.js track --id ... --read <n>` 回填。
 - I5 还差：进草稿箱/发表 + 连续 7 天同一 Bot 的证据；恢复模型登录后继续 `goal_tick --local`。
+
+---
+
+### 第 324 轮：外部 Agent 作为群成员 — Claude Code / Codex 真实适配器 + 外援 Bot 创建 + 群聊分支
+
+**三行结论**：把「把 Claude Code、Codex 拉进群当成员」从方案推到了可运行代码：新增真实 CLI adapter（JSONL 事件归一、超时/取消终止子进程），`room_runtime` 对 `kind:"local_agent"` 的成员走外援执行，正文与改动文件回到现有群回合契约；新建 Bot 对话框新增引擎/工作目录/权限，创建后即可像普通 Bot 一样被拉进群。门禁 `prove_local_agent_room` 26/0，真实 CLI 在本机可启动（Claude init / Codex thread.started），但当前网络下 25s 内未收到模型回复，端到端待验。
+
+**本轮改动**：
+- 新增 `hosts/shared/local_agent/adapters/{cli,claude,codex,index}.js`：Claude Code `-p --output-format stream-json --verbose`（stdin 提示词，权限映射 plan/workspace/ask，Write/Edit 记 file.change）；Codex `exec --json --skip-git-repo-check -C cwd -s read-only|workspace-write -`（命令/文件/MCP/todo 归一）；JSONL 逐行解析、输出上限、超时/取消杀进程。
+- `hosts/shared/local_agent/runner.js`：把最终 timeoutMs 透传进 adapter ctx，让真实进程能到点终止。
+- 新增 `hosts/shared/local_agent/bot_store.js`：创建外援 Bot 写入 `bots.json`（保留 kind/engine/cwd/permission/modelSource/model，校验规格、同名拒绝）。
+- `hosts/shared/room_runtime.js`：`runResponderTurn` 增加 `local_agent` 分支，经 `runLocalAgent` 执行；提示词带岗位、群聊、点名、今日新料、上一棒成果、最近群聊；正文/artifacts 回群回合；`runDiscretionTurn` 外援只在被点名/@all/全体时应答。
+- `hosts/desktop/ipc/local_agents.js` 增 `bitbot:localAgents:createBot`；`main.js` 注入 `broadcastSurface`；`preload.js` 增 `localAgentsCreate`；`prove_runtime_parity` 登记桌面专属理由。
+- UI：`index.html` 新建 Bot 表单加「执行引擎 / 工作目录 / 权限」段（仅新建显示，支持内置 BitBot / Claude Code / Codex）；`app_main.js` 选外援时走 `localAgentsCreate` 并创建后打开对话；`i18n_dict.js` 补三语 14 键。
+- 门禁：新增 `scripts/prove_local_agent_room.js`（LR-01..06）并登记 `gate.js`。
+
+**验证**：
+- `node scripts/prove_local_agent_room.js` → 26 pass / 0 fail（Claude/Codex 假 CLI 事件归一、权限映射、超时与取消杀进程、外援 Bot 创建/拒绝、群聊外援与 host 回归）。
+- `prove_local_agent_runner.js` 32/0；`prove_local_agents.js` 51/0；`prove_local_agent_bot.js` 32/0；`prove_runtime_parity.js` PASS=15 FAIL=0。
+- `verify_ui.js` 4/4（唯一已知红 AH-05 runtime_server 行数超基线，未上调）；`prove_architecture_health` PASS=22 FAIL=1；`app_main.js` 25671 ≤ 25700，`main.js` 4926 ≤ 4928。
+- 真实 CLI 探测：`claude` 输出 `system.init` 后 25s 超时；`codex` 输出 `thread.started` 且 stderr 报 `failed to refresh available models: request timed out`，均未完成模型回复；未起 Electron 真机群聊。
+
+**下一步**：
+- 恢复/配置本机 CLI 网络或模型桥后，起 Electron 真机：新建 Claude Code/Codex Bot → 拉进群 → @它跑一轮真实任务，核对正文、改动文件卡、取消/超时。
+- 补 Pi/OpenCode adapter、`cursor-agent` 探测与适配、`modelSource=project/model` 模型桥、外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。

@@ -104,6 +104,8 @@ const GATES = {
   /* 第 243 轮（ADR 0018 P2）：git 通道网络失败时 GitHub REST 直推兜底（纯模块 + IPC 降级集成）。 */
   prove_space_api_push: "prove_space_api_push.js",
   prove_local_agent_runner: "prove_local_agent_runner.js",
+  /* 本地 Agent Phase 1 切片 B2/C：Claude Code / Codex adapter、外援 Bot 创建、群聊成员分支。 */
+  prove_local_agent_room: "prove_local_agent_room.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

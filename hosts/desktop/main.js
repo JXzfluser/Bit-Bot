@@ -3193,6 +3193,7 @@ ipcDomains.registerAll({
   surface,
   links,
   broadcast,
+  broadcastSurface,
   broadcastRoomsChanged,
   assistantPack,
   runRoomResponderTurn,

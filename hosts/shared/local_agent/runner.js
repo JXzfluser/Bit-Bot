@@ -88,7 +88,7 @@ async function runLocalAgent({ record, prompt, ctx, adapter, timeoutMs }) {
   let adapterResult;
   try {
     adapterResult = await withTimeout(
-      adapter({ spec, prompt: task, ctx: ctx || {} }),
+      adapter({ spec, prompt: task, ctx: Object.assign({}, ctx || {}, { timeoutMs: deadline }) }),
       deadline,
     );
   } catch (err) {

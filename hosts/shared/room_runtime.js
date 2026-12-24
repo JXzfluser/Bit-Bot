@@ -27,6 +27,9 @@ const {
 const { resolveMachineId } = require("./machine_identity");
 const agentState = require("./agent_state");
 const agentActivity = require("./agent_activity");
+const localAgentBot = require("./local_agent_bot");
+const localAgentRunner = require("./local_agent/runner");
+const localAgentAdapters = require("./local_agent/adapters");
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -171,6 +174,62 @@ function createRoomRuntime(o) {
     });
   }
 
+  /** 外援 Bot：把群上下文 + 任务交给本机 CLI Agent，再把结果接回群回合契约。 */
+  async function runLocalAgentResponder(bot, task, ctx, info) {
+    const spec = localAgentBot.botSpec(bot);
+    const adapter = localAgentAdapters.adapterFor(spec.engine);
+    if (!adapter) {
+      return {
+        ok: false,
+        error: "local_agent_engine_unsupported",
+        error_hint: `当前还不会驱动 ${spec.engine || "这个引擎"}，先用 Claude Code 或 Codex 外援。`,
+        text: "",
+        artifacts: [],
+      };
+    }
+    const rc = buildRoomContext(info.room, info.id, ctx, task);
+    const parts = [];
+    if (rc) {
+      if (rc.self_prompt) parts.push("【你的岗位与边界】\n" + rc.self_prompt);
+      if (rc.title) parts.push("【群聊】" + rc.title);
+      if (Array.isArray(rc.members) && rc.members.length) {
+        parts.push("【群成员】\n" + rc.members.map((m) => "- " + m.name + (m.job ? "（" + m.job + "）" : "")).join("\n"));
+      }
+      if (Array.isArray(rc.mentioned) && rc.mentioned.length) parts.push("【本轮点名】" + rc.mentioned.join("、"));
+      if (rc.materials) parts.push("【今天的新料】\n" + rc.materials);
+      if (rc.prev_deliverable) parts.push("【上一棒成果】\n" + rc.prev_deliverable);
+      if (Array.isArray(rc.recent) && rc.recent.length) {
+        parts.push("【最近群聊】\n" + rc.recent.map((r) => "[" + (r.speaker || r.kind || "群聊") + "] " + r.text).join("\n"));
+      }
+    }
+    parts.push("【群聊回复要求】\n直接完成任务，不要反问确认；最后用简洁中文说明结果、改动了哪些文件，以及需要其他成员跟进的事。");
+    parts.push("【当前任务】\n" + String(task || ""));
+    const cwd = String((ctx && ctx.repoWorktree) || spec.cwd || process.env.BITBOT_PROJECT_ROOT || process.cwd()).trim();
+    const timeoutMs = Number((ctx && ctx.timeoutMs) || process.env.BITBOT_LOCAL_AGENT_TIMEOUT_MS || 300000);
+    const out = await localAgentRunner.runLocalAgent({
+      record: bot,
+      prompt: parts.join("\n\n"),
+      adapter,
+      timeoutMs,
+      ctx: { cwd, repoRoot: cwd, roomId: info.room, botId: info.id, home: process.env.HOME, env: process.env, cancelPromise: ctx && ctx.cancelPromise },
+    });
+    if (!out.ok) {
+      return {
+        ok: false,
+        error: safe((out.error && out.error.code) || "local_agent_failed"),
+        error_hint: safe((out.error && out.error.message) || ""),
+        text: safe(out.finalText || ""),
+        artifacts: [],
+      };
+    }
+    const artifacts = (out.changedFiles || []).map((f) => {
+      const p = path.isAbsolute(f.path) ? f.path : path.resolve(cwd, f.path);
+      return { name: path.basename(p), path: p, kind: "file_change" };
+    });
+    const text = safe(out.finalText || "") || (artifacts.length ? `已完成，改动了 ${artifacts.length} 个文件。` : "已完成，但没有返回正文。");
+    return { ok: true, text, artifacts, progress: 0 };
+  }
+
   /** 成员回合:一个 Bot 真的跑一轮,回话就是它的答案。 */
   async function runResponderTurn(botId, task, ctx) {
     const id = String(botId || "").trim();
@@ -231,6 +290,9 @@ function createRoomRuntime(o) {
       return result;
     };
     try {
+      if (localAgentBot.isLocalAgentBot(bot)) {
+        return finish(await runLocalAgentResponder(bot, task, ctx, { id, room }));
+      }
       const result = await runTurn(String(task || ""), {
         sessionId: "room-" + room + "-" + id,
         machineId,
@@ -343,6 +405,12 @@ function createRoomRuntime(o) {
     if (!bot) return { ok: false, error: "bot_not_found", text: "" };
     const roomId = String((ctx && ctx.room) || "room");
     const decisionCtx = Object.assign({}, ctx, { mentioned_names: [] });
+    if (localAgentBot.isLocalAgentBot(bot)) {
+      const name = String(bot.name || "").trim().toLowerCase();
+      const text = String(task || "").toLowerCase();
+      const hit = Boolean(name && text.includes(name)) || text.includes("@all") || text.includes("全体");
+      return { ok: true, respond: hit, claim: hit ? "外援执行" : "", text: hit ? "提到我" : "没提到我" };
+    }
     try {
       const result = await runTurn(buildDiscretionPrompt({ bot, task, work: (ctx && ctx.work) || null }), {
         sessionId: "room-" + roomId + "-" + id + "-discretion",

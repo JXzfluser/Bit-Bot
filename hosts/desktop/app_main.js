@@ -19083,6 +19083,23 @@
       document.getElementById("bc-tags").value = bfOriginalTags.join(", ");
       document.getElementById("bc-job").value = editing ? bot.job || "" : "";
       document.getElementById("bc-desc").value = editing ? bot.description || "" : "";
+      // 外援 Bot：新建时选引擎；编辑已有内置 Bot 不显示该区，避免把 host 规格改成外援。
+      const engEl = document.getElementById("bc-engine");
+      const engSec = document.getElementById("bf-engine-section");
+      if (engSec) engSec.style.display = editing ? "none" : "";
+      if (engEl) {
+        engEl.value = "host";
+        const syncLocal = () => {
+          const box = document.getElementById("bf-local-fields");
+          if (box) box.hidden = engEl.value === "host";
+        };
+        engEl.onchange = syncLocal;
+        syncLocal();
+      }
+      const cwdEl = document.getElementById("bc-cwd");
+      const permEl = document.getElementById("bc-permission");
+      if (cwdEl) cwdEl.value = "";
+      if (permEl) permEl.value = "workspace";
       // §2.3: create only asks Name / Job / Description; tags + avatar are profile edits.
       const tagsRow = document.getElementById("bf-tags-row");
       const avatarCol = document.getElementById("bf-avatar-col");
@@ -19135,6 +19152,31 @@
       const editing = bfEditingId;
       // §2.3: a blank name still creates a Bot, named "New Bot" (placeholder).
       const name = typedName || (editing ? "" : wavegT("defaultBotName"));
+      const engine = (document.getElementById("bc-engine") || {}).value || "host";
+      if (!editing && engine !== "host" && window.bitbot.localAgentsCreate) {
+        bfStatus("…");
+        const lr = await window.bitbot.localAgentsCreate({
+          name,
+          job,
+          description: desc,
+          prompt: desc,
+          engine,
+          cwd: ((document.getElementById("bc-cwd") || {}).value || "").trim(),
+          permission: (document.getElementById("bc-permission") || {}).value || "workspace",
+          modelSource: "follow",
+        }).catch(() => null);
+        if (!lr || !lr.ok) {
+          bfStatus(wavegT("bfFailed") + " · " + ((lr && lr.message) || ""));
+          return;
+        }
+        closeBotForm();
+        await refreshBots();
+        if (lr.bot) {
+          addMsg("assistant", wavegT("botCreatedOpen").replace("{n}", lr.bot.name || name));
+          await selectBotForChat(lr.bot);
+        }
+        return;
+      }
       let phrase;
       if (editing) {
         let extra = "";

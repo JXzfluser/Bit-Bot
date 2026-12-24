@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+"use strict";
+
+/**
+ * prove_local_agent_room.js — 本地 Agent Phase 1 切片 B2/C 门禁。
+ *
+ * LR-01 Claude adapter：stdin 提示词 + stream-json → 统一事件（正文/工具/usage）。
+ * LR-02 Codex adapter：exec --json → 统一事件（命令/文件改动/正文/usage）。
+ * LR-03 权限映射：plan/workspace/ask 不越权（ask 在最保守档）。
+ * LR-04 超时终止：adapter 到点收到 timeout 事件，且子进程退出（不挂后台）。
+ * LR-05 外援 Bot 创建：只写 bots.json，带 kind/engine/cwd/permission；非法规格拒绝。
+ * LR-06 群聊分支：kind=local_agent 的成员走真实 CLI，不调用内置 runTurn；
+ *       正文/变更文件回到群回合结果，普通 host 成员仍走 runTurn。
+ */
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const eventsMod = require("../hosts/shared/local_agent/events");
+const runner = require("../hosts/shared/local_agent/runner");
+const botSpec = require("../hosts/shared/local_agent_bot");
+const adapters = require("../hosts/shared/local_agent/adapters");
+const botStore = require("../hosts/shared/local_agent/bot_store");
+const roomRuntimeMod = require("../hosts/shared/room_runtime");
+
+let pass = 0, fail = 0;
+const ok = (m) => { pass++; console.log("  ✓ " + m); };
+const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String(d).slice(0, 320) : "")); };
+const check = (cond, m, d) => { if (cond) ok(m); else bad(m, d); };
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-local-room-"));
+function writeFake(name, body) {
+  const p = path.join(TMP, name);
+  fs.writeFileSync(p, "#!/usr/bin/env node\n" + body + "\n", "utf8");
+  fs.chmodSync(p, 0o755);
+  return p;
+}
+
+const fakeClaude = writeFake("claude-fake", `
+const chunks = [];
+process.stdin.on("data", (c) => chunks.push(c));
+process.stdin.on("end", () => {
+  const prompt = Buffer.concat(chunks).toString("utf8");
+  if (/SLEEP/.test(prompt)) { setTimeout(() => {}, 5000); return; }
+  console.log(JSON.stringify({ type: "system", subtype: "init", session_id: "sess-1", cwd: process.cwd(), model: "fake-claude" }));
+  console.log(JSON.stringify({ type: "assistant", message: { content: [
+    { type: "text", text: "正在查看" },
+    { type: "tool_use", id: "t1", name: "Read", input: { file_path: "a.js" } },
+    { type: "tool_use", id: "t2", name: "Write", input: { file_path: "src/b.js", content: "x" } }
+  ] } }));
+  console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", is_error: false, content: "ok" }, { type: "tool_result", tool_use_id: "t2", is_error: false, content: "written" }] } }));
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "CLAUDE DONE " + prompt.length, session_id: "sess-1", usage: { input_tokens: 10, output_tokens: 5 }, total_cost_usd: 0.01 }));
+});
+`);
+const fakeCodex = writeFake("codex-fake", `
+const chunks = [];
+process.stdin.on("data", (c) => chunks.push(c));
+process.stdin.on("end", () => {
+  console.log(JSON.stringify({ type: "thread.started", thread_id: "thr-1" }));
+  console.log(JSON.stringify({ type: "item.completed", item: { type: "command_execution", command: "npm test", status: "completed", exit_code: 0, aggregated_output: "green" } }));
+  console.log(JSON.stringify({ type: "item.completed", item: { type: "file_change", changes: [{ path: "src/a.js", kind: "update" }] } }));
+  console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "CODEX DONE" } }));
+  console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 20, output_tokens: 7 } }));
+});
+`);
+
+(async () => {
+  process.env.BITBOT_LOCAL_AGENT_CLAUDE_BIN = fakeClaude;
+  process.env.BITBOT_LOCAL_AGENT_CODEX_BIN = fakeCodex;
+
+  /* LR-01 Claude adapter */
+  {
+    const spec = botSpec.normalizeSpec({ kind: "local_agent", engine: "claude", permission: "workspace" });
+    const adapter = adapters.adapterFor("claude");
+    const out = await runner.runLocalAgent({
+      record: { id: "b1", name: "Claude", kind: "local_agent", engine: "claude", permission: "workspace" },
+      prompt: "请检查项目",
+      adapter,
+      timeoutMs: 5000,
+      ctx: { cwd: TMP, env: process.env },
+    });
+    check(out.ok === true, "LR-01 Claude adapter 成功", out.error && out.error.message);
+    check(/^CLAUDE DONE \d+$/.test(out.finalText), "LR-01 最终正文来自 result", out.finalText);
+    check(out.worklog.some((w) => w.name === "Read" && w.status === "ok"), "LR-01 工具调用被配对", JSON.stringify(out.worklog));
+    check(out.usage && out.usage.tokens === 15, "LR-01 usage 聚合", JSON.stringify(out.usage));
+    check(out.changedFiles.some((f) => f.path === "src/b.js" && f.kind === "add"), "LR-01 Claude 写文件进入 changedFiles", JSON.stringify(out.changedFiles));
+    const args = adapters.FACTORIES.claude.buildArgs(spec);
+    check(args.includes("--permission-mode") && args.includes("acceptEdits"), "LR-03 Claude workspace → acceptEdits", args.join(" "));
+  }
+
+  /* LR-02 Codex adapter */
+  {
+    const adapter = adapters.adapterFor("codex");
+    const out = await runner.runLocalAgent({
+      record: { id: "b2", name: "Codex", kind: "local_agent", engine: "codex", permission: "workspace" },
+      prompt: "改文件",
+      adapter,
+      timeoutMs: 5000,
+      ctx: { cwd: TMP, env: process.env },
+    });
+    check(out.ok === true, "LR-02 Codex adapter 成功", out.error && out.error.message);
+    check(out.finalText.includes("CODEX DONE"), "LR-02 最终正文", out.finalText);
+    check(out.changedFiles.length === 1 && out.changedFiles[0].path === "src/a.js", "LR-02 文件变更归一", JSON.stringify(out.changedFiles));
+    check(out.worklog.some((w) => w.name === "shell" && w.status === "ok"), "LR-02 命令执行归一", JSON.stringify(out.worklog));
+    check(out.usage && out.usage.tokens === 27, "LR-02 usage 聚合", JSON.stringify(out.usage));
+    const ask = botSpec.normalizeSpec({ kind: "local_agent", engine: "codex", permission: "ask" });
+    const args = adapters.FACTORIES.codex.buildArgs(ask, TMP);
+    check(args.includes("read-only") && !args.includes("danger-full-access"), "LR-03 Codex ask 保持只读", args.join(" "));
+  }
+
+  /* LR-04 超时终止 */
+  {
+    const adapter = adapters.adapterFor("claude");
+    const t0 = Date.now();
+    const out = await runner.runLocalAgent({
+      record: { id: "b3", name: "Claude", kind: "local_agent", engine: "claude", permission: "plan" },
+      prompt: "SLEEP please",
+      adapter,
+      timeoutMs: 300,
+      ctx: { cwd: TMP, env: process.env },
+    });
+    check(out.ok === false && out.error && out.error.code === "timeout", "LR-04 超时归位", JSON.stringify(out.error));
+    check(Date.now() - t0 < 3000, "LR-04 子进程被及时终止", Date.now() - t0);
+
+    let cancel;
+    const cancelPromise = new Promise((r) => { cancel = r; });
+    setTimeout(() => cancel(), 120);
+    const tc = Date.now();
+    const oc = await runner.runLocalAgent({
+      record: { id: "b4", name: "Claude", kind: "local_agent", engine: "claude", permission: "plan" },
+      prompt: "SLEEP cancel",
+      adapter: adapters.adapterFor("claude"),
+      timeoutMs: 5000,
+      ctx: { cwd: TMP, env: process.env, cancelPromise },
+    });
+    check(oc.ok === false && oc.error && oc.error.code === "cancelled" && Date.now() - tc < 2500, "LR-04 取消信号终止子进程", JSON.stringify(oc.error));
+  }
+
+  /* LR-05 外援 Bot 创建 */
+  {
+    const dataRoot = path.join(TMP, "data");
+    fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, "desktop", "bots.json"), JSON.stringify({ bots: [{ id: "host-1", name: "本地助手" }] }, null, 2));
+    const r = botStore.createLocalAgentBot({
+      dataRoot, name: "Claude 开发", job: "写代码", description: "按任务改代码", engine: "claude", permission: "workspace", cwd: TMP, modelSource: "follow",
+    });
+    check(r.ok === true && r.bot && r.bot.kind === "local_agent" && r.bot.engine === "claude", "LR-05 创建成功并保留规格", JSON.stringify(r));
+    const saved = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "bots.json"), "utf8"));
+    check(saved.bots.length === 2 && saved.bots[1].kind === "local_agent" && saved.bots[1].permission === "workspace", "LR-05 写入 bots.json 且保留 host 记录", JSON.stringify(saved));
+    const dup = botStore.createLocalAgentBot({ dataRoot, name: "Claude 开发", engine: "claude", cwd: TMP });
+    check(dup.ok === false && dup.error === "duplicate_name", "LR-05 同名拒绝", JSON.stringify(dup));
+    const bad = botStore.createLocalAgentBot({ dataRoot, name: "X", engine: "nope" });
+    check(bad.ok === false && bad.error === "invalid_engine", "LR-05 未知引擎拒绝", JSON.stringify(bad));
+    const brokenRoot = path.join(TMP, "broken-data");
+    fs.mkdirSync(path.join(brokenRoot, "desktop"), { recursive: true });
+    fs.writeFileSync(path.join(brokenRoot, "desktop", "bots.json"), "{not json");
+    const unreadable = botStore.createLocalAgentBot({ dataRoot: brokenRoot, name: "Y", engine: "codex" });
+    check(unreadable.ok === false && unreadable.error === "bots_store_unreadable", "LR-05 损坏的 bots.json 不覆盖", JSON.stringify(unreadable));
+    check(fs.readFileSync(path.join(brokenRoot, "desktop", "bots.json"), "utf8") === "{not json", "LR-05 损坏文件保持原样", "changed");
+  }
+
+  /* LR-06 群聊分支 */
+  {
+    const bots = [
+      { id: "b-claude", name: "Claude 开发", job: "写代码", description: "改代码", kind: "local_agent", engine: "claude", permission: "workspace", cwd: TMP, modelSource: "follow" },
+      { id: "b-host", name: "助手", job: "协作", description: "内置" },
+    ];
+    const calls = { runTurn: 0 };
+    const surface = {
+      dataRoot: path.join(TMP, "room-data"),
+      loadBots: () => ({ bots }),
+      roomsStoreStatus: () => ({ ok: true, rooms: { rooms: [{ id: "room-1", title: "开发群", members: ["b-claude", "b-host"] }] } }),
+      touchBotActivity: () => {},
+    };
+    const rt = roomRuntimeMod.createRoomRuntime({
+      surface,
+      runTurn: async () => { calls.runTurn++; return { ok: true, messages: [{ role: "assistant", text: "HOST" }] }; },
+    });
+    const out = await rt.runResponderTurn("b-claude", "【群任务】修一下 a.js", { room: "room-1", task_sig: "sig-1", timeoutMs: 5000 });
+    check(out.ok === true && /CLAUDE DONE/.test(out.text), "LR-06 外援成员走真实 CLI 并回正文", JSON.stringify(out));
+    check(calls.runTurn === 0, "LR-06 外援回合不调用内置 runTurn", calls.runTurn);
+    check(out.local_agent === undefined, "LR-06 结果保持群回合契约字段（无内部泄漏）", JSON.stringify(Object.keys(out)));
+
+    const codexBots = [Object.assign({}, bots[0], { id: "b-codex", name: "Codex 开发", engine: "codex" }), bots[1]];
+    const surface2 = Object.assign({}, surface, { loadBots: () => ({ bots: codexBots }) });
+    const rt2 = roomRuntimeMod.createRoomRuntime({ surface: surface2, runTurn: async () => ({ ok: true, messages: [] }) });
+    const out2 = await rt2.runResponderTurn("b-codex", "【群任务】改文件", { room: "room-1", task_sig: "sig-2", timeoutMs: 5000 });
+    check(out2.ok === true && Array.isArray(out2.artifacts) && out2.artifacts.length === 1, "LR-06 Codex 文件变更回到 artifacts", JSON.stringify(out2));
+
+    const rt3 = roomRuntimeMod.createRoomRuntime({
+      surface: Object.assign({}, surface, { loadBots: () => ({ bots: [bots[1]] }) }),
+      runTurn: async () => { calls.runTurn++; return { ok: true, messages: [{ role: "assistant", text: "HOST" }] }; },
+    });
+    const out3 = await rt3.runResponderTurn("b-host", "【群任务】你好", { room: "room-1", task_sig: "sig-3", timeoutMs: 5000 });
+    check(out3.ok === true && out3.text === "HOST" && calls.runTurn === 1, "LR-06 host 成员仍走内置 runTurn", JSON.stringify(out3));
+  }
+
+  console.log(`\n${fail ? "FAIL" : "PASS"} — ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((err) => {
+  console.error("FATAL", err);
+  process.exit(1);
+});
