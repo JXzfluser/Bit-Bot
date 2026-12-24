@@ -94,5 +94,62 @@ console.log("Self-drive seed proof");
   }
 }
 
+
+{
+  const { createGoalStore, goalBudgetStatus } = require(path.join(REPO, "hosts/shared/goal_store"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-goal-budget-"));
+  const store = createGoalStore({ dataRoot: tmp });
+  const made = store.add({
+    title: "预算硬闸：轮次用尽",
+    success: "有证据完成",
+    owner_bot: "bot-budget",
+    budget: { turns: 1, minutes: 10 },
+  });
+  const gid = made.goal && made.goal.id;
+  const s1 = store.step(gid, { evidence: "第一步留下真实产出", next_action: "第二步" });
+  const b1 = s1.ok ? goalBudgetStatus(s1.goal) : { exhausted: false, reason: "" };
+  if (s1.ok && s1.goal.budget.turns_used === 1 && b1.exhausted && b1.reason === "turns") {
+    ok("B1 轮次达到上限后预算判耗尽");
+  } else bad("B1", JSON.stringify({ s1, b1 }));
+  const s2 = store.step(gid, { evidence: "第二步没有预算还想推", next_action: "继续" });
+  if (s2.ok === false && s2.error === "budget_exhausted" && s2.budget && s2.budget.reason === "turns") {
+    ok("B2 预算耗尽后 goal 工具拒绝继续推进");
+  } else bad("B2", JSON.stringify(s2));
+  const sDone = store.step(gid, { evidence: "证据齐全，收成完成", state: "done" });
+  if (sDone.ok === true && sDone.goal.state === "done") {
+    ok("B3 预算耗尽仍允许带证据收成 done");
+  } else bad("B3", JSON.stringify(sDone));
+
+  const made2 = store.add({
+    title: "预算硬闸：分钟用尽",
+    success: "有证据完成",
+    owner_bot: "bot-budget",
+    budget: { turns: 5, minutes: 1 },
+  });
+  const gid2 = made2.goal && made2.goal.id;
+  const tick = store.markTick(gid2, "2026-12-24T08:00:00.000Z");
+  const elapsed = store.recordElapsed(gid2, 60000);
+  const b2 = store.budgetStatus(elapsed.goal || {});
+  if (tick.ok && elapsed.ok && elapsed.goal.budget.minutes_used === 1 && b2.exhausted && b2.reason === "minutes") {
+    ok("B4 派发前落 last_tick_at，结束后按墙钟记分钟并判耗尽");
+  } else bad("B4", JSON.stringify({ tick, elapsed, b2 }));
+
+  const tickFile = path.join(tmp, "goals", "goals.json");
+  const all = JSON.parse(fs.readFileSync(tickFile, "utf8"));
+  all.goals.push({
+    id: "g-active", title: "还有预算的目标", state: "open", owner_bot: "bot-budget",
+    budget: { turns: 3, minutes: 30, turns_used: 0, minutes_used: 0 }, evidence: [],
+  });
+  fs.writeFileSync(tickFile, JSON.stringify(all, null, 2));
+  const dry = spawnSync(process.execPath, [path.join(REPO, "scripts/goal_tick.js"), "--dry-run"], {
+    encoding: "utf8", cwd: REPO, env: Object.assign({}, process.env, { BITBOT_DATA_ROOT: tmp }),
+  });
+  const dryOut = String(dry.stdout || "") + String(dry.stderr || "");
+  if (dry.status === 0 && /预算耗尽/.test(dryOut) && /还有预算的目标/.test(dryOut)) {
+    ok("B5 goal_tick --dry-run 跳过耗尽目标，只派有预算目标");
+  } else bad("B5", JSON.stringify({ status: dry.status, out: dryOut.slice(0, 600) }));
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+}
+
 console.log(`prove_self_drive_seed pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);

@@ -11,7 +11,7 @@
   "title": "本周交付 1 篇能发的稿",
   "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
   "due": "2026-12-16",
-  "budget": { "turns": 12, "minutes": 180, "turns_used": 0 },
+  "budget": { "turns": 12, "minutes": 180, "turns_used": 0, "minutes_used": 0 },
   "owner_bot": "bot-3473c1",
   "next_action": "从选题池挑一条有证据的",
   "state": "open",
@@ -25,6 +25,9 @@
 - 没写 `success` 的目标不能 `done` —— 否则「完成」没有判定标准。
 - 卡住就 `blocked`，`blocker` 写清需要人做什么；不要用「已完成」掩盖没做成。
 - `done` 之后不再接受 `step`。
+- 预算是硬闸：`turns_used` 记每次 step/block，`minutes_used` 记 `goal_tick` 实际派发的墙钟耗时；
+  任一用尽后 `goal_tick` 停止派发、`goal` 工具拒绝继续推进，只能由人加预算或带证据收成 `done`。
+  直接对话里手动 `goal step` 不会补记分钟数（没有调度器计时），因此分钟预算只约束自动派发。
 
 ## 每日怎么跑
 
@@ -50,7 +53,6 @@ BITBOT_RUNTIME_TOKEN=... node scripts/goal_tick.js
 
 ## 还没做的
 
-- 系统定时（cron/launchd）尚未安装，当前需要手动或自己挂。
+- 系统定时（cron/launchd）尚未安装，当前需要手动或自己挂 cron / launchd。
 - 2026-12-09 已在真实回合验证：Bot 自己 `goal list`，发现无题后 `goal block` 写证据。
-- 系统定时仍未安装；`goal_tick` 需手动或自挂 cron。
-- 预算只记账不强制停：Host 没有可靠的分钟计量，先让人看得见。
+- 分钟计量只覆盖 `goal_tick` 派发的自动回合；手动对话里的推进不计分钟，只计轮次。

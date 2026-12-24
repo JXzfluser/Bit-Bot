@@ -10,7 +10,8 @@
  *   node scripts/goal_tick.js --goal g-xxxx        # 只推一条
  *
  * 约定：
- *   - 每条目标每天最多推一次（看 last_tick_at 的日期）；
+ *   - 每条目标每天最多推一次（看 last_tick_at 的日期；派发前就落，失败也不重派）；
+ *   - 预算硬闸：轮次或分钟用尽就跳过，等人加预算或让 Bot 收成 done；
  *   - 只派 open / blocked（blocked 也会派：让 Bot 检查人是否已解除卡点）；
  *   - 目标必须有 owner_bot，否则没人能领，跳过并如实说；
  *   - 回合里 Bot 自己用 goal 工具写 evidence / next_action；脚本不代写，
@@ -47,14 +48,21 @@ function overdue(goal) {
   return Boolean(goal.due) && String(goal.due).slice(0, 10) < today();
 }
 
-function tickPrompt(goal) {
+function budgetLine(goal) {
   const budget = goal.budget || {};
+  const parts = [];
+  if (budget.turns) parts.push("已用 " + (budget.turns_used || 0) + " / " + budget.turns + " 轮");
+  if (budget.minutes) parts.push("已用 " + (budget.minutes_used || 0) + " / " + budget.minutes + " 分钟");
+  return parts.length ? "预算：" + parts.join("，") : "";
+}
+
+function tickPrompt(goal) {
   return [
     "【每日目标推进】",
     "目标：" + goal.title,
     "怎么算完成：" + (goal.success || "（没写成功标准：今天只能推进，不能宣布完成）"),
     goal.due ? "截止：" + goal.due + (overdue(goal) ? "（已逾期，今天先止损或报卡点）" : "") : "",
-    budget.turns ? "预算：已用 " + (budget.turns_used || 0) + " / " + budget.turns + " 轮" : "",
+    budgetLine(goal),
     "",
     "下一步（上轮留下）：" + (goal.next_action || "（没有，先自己判断最小的一步）"),
     goal.blocker ? "已知卡点：" + goal.blocker : "",
@@ -116,7 +124,16 @@ async function main() {
     return 0;
   }
   let fired = 0;
+  let budgetSkipped = 0;
   for (const g of rows) {
+    const bs = store.budgetStatus(g);
+    if (bs.exhausted) {
+      budgetSkipped += 1;
+      console.log(
+        "跳过 " + g.id + "：" + g.title + "（预算耗尽：" + (bs.reason || "budget") + "；" + budgetLine(g) + "）",
+      );
+      continue;
+    }
     if (!g.owner_bot) {
       console.log("跳过 " + g.id + "：" + g.title + "（没有 owner_bot，没人能领）");
       continue;
@@ -136,6 +153,8 @@ async function main() {
       return 2;
     }
     console.log("派发 " + g.id + " → " + g.owner_bot + " …");
+    store.markTick(g.id);
+    const startedAt = Date.now();
     let res;
     try {
       res = await postRpc({
@@ -145,6 +164,8 @@ async function main() {
     } catch (err) {
       console.error("派发失败：" + String((err && err.message) || err));
       continue;
+    } finally {
+      store.recordElapsed(g.id, Date.now() - startedAt);
     }
     const out = (res && res.json && res.json.result) || null;
     if (!out || out.ok === false) {
@@ -155,7 +176,7 @@ async function main() {
     const reply = String((out.assistant || (out.messages || []).map((m) => m.text || "").join("\n") || "")).trim();
     console.log("完成一轮：" + (reply ? reply.slice(0, 300) : "（没有文本答复，看会话）"));
   }
-  console.log("\n本次派发 " + fired + " 条目标。");
+  console.log("\n本次派发 " + fired + " 条目标" + (budgetSkipped ? "；预算耗尽跳过 " + budgetSkipped + " 条" : "") + "。");
   return 0;
 }
 

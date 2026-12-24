@@ -16,7 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const { createWechatPipeline } = require("../hosts/shared/wechat_pipeline");
-const { createGoalStore } = require("../hosts/shared/goal_store");
+const { createGoalStore, goalBudgetStatus } = require("../hosts/shared/goal_store");
 const {
   sha1Text,
   isReadyRecord,
@@ -152,6 +152,8 @@ function main() {
   const blockedGoals = goals.filter((g) => g.state === "blocked");
   const openGoals = goals.filter((g) => g.state === "open");
   const topGoal = blockedGoals[0] || openGoals[0] || null;
+  const goalBudgets = goals.map((g) => ({ goal: g, budget: goalBudgetStatus(g) }));
+  const exhaustedGoals = goalBudgets.filter((x) => x.budget.exhausted).map((x) => x.goal);
 
   const gaps = [];
   if (!topics.length) gaps.push("选题池为 0：Bot 没有带证据的题可挑，内容链路第一步就停住。");
@@ -167,6 +169,9 @@ function main() {
   if (!readyThisWeek) gaps.push("本周没有新稿推进到「待发」（design/publish 且当前审稿匹配）。");
   if (!publishedThisWeek) gaps.push("本周没有新稿进入「已发/跟踪」（track/retro）。");
   if (blockedGoals.length) gaps.push(`${blockedGoals.length} 条目标 blocked，最大卡点：${blockedGoals[0].blocker || "未写原因"}`);
+  if (exhaustedGoals.length) {
+    gaps.push(`${exhaustedGoals.length} 条目标预算耗尽（${exhaustedGoals.map((g) => g.title).join("；")}）：调度器已停派，需要人加预算或收成 done。`);
+  }
   if (!funnel.reads || !funnel.reads.n) gaps.push("没有阅读回填样本，价值侧仍无法判断。");
   gaps.push("人工分钟/篇没有记录，反指标暂时只能用人工点击/填写次数替代。");
 
@@ -202,6 +207,7 @@ function main() {
       total: goals.length,
       open: openGoals.length,
       blocked: blockedGoals.length,
+      budget_exhausted: exhaustedGoals.length,
       top: topGoal
         ? {
             id: topGoal.id,
@@ -211,8 +217,20 @@ function main() {
             success: topGoal.success,
             next_action: topGoal.next_action,
             blocker: topGoal.blocker,
+            budget: topGoal.budget,
+            budget_state: goalBudgetStatus(topGoal),
           }
         : null,
+      rows: goals.map((g) => ({
+        id: g.id,
+        title: g.title,
+        state: g.state,
+        due: g.due,
+        next_action: g.next_action,
+        blocker: g.blocker,
+        budget: g.budget,
+        budget_state: goalBudgetStatus(g),
+      })),
     },
     articles: articles.map((a) => ({
       id: a.id,
@@ -287,7 +305,13 @@ function main() {
     lines.push("- 没有未完成目标。");
   } else {
     for (const g of goals) {
-      lines.push(`- **${g.title}**：${g.state}${g.due ? `，截止 ${g.due}` : ""}；预算 ${g.budget.turns_used}/${g.budget.turns} 轮`);
+      const bs = goalBudgetStatus(g);
+      const turnLabel = g.budget.turns ? `轮次 ${bs.turns.used}/${bs.turns.limit}` : "轮次不限";
+      const minLabel = g.budget.minutes ? `分钟 ${bs.minutes.used}/${bs.minutes.limit}` : "分钟不计";
+      lines.push(
+        `- **${g.title}**：${g.state}${g.due ? `，截止 ${g.due}` : ""}；预算 ${turnLabel}、${minLabel}` +
+          (bs.exhausted ? "（已耗尽，调度器停派，等人拍板）" : ""),
+      );
       if (g.blocker) lines.push(`  - 卡点：${g.blocker}`);
       if (g.next_action) lines.push(`  - 下一步：${g.next_action}`);
     }

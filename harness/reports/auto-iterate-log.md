@@ -11107,3 +11107,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 分支 `auto-optimize/20261223-2247` 净 diff 为 0，已删除；`cmp` 校验 SKILL.md 与 `09eb98f6` 版本逐字节一致。
 
 **遗留 / 边界**：E3 真机未验证（写公众号草稿箱需真实登录态，未授权代跑）；测试集各只有 4 条（2 dev + 2 holdout），两条 dev 上两版检查项全部打平、16 票全是 slight，已无区分度；dim2（标题三套阈值 / 字数口径未定义 / 禁枚举与序数词冲突）仍是最大加权短板，结论是**文档层已到瓶颈，需要更难的测试**才能继续棘轮。裸跑对照组不纯（环境里装有同名 wechat-writer skill）。报告与成果卡片在 `/tmp/darwin-wechat-20261223-2235/{report.md,card.html}`（临时目录，未入库）。
+
+---
+
+### 第 314 轮：Goal v1 预算硬闸 — 轮次/分钟耗尽即停派，预算状态进北极星
+
+**三行结论**：补上 Goal v1 缺口「预算只记账不强制停」：`goal_store` 新增 `budgetStatus / markTick / recordElapsed`，`step` 在轮次或分钟用尽后返回 `budget_exhausted`（带证据收成 `done` 仍放行）；`goal_tick` 派发前落 `last_tick_at`（失败/超时也不重复派）、结束后按墙钟记 `minutes_used`，耗尽目标直接跳过；北极星与 Bot 的 `goal list` 同步暴露预算与耗尽状态。
+
+**改动**：
+- `hosts/shared/goal_store.js`：`normalizeGoal.budget` 增加 `minutes_used`；新增 `budgetStatus(goal)`、`markTick(id)`、`recordElapsed(id, ms)` 与 `goalBudgetStatus` 导出；`step` 增加预算硬闸（`done` 例外），`block` 同受约束；预算定义同步改为「轮次 step/block + 分钟墙钟」。
+- `scripts/goal_tick.js`：派发前检查预算并输出「预算耗尽跳过」；派发前 `markTick`、`finally` 里 `recordElapsed`；prompt 同时显示轮次/分钟已用量；尾部汇总预算跳过条数。
+- `scripts/north_star.js`：目标行增加轮次+分钟预算与「已耗尽，调度器停派」标注；`goals` JSON 增加 `budget_exhausted` 与逐条 `budget_state`；`gaps` 增加预算耗尽缺口。
+- `hosts/shared/host_ffi.js`：`runGoalAction list` 增加 `minutes_used / budget_exhausted`（单行改动，不增巨型文件行数）。
+- `docs/goal-loop.md`：更新预算规则、`minutes_used` 示例与「还没做的」口径。
+- `scripts/prove_self_drive_seed.js`：新增 B1–B5（轮次耗尽、`goal` 拒绝继续推进、耗尽仍可 done、分钟记账与 `markTick`、`goal_tick --dry-run` 跳过耗尽目标）。
+
+**验证**：
+- `node scripts/prove_self_drive_seed.js` → pass=7 fail=0。
+- `node scripts/prove_runtime_server.js` → PASS=293 FAIL=2，目标对象段全绿；2 条失败为环境项（本 shell 无 `moon` 在 PATH，doctor 报内核缺失），与本次改动无关。
+- `node scripts/north_star.js --json` → exit 0，goals 结构含 `budget_exhausted`。
+- `node scripts/prove_architecture_health.js` → host_ffi 29465 ≤ 基线 29466；唯一既有红 AH-05 `runtime_server.js 4479>4437`。
+
+**遗留 / 边界**：系统定时（cron/launchd）仍未安装；分钟计量只覆盖 `goal_tick` 自动回合，直接对话里的手动 `goal step` 只计轮次；未做真实 HTTP 回环验证（由 `markTick/recordElapsed` 单测 + dry-run 覆盖）。

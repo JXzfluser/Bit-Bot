@@ -11332,7 +11332,7 @@ function createHostFfi(repoRoot, opts = {}) {
           next_action: g.next_action,
           blocker: g.blocker,
           evidence_n: g.evidence.length,
-          turns_used: g.budget.turns_used,
+          turns_used: g.budget.turns_used, minutes_used: g.budget.minutes_used, budget_exhausted: store.budgetStatus(g).exhausted,
         })),
         hint: goals.length ? "只推进一步：做完用 step 写 evidence 和 next_action" : "没有派给你的目标",
       };
