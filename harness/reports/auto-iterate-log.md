@@ -11592,3 +11592,21 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **已知小瑕疵（如实记）**：群转录里那条历史回复存的是当时的档位（plan），新消息到达后重渲染会再挂一次提档按钮；再点一次只会得到 `unchanged` 并立刻改口，不会写坏数据。要根治得把「成员当前档位」在渲染时带进卡片，留到下一轮。
 
 **下一步**：卡片按成员当前档位渲染（消除上面的小瑕疵）；真正的事前审批（引擎 hook 停半路等回执）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 336 轮：权限卡按「成员现在是什么档」渲染（收掉第 335 轮的小瑕疵）
+
+**三行结论**：群聊回复行现在带一个 `botPermission`（渲染时从房间侧成员缓存里取该成员的**当前**档位）。已经提过档的成员，历史那张卡重渲染时直接显示「已调到 workspace」，不再挂一个点了只会返回 `unchanged` 的按钮；档位没变的老卡片还是给提档按钮。顺带修掉缓存不刷新的根因：Bot 表面走 diff 时也重新拉一次房间侧成员缓存。
+
+**本轮改动**：
+- `hosts/desktop/app_main.js`：`renderRoomBotReply` 把 `roomBotDetails[botId].permission` 写到 `el.dataset.botPermission`；`onBotsChanged` 的 diff 分支在 `applyBotsDiff` 之后补 `loadRoomBotNames()`（否则提档后缓存仍是 plan，重建历史消息又画回旧档）。
+- `hosts/desktop/features/local_agent_run.js`：群聊卡先看 `dataset.botPermission`：不等于 `plan` ⇒ 只说明「已调到……再 @ 它说一次」，meta 里的档位同步改；等于 plan 或无值才给提档按钮。单聊逻辑不变。
+- 行数纪律：两块注释与判断压成单行，`app_main.js` 25709 → **25699**（基线 25700），AH-05 只剩既有的 `runtime_server.js`。
+
+**验证**：
+- `e2e_desktop_local_agent_group` → PASS=26 FAIL=0：新增一项「重渲染后历史权限卡不再挂提档按钮：按成员当前档位显示 workspace + 已调到」。
+- DM e2e 27/0；`prove_architecture_health` PASS=22 FAIL=1（只剩 `runtime_server.js 4479 > 4437` 这条既有红，本轮未碰）；`verify_ui` 4/4。
+- 证据：`artifacts/e2e-local-agent-group/room-perm-upgraded.png`（`当前档位 workspace` + `已调到「可改文件」档，再 @ 它说一次就行。`，无按钮）。
+
+**下一步**：真正的事前审批（引擎 hook 停半路等回执，Claude headless 给不了，得看 Codex/OpenCode）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

@@ -249,6 +249,16 @@
          只改这一位成员的 permission（Host 改 bots.json），改完让用户再 @ 一次。 */
       var botId = String((el.dataset && el.dataset.botId) || "");
       var setPerm = window.bitbot && window.bitbot.localAgentSetPermission;
+      /* 这位成员现在已经是更高的档位（历史回复里存的是当时的 plan）：
+         直接说「已调到」，不再给一个点了只会返回 unchanged 的按钮。 */
+      var curTier = String((el.dataset && el.dataset.botPermission) || "");
+      if (curTier && curTier !== "plan") {
+        roomNote.textContent = T("laPermRoomUpgraded");
+        var mt = card.querySelector(".la-perm-meta");
+        if (mt) mt.textContent = String(mt.textContent || "").replace(/\bplan\b/, curTier);
+        body.appendChild(card);
+        return el;
+      }
       if (botId && typeof setPerm === "function") {
         var up = node("button", "la-perm-act la-perm-upgrade", T("laPermRoomUpgrade"));
         up.type = "button";

@@ -601,6 +601,23 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
       : bad("claude retry after upgrade", JSON.stringify({ text: clOkRow && String(clOkRow.text || "").slice(0, 80), perm: clOkRow && clOkRow.local_agent_permission }));
     evidence.permission_upgrade = { before: beforePerm, after: (botList().find((b) => b && b.id === clId) || {}).permission, retry_ok: Boolean(clOkRow) };
 
+    /* 第 336 轮：历史那张卡在重渲染之后不再挂「提档」按钮 —— 位成员现在已经是 workspace，
+       旧卡片按当前档位渲染成「已调到」。 */
+    const staleCard = await waitUntil(() => win.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll("#log .room-reply .la-perm"));
+      if (!cards.length) return null;
+      const first = cards[0];
+      return {
+        cards: cards.length,
+        upgrade: first.querySelectorAll(".la-perm-upgrade").length,
+        note: (first.querySelector(".la-perm-roomnote") || {}).textContent || "",
+        meta: (first.querySelector(".la-perm-meta") || {}).textContent || "",
+      };
+    }), 20000, 250);
+    staleCard && staleCard.upgrade === 0 && /workspace/.test(staleCard.meta) && /已调到/.test(staleCard.note)
+      ? ok("重渲染后历史权限卡不再挂提档按钮：按成员当前档位显示 workspace + 已调到")
+      : bad("stale permission card", JSON.stringify(staleCard));
+
 
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       ...evidence,
