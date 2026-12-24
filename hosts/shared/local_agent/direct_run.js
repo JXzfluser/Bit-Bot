@@ -110,12 +110,20 @@ async function executeLocalAgent(input) {
     } catch (_) { /* 清理失败不影响本轮结果 */ }
   }
   if (!out || !out.ok) {
+    /* 失败 / 被停止时也把这轮已经做过的事带回去（第 337 轮）。
+       以前这里只回一个错误码，用户按下停止之后连「它刚改了哪个文件」都看不到，
+       等于把证据一起丢了。cwd 也带上：面板要靠它算路径与撤销。 */
     return {
       ok: false,
       error: String((out && out.error && out.error.code) || "local_agent_failed"),
       error_hint: String((out && out.error && out.error.message) || ""),
       text: String((out && out.finalText) || ""),
       artifacts: [],
+      cwd,
+      cancelled: Boolean(out && out.error && out.error.code === "cancelled"),
+      worklog: Array.isArray(out && out.worklog) ? out.worklog : [],
+      changedFiles: Array.isArray(out && out.changedFiles) ? out.changedFiles : [],
+      permissionRequests: Array.isArray(out && out.permissionRequests) ? out.permissionRequests : [],
     };
   }
   const artifacts = (out.changedFiles || []).map((f) => {

@@ -293,3 +293,16 @@
 @media (prefers-reduced-motion: reduce) {
   .body > .la-run > .la-run-sum { transition: none; }
 }
+
+/* 第 337 轮：被用户停下的那一轮，工作过程仍然在，只是加一枚「已停止」徽标。 */
+.la-run-stopped {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}

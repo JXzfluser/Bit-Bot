@@ -182,6 +182,10 @@
     if (steps.length) bits.push(T("laRunSteps", { n: String(steps.length) }));
     if (files.length) bits.push(T("laRunFiles", { n: String(files.length) }));
     sum.appendChild(node("span", "la-run-meta", bits.join(" · ")));
+    /* 第 337 轮：用户自己按的停止，面板上要有一枚「已停止」，别让人以为是跑完了。 */
+    if (String((m && m.error_code) || "") === "cancelled") {
+      sum.appendChild(node("span", "la-run-stopped", T("laRunStopped")));
+    }
     box.appendChild(sum);
 
     var inner = node("div", "la-run-body");

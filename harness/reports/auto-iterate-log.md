@@ -11610,3 +11610,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 证据：`artifacts/e2e-local-agent-group/room-perm-upgraded.png`（`当前档位 workspace` + `已调到「可改文件」档，再 @ 它说一次就行。`，无按钮）。
 
 **下一步**：真正的事前审批（引擎 hook 停半路等回执，Claude headless 给不了，得看 Codex/OpenCode）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+## 第 337 轮（2026-12-25）外援回合「停得下来，也停得诚实」
+
+**问题（主流 Agent 体验缺口）**：主流 Agent 跑到一半能按停止，停下后还能看见它已经做过什么。BitBot 的外援单聊其实早就把 `cancelPromise` 接到 `runJsonLines`（SIGTERM → 2s SIGKILL），但**过程证据会在收束时被丢掉**：`direct_run` 的失败分支只回错误码，`chat.js` 的失败消息不带 `local_agent_run`；外层 `withTimeout` 超时更是把 adapter 手里的事件一起扔了。结果是：用户按下停止，屏幕只剩一句「这一轮已取消」，刚才写的那个文件、跑过的那一步全不见了。
+
+**本轮改动**：
+- `hosts/shared/local_agent/adapters/{claude,codex,opencode,pi}.js`：`push` 除了进本地数组，还实时交给 `ctx.onEvent`（runner 注入）。事件不再只活到 Promise resolve。
+- `hosts/shared/local_agent/runner.js`：维护 `liveEvents`（≤2000 条）；外层超时兜底命中时，用 `events.aggregate(liveEvents)` 把已完成部分一起返回（`worklog / changedFiles / permissionRequests / finalText`），而不是只 `reject("timeout")`。
+- `hosts/shared/local_agent/direct_run.js`：失败 / 被停止分支带回 `cwd / cancelled / worklog / changedFiles / permissionRequests`。
+- `hosts/shared/local_agent/chat.js`：失败分支用同一套 `buildRunView` + `fillDiffs` 生成「部分工作过程」并挂到助手行 `local_agent_run`（体积照旧封顶）；停止语义不变（`error_code=cancelled`、`retryable=false`、文案「这一轮已取消」）。
+- `hosts/desktop/features/local_agent_run.js|.css`：消息 `error_code=cancelled` 时，面板标题右侧加一枚「已停止」徽标（`--line` 边 + `--muted` 12% 底，`.la-run-stopped`）。`index.html` 升 `?v=20261225a`。i18n 三语各 +1 键（`laRunStopped`，现各 3078）。
+- 门禁：新建 `scripts/prove_local_agent_cancel.js`（CX-01…CX-06，16 项）并登记进 `scripts/gate.js`；DM e2e 新增慢任务场景（fake Pi `STOP_ME` 先写一个文件再挂 30s）。
+
+**验证**：
+- `prove_local_agent_cancel` **16/0**：停止后 <5s 收束；`error_code=cancelled` / `retryable=false` / 助手话如实说停了；已被杀掉的引擎没有补「LATE」正文；步骤与文件仍带回；pid 2.6s 后已不存在；超时（900ms）也带回已完成步骤；`bots.json` 逐字节未变。
+- `e2e_desktop_local_agent_dm` **33/0**：新增 6 项 —— 停止按钮出现 → 点停止 → 落库行说「这一轮已取消」→ 步骤 1 步 + `stop-e2e.txt` 仍在 → 输入条恢复可发送 → 面板有「已停止」徽标。证据 `artifacts/e2e-local-agent-dm/stop-row.png`。
+- 回归：`prove_local_agent_chat` 24/0、`runner` 32/0、`room` 37/0、`bot` 42/0、`run_view` 31/0、`revert` 19/0、`model_bridge` 36/0、`permission` 14/0；`e2e_desktop_local_agent_group` 26/0；`verify_ui` 4/4；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js 4479 > 4437`）。
+
+**遗留 / 下一步**：
+- 群聊被停止的回合走 error 分支，工作过程面板只在单聊挂（群里目前只给失败原因）；要补需改 `renderRoomBotReply` 的 `isError` 分支，等下一轮。
+- 真正的事前审批（引擎停半路等回执）仍未做，Claude headless 给不了，得从 Codex / OpenCode 的 hook 入手。
+- 需求台「执行者」派单、真实上游模型端到端、`cursor-agent` / 豆包（本机无 headless CLI）仍待办。

@@ -101,6 +101,17 @@ process.stdin.on("end", () => {
     }) + "\\n");
   } catch (_) {}
   if (/SLEEP/.test(input)) { setTimeout(() => {}, 5000); return; }
+  /* 第 337 轮：慢任务 —— 先做一步再挂住，只有真的杀掉进程回合才会结束。 */
+  if (/STOP_ME/.test(input)) {
+    console.log(JSON.stringify({ type: "session", id: "pi-stop-e2e", cwd: process.cwd() }));
+    console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "先写一个文件再说" } }));
+    console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "toolcall_end", toolCall: { id: "c9", name: "write", arguments: { path: "stop-e2e.txt", content: "half" } } } }));
+    console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "c9", toolName: "write", args: { path: "stop-e2e.txt" } }));
+    console.log(JSON.stringify({ type: "tool_execution_end", toolCallId: "c9", toolName: "write", result: { content: [{ type: "text", text: "written" }] }, isError: false }));
+    try { fs.writeFileSync(process.cwd() + "/stop-e2e.txt", "half done", "utf8"); } catch (_) {}
+    setTimeout(() => {}, 30000);
+    return;
+  }
   const hasIdentity = /名字：PiDmE2E/.test(input) && /职责：单聊外援/.test(input);
   const hasHistory = /E2E_DM_PI_TASK/.test(input) && /DM_E2E_OK/.test(input) && /【最近对话】/.test(input);
   const text = "DM_E2E_OK identity=" + (hasIdentity ? "yes" : "no") + " history=" + (hasHistory ? "yes" : "no");
@@ -581,6 +592,61 @@ let win = null;
     backed ? ok("撤销前的版本进了 data/agent-reverts（撤错了还能拿回）")
       : bad("revert backup missing", backups);
 
+    /* 第 337 轮：跑到一半按停止 —— 真的停、停得诚实、已经做过的事留着。 */
+    await sendDm("E2E_DM_STOP_ME 跑一个长任务");
+    const stopBtn = await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("turn-cancel");
+      return Boolean(b && !b.hidden && b.getClientRects().length);
+    }), 20000, 200);
+    stopBtn ? ok("慢任务跑起来时输入条出现停止按钮（回合可被打断）") : bad("turn-cancel not visible", "停止按钮没出现");
+    await new Promise((r) => setTimeout(r, 1200)); // 等它先做完第一步再按停止
+    await win.click("#turn-cancel");
+    const stoppedRow = await waitUntil(() => assistantRows().find((m) => m && m.role === "assistant" && String(m.error_code || "") === "cancelled"), 20000, 250);
+    if (!stoppedRow) {
+      bad("停止后没有落库一条已取消的回合", JSON.stringify(assistantRows().map((m) => ({ role: m.role, text: m.text, code: m.error_code }))));
+    } else {
+      /取消|停止/.test(String(stoppedRow.text || ""))
+        ? ok("停止后助手行如实说「这一轮已取消」")
+        : bad("cancelled row text", stoppedRow.text);
+      const srun = stoppedRow.local_agent_run;
+      srun && Array.isArray(srun.steps) && srun.steps.some((st) => st && st.name === "write")
+        ? ok("停止的回合仍留着已经跑过的步骤（" + srun.steps.length + " 步）")
+        : bad("cancelled row run view", JSON.stringify(srun));
+      srun && Array.isArray(srun.files) && srun.files.some((f) => /stop-e2e\.txt$/.test(String(f && f.path)))
+        ? ok("停止的回合仍留着已经改过的文件")
+        : bad("cancelled row files", JSON.stringify(srun && srun.files));
+    }
+    const stopReady = await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("send");
+      return Boolean(b && !b.disabled);
+    }), 20000, 200);
+    stopReady ? ok("停止之后输入条恢复可发送（不用重开窗口）") : bad("composer not ready after stop", "");
+    const stopShot = await win.evaluate(() => {
+      const rows7 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows7.length - 1; i >= 0; i--) {
+        const box = rows7[i].querySelector(".body > .la-run");
+        if (!box) continue;
+        box.open = true;
+        box.scrollIntoView({ block: "start" });
+        const r = box.getBoundingClientRect();
+        return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 1000), height: Math.min(r.height + 16, 480) };
+      }
+      return null;
+    });
+    const badgeOk = await win.evaluate(() => {
+      const rows8 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows8.length - 1; i >= 0; i--) {
+        const b = rows8[i].querySelector(".la-run-stopped");
+        if (b) return b.textContent || "";
+      }
+      return "";
+    });
+    /停止/.test(badgeOk || "") ? ok("面板上有「已停止」徽标（用户停的和跑完的分得开）") : bad("stopped badge", badgeOk);
+    await new Promise((r) => setTimeout(r, 250));
+    if (stopShot && stopShot.width > 40) {
+      await win.screenshot({ path: path.join(SHOT_DIR, "stop-row.png"), clip: stopShot });
+    }
+
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       bot_id: bot.id,
       session_id: sid,
@@ -588,6 +654,7 @@ let win = null;
       second_reply: second ? second.text : "",
       first_args: args1,
       second_prompt: log2 ? log2.prompt : "",
+      stopped_row_text: typeof stoppedRow !== "undefined" && stoppedRow ? String(stoppedRow.text || "") : "",
       stored_messages: rows.map((m) => ({
         role: m.role,
         text: String(m.text || "").slice(0, 300),

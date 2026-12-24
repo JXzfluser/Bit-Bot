@@ -87,15 +87,31 @@ async function runLocalAgent({ record, prompt, ctx, adapter, timeoutMs, spec: sp
 
   const deadline = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
 
+  /* 第 337 轮：adapter 每条事件都实时落到 liveEvents。外层超时兜底先于某些
+     adapter 收尾时，已经跑过的步骤仍然能带回去给用户看，不再只剩一句「超时」。 */
+  const liveEvents = [];
+  const baseCtx = Object.assign({}, ctx || {}, {
+    timeoutMs: deadline,
+    onEvent: (ev) => { if (ev && liveEvents.length < 2000) liveEvents.push(ev); },
+  });
   let adapterResult;
   try {
     adapterResult = await withTimeout(
-      adapter({ spec, prompt: task, ctx: Object.assign({}, ctx || {}, { timeoutMs: deadline }) }),
+      adapter({ spec, prompt: task, ctx: baseCtx }),
       deadline,
     );
   } catch (err) {
     if (err && err.code === "timeout") {
-      return reject("timeout", `执行超过 ${deadline}ms，已按超时中止`);
+      const partial = events.aggregate(liveEvents);
+      return Object.assign(reject("timeout", `执行超过 ${deadline}ms，已按超时中止`), {
+        spec,
+        finalText: partial.finalText,
+        changedFiles: partial.changedFiles,
+        worklog: partial.worklog,
+        permissionRequests: partial.permissionRequests,
+        events: partial.events,
+        eventCount: partial.eventCount,
+      });
     }
     const message = err && (err.message || String(err));
     return reject("adapter_error", "执行 adapter 出错：" + (message || "未知错误"));

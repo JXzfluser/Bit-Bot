@@ -114,6 +114,7 @@ const GATES = {
   prove_local_agent_run_view: "prove_local_agent_run_view.js",
   /* 本地 Agent Phase 1 切片 K：被权限挡住时可见 + 一次性提权重试（含 runner spec 覆盖）。 */
   prove_local_agent_permission: "prove_local_agent_permission.js",
+  prove_local_agent_cancel: "prove_local_agent_cancel.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

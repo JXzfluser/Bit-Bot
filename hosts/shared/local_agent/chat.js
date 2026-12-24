@@ -135,11 +135,28 @@ async function runDmTurn(input) {
       : /cancel/i.test(raw)
         ? "cancelled"
         : "llm_chat_failed";
-    return failure({
+    /* 被停止 / 失败的这一轮也要把它做过的事显示出来（第 337 轮）：
+       部分工作过程 + 已经改过的文件，都按正常那轮的同一套归一，体积一样封顶。 */
+    let partialRun = null;
+    try {
+      const partialCwd = String((execution && execution.cwd) || spec.cwd || "");
+      const partialFiles = Array.isArray(execution && execution.changedFiles) ? execution.changedFiles : [];
+      partialRun = buildRunView({
+        engine: spec.engine,
+        cwd: partialCwd,
+        worklog: (execution && execution.worklog) || [],
+        changedFiles: partialCwd ? await fillDiffs(partialCwd, partialFiles) : partialFiles,
+      });
+    } catch (_) {
+      partialRun = null;
+    }
+    const failed = failure({
       error: raw,
       error_hint: execution && execution.error_hint,
       error_code: errorCode,
     });
+    if (partialRun && failed.messages && failed.messages[0]) failed.messages[0].local_agent_run = partialRun;
+    return failed;
   }
   const hostResults = (execution.artifacts || []).map((a) => ({
     kind: "local_agent_file_change",

@@ -100,7 +100,12 @@ function createAdapter(opts) {
     const c = ctx || {};
     const bin = resolveBin("codex", o);
     const events = [];
-    const push = (ev) => events.push(ev);
+    /* 第 337 轮：同一条事件也实时交给 runner（ctx.onEvent）。
+       这样外层超时兜底收束时，已经跑过的步骤不会随 Promise 一起被丢掉。 */
+    const push = (ev) => {
+      events.push(ev);
+      if (typeof c.onEvent === "function") { try { c.onEvent(ev); } catch (_) {} }
+    };
     if (!bin) {
       push({ type: "run.error", code: "engine_not_found", message: "本机没有找到 codex 可执行文件；先安装 Codex CLI 或检查 PATH。" });
       return { events, exitCode: 127 };
