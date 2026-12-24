@@ -961,6 +961,29 @@ async function decideApproval(state, req, opts) {
       state.pendingMailAction = canonicalAction("send_mail", argsJson);
     }
   };
+  /* 第 322 轮：Goal 每日推进无人值守，但只自动放行「公众号内容流水线」的
+     可逆动作（选题/立稿/落稿/审稿/排版/推草稿箱/回填），群发 live 与
+     其它工具（Shell、邮件、文件删除）必须仍由人确认。 */
+  if (options.autoApproveContent === true && canonProductTool(name) === "wechat_mp") {
+    let action = "";
+    try { action = String((JSON.parse(argsJson || "{}") || {}).action || "").trim().toLowerCase(); } catch (_) {}
+    const CONTENT_ACTIONS = new Set([
+      "status", "topic_list", "list", "history", "insight", "plan", "review", "report",
+      "topic_add", "new", "draft", "title", "set_title", "rename", "design", "card",
+      "publish", "cover", "track",
+    ]);
+    if (CONTENT_ACTIONS.has(action)) {
+      grant();
+      if (options.approvalGate && state.turnId) {
+        options.approvalGate.record({
+          turnId: state.turnId,
+          action: state.pendingShellAction,
+          source: "goal_tick_content",
+        });
+      }
+      return { verdict: "allow", auto: "goal_tick_content" };
+    }
+  }
   if (typeof options.requestApproval === "function") {
     let verdict = "deny";
     try {
@@ -1122,7 +1145,25 @@ function createProductSession(ffi, llmOpts) {
             res = await runLlmHop(false);
           }
         }
-        const calls = Array.isArray(res.tool_calls) ? res.tool_calls : [];
+        const calls = Array.isArray(res.tool_calls) ? res.tool_calls.slice() : [];
+        let visibleContent = String(res.stdout || "");
+        /* 文本形态工具调用兜底（第 322 轮）：只在本轮没拿到原生 tool_calls、
+           且整段正文就是「已知工具名 + JSON」时接管；白名单来自本轮真正
+           下发的 tools，避免模型幻觉出目录外的工具名。 */
+        if (res.ok && !calls.length && visibleContent) {
+          const names = (mergedTools.length ? mergedTools : [])
+            .map((t) => t && ((t.function && t.function.name) || t.name))
+            .filter(Boolean);
+          const salvaged = names.length ? toolCallLeak.extractTextToolCall(visibleContent, names) : null;
+          if (salvaged) {
+            calls.push({
+              id: "textcall_" + Date.now().toString(36),
+              type: "function",
+              function: { name: salvaged.name, arguments: salvaged.arguments },
+            });
+            visibleContent = salvaged.text;
+          }
+        }
         if (!res.ok) {
           // GP-165：上游模型失败不是「模型说的话」。以前把 error 原文塞进
           // content，内核就会把它当成 assistant 正文 deliver 出去，群协作也
@@ -1140,7 +1181,7 @@ function createProductSession(ffi, llmOpts) {
         if (state.hopProgress)
           state.hopProgress.done(hopIndex, hopEffect, { ok: true });
         return {
-          content: String(res.stdout || ""),
+          content: visibleContent,
           calls: calls.map((c) => {
             const fn = c && c.function && typeof c.function === "object" ? c.function : {};
             const argsRaw = c && (c.arguments != null ? c.arguments : (c.arguments_json != null ? c.arguments_json : fn.arguments));

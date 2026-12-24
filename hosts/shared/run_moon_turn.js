@@ -454,6 +454,7 @@ function createTurnRunner(repoRoot, opts = {}) {
       roomContext: ctx.roomContext || null,
       turnId: String(ctx.turnId || ""),
       cliApproved: ctx.cliApproved === true,
+      autoApproveContent: ctx.autoApproveContent === true,
       approvalGate: ctx.approvalGate || null,
       requestApproval: ctx.requestApproval,
       replyTo: String(ctx.replyTo || ""),

@@ -199,6 +199,8 @@ async function main() {
           agentLoop: true,
           approved: false,
           cliApproved: false,
+          // 第 322 轮：只放行公众号内容流水线的可逆动作（不含群发 live）。
+          autoApproveContent: true,
         });
       } else {
         res = await postRpc({

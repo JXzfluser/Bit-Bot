@@ -11521,7 +11521,7 @@ function createHostFfi(repoRoot, opts = {}) {
         const st = pipe.newArticle({
           title: String(args.title || "").trim(),
           kind: String(args.kind || "").trim(),
-          topicId: String(args.topic_id || args.topic || "").trim(),
+          topicId: String(args.topic_id || args.topic || args.id || "").trim(),
           form: String(args.form || "").trim(),
         });
         return { ok: true, action, id: st.id, form: st.form, article: st };

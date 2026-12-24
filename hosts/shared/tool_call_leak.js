@@ -103,11 +103,39 @@
     return { text: out.join("\n"), cleaned: true };
   }
 
+
+  /* 第 322 轮：有些模型（真实回合里 workbuddy-cloud/hy4flash-free 出现过）
+     不返回原生 tool_calls，而是把一次工具调用整段写进正文：
+       wechat_mp {"action": "new", ...}</tool_call:...>
+     这里只认「整段正文就是一个 已知工具名 + JSON 对象」的形状；解析失败、
+     不在本轮 tools 白名单里、参数不是对象都返回 null，绝不猜。调用方负责
+     走与原生 tool_calls 完全相同的审批与执行路径。 */
+  function extractTextToolCall(text, allowedNames) {
+    let s = str(text).trim();
+    if (!s) return null;
+    s = s.replace(/^\s*<(?:tool_call|tool_calls)(?::[^>]*)?>\s*/i, "");
+    s = s.replace(/\s*(?:<\/(?:arg_value|tool_call|tool_calls)(?::[^>]*)?>\s*)+$/i, "").trim();
+    const m = /^([A-Za-z_][\w.-]*)\s*(\{[\s\S]*\})$/.exec(s);
+    if (!m) return null;
+    const name = m[1];
+    const allow = Array.isArray(allowedNames)
+      ? allowedNames.filter(Boolean)
+      : allowedNames && typeof allowedNames[Symbol.iterator] === "function"
+        ? Array.from(allowedNames)
+        : null;
+    if (allow && !allow.includes(name)) return null;
+    let args;
+    try { args = JSON.parse(m[2]); } catch (_) { return null; }
+    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+    return { name, arguments: m[2], args, text: "" };
+  }
+
   const api = {
     isToolCallLeak,
     looksLikeLeakStream,
     sanitizeAssistantText,
     sanitizeAgentContext,
+    extractTextToolCall,
   };
 
   if (typeof window !== "undefined") window.__bbToolLeak = api;

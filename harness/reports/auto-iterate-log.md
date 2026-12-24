@@ -11277,3 +11277,28 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 未做：本次未起 Electron 真机截图，仅静态 + DOM 桩 + 三语契约门禁；真机面板视觉效果待下次启动复核。
 
 **下一步**：P0.1 插件工具面（模型真实调用 + MCP 映射 + 按工具开关）已闭环；下轮转向 I5「用真实数据跑通一周端到端到待发」或插件 Capability Catalog 统一入口。
+
+
+---
+
+### 第 322 轮：I5 真实 Goal tick 首次出稿 + 修两个无人值守阻塞
+
+**三行结论**：按 I5「用真实数据跑通一周端到端」真实跑了一次 `goal_tick --local`，首次暴露出两个真阻塞并当场修掉：模型把工具调用写成正文导致 `wechat_mp` 动作没执行；Goal 无人值守没有内容写操作的审批放行。修完后同一条 Goal tick 真实完成「选题 → 立稿 → 落稿 → 自审 → goal step」，产出稿 `20261224-给本地-Agent-接插件工具-我踩了-3-个坑`（1027 字，stage=review）；第二次 tick 撞到 WorkBuddy 登录态 401，已如实记 blocker。
+
+**本轮改动**：
+- `hosts/shared/tool_call_leak.js`：新增 `extractTextToolCall`，只认整段正文为「本轮 tools 白名单内工具名 + JSON 对象」，解析失败/夹带正文/白名单外一律不接管。
+- `hosts/shared/agent_loop_product_wire.js`：llm_chat 拿不到原生 `tool_calls` 时用上面的纯函数接管并清掉可见正文残渣；`autoApproveContent` 只放行 `wechat_mp` 内容流水线可逆动作（status/topic_add/topic_list/list/history/insight/plan/review/report/new/draft/title/design/card/publish/cover/track），`live` 群发、Shell、邮件仍拒绝。
+- `hosts/shared/run_moon_turn.js` + `scripts/goal_tick.js`：仅在 Goal 本地 tick 透传 `autoApproveContent: true`，普通回合不享受。
+- `hosts/shared/wechat_pipeline.js`：`newArticle` 带 `topicId` 时回写 `topics.json.article_id`；`hosts/shared/host_ffi.js` 的 `wechat_mp action=new` 接受 `topic_id/topic/id`；`cmd/desktop_turn/agent_loop_product_tools.mbt` schema 补 `topic_id/evidence/note` 与描述。
+- 门禁：`scripts/prove_goal_tick_unattended.js` 新增 G1–G12；`prove_wechat_pipeline.js` 新增 W-76。
+
+**验证**：
+- `prove_goal_tick_unattended.js` 12/0；`prove_wechat_pipeline.js` 122/0；`prove_agent_loop_product_wire.js` 52/0；`prove_wechat_tool_payload.js` 23/0；`moon test` 461/461。
+- 真实 tick #1：`goal g-my1kn0fr-sl7u` 从 `tool_call_leak` 恢复后执行 `wechat_mp new/draft/review`，写回 goal evidence；稿 `data/wechat-mp/articles/20261224-给本地-Agent-接插件工具-我踩了-3-个坑/`，自审 blockers：`no_shareable`、`no_ab_cta`、`humanness_low`（67/100），warns：`untested_without_boundary`、`digest_missing`。
+- 真实 tick #2（修订重审）：`workbuddy-cloud` 返回 `refresh token revoked (HTTP 401)`；已把该外部阻塞写入 Goal `blocker` 并清空 `last_tick_at` 允许登录恢复后同日重试，稿件与 Goal 状态保留。
+- `prove_architecture_health`：PASS=22 FAIL=1（唯一既有红 AH-05 runtime_server 未上调基线；host_ffi 行数 29465 ≤ 29466）。
+- 数据修复：本轮首稿创建时模型传 `id: tmy1licir` 而 schema 没有 `topic_id`，导致 `topic_id` 为空；已把选题 `tmy1licir.article_id` 与稿 `state.topic_id` 互相回填，并在代码里补上正式关联逻辑。
+
+**阻塞/下一步**：
+- 外部阻塞：WorkBuddy 登录态失效（401），需在 BitBot 里重登或切 active 模型；公众号推草稿箱另需把出口 IP `113.80.10.28` 加入后台白名单（`wx.js doctor` 报 40164）。
+- 下一步：恢复模型后重跑 `goal_tick --local`，按现有审稿意见修订该稿（补 ≥4 条清单/表格、文末 A/B 选择题、缩短句长、补 digest 与边界）→ 重审 → design/cover → 本机待发；再用 `north_star --write` 核对 machine_ready。

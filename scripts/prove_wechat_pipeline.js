@@ -581,6 +581,11 @@ async function main() {
     let missing = null;
     try { pipeT.promoteTopic("t-nope"); } catch (e) { missing = String(e.message); }
     check(/没有这个选题/.test(String(missing)), "W-75 立不存在的选题明确报错", missing);
+
+    const t3 = pipeT.addTopic({ title: "给本地 Agent 接工具的门禁复盘", kind: "实测", evidence: "git:test" });
+    const a3 = pipeT.newArticle({ title: t3.title, kind: t3.kind, topicId: t3.id, form: "essay" });
+    const t3r = pipeT.rankTopics().find((x) => x.id === t3.id);
+    check(a3.topic_id === t3.id && t3r && t3r.article_id === a3.id, "W-76 newArticle 带 topicId 时回写选题 article_id（避免 orphan）", { topic: t3r && t3r.article_id, art: a3.topic_id });
   }
 
   /* ---- 9f. 人话状态板：有 media_id 才算「等你发表」 -------------------- */

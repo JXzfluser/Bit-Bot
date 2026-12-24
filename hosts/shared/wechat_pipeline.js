@@ -230,6 +230,15 @@ function createWechatPipeline(opts = {}) {
     };
     fs.mkdirSync(dir, { recursive: true });
     saveArticle(state);
+    if (topicId) {
+      const topics = readJson(topicsFile, []);
+      const hit = topics.find((x) => x && x.id === topicId);
+      if (hit) {
+        hit.article_id = id;
+        hit.promoted_at = new Date(now()).toISOString();
+        writeJson(topicsFile, topics);
+      }
+    }
     return state;
   }
 
