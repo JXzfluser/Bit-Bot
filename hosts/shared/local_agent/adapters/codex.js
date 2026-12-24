@@ -11,9 +11,12 @@ const { resolveBin, clip, summarize, runJsonLines } = require("./cli");
 
 const SANDBOX = { plan: "read-only", workspace: "workspace-write", ask: "read-only" };
 
-function buildArgs(spec, cwd) {
+function buildArgs(spec, cwd, extraArgs) {
   const args = ["exec", "--json", "--skip-git-repo-check", "-C", cwd, "-s", SANDBOX[spec.permission] || "read-only"];
-  if (spec.modelSource === "model" && spec.model) args.push("--model", spec.model);
+  if (Array.isArray(extraArgs) && extraArgs.length) args.push(...extraArgs);
+  if (!(Array.isArray(extraArgs) && extraArgs.includes("-m")) && spec.modelSource === "model" && spec.model) {
+    args.push("--model", spec.model);
+  }
   args.push("-");
   return args;
 }
@@ -40,7 +43,8 @@ function makeParser(push, state) {
     if (type === "turn.completed") {
       finished = true;
       const u = o.usage || {};
-      const tokens = ["input_tokens", "output_tokens", "cached_input_tokens"].reduce(
+      // OpenAI 的 input_tokens 已含 cached tokens，不再重复相加。
+      const tokens = ["input_tokens", "output_tokens"].reduce(
         (n, k) => n + (Number.isFinite(Number(u[k])) ? Number(u[k]) : 0), 0,
       );
       push({
@@ -104,9 +108,10 @@ function createAdapter(opts) {
     const state = { text: "", sessionId: "", cwd: String(c.cwd || process.cwd()), model: String(spec.model || "") };
     const parser = makeParser(push, state);
     const timeoutMs = Number(c.timeoutMs) || 300000;
+    const extra = c.modelBridge && Array.isArray(c.modelBridge.extraArgs) ? c.modelBridge.extraArgs : [];
     const res = await runJsonLines({
       bin,
-      args: buildArgs(spec, state.cwd),
+      args: buildArgs(spec, state.cwd, extra),
       cwd: state.cwd,
       env: c.env || process.env,
       input: prompt,

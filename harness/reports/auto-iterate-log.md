@@ -11348,3 +11348,29 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **下一步**：
 - 恢复/配置本机 CLI 网络或模型桥后，起 Electron 真机：新建 Claude Code/Codex Bot → 拉进群 → @它跑一轮真实任务，核对正文、改动文件卡、取消/超时。
 - 补 Pi/OpenCode adapter、`cursor-agent` 探测与适配、`modelSource=project/model` 模型桥、外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。
+
+---
+
+### 第 325 轮：外援 Bot 跟随项目模型 — 回环网关桥 + 模型来源 UI + 真 CLI 协议验证
+
+**三行结论**：给 Claude Code / Codex 外援 Bot 接上「跟随项目模型」：模型来源选 project/model 时走 BitBot 已有 127.0.0.1 标准协议网关，临时 key 不落盘、run 结束即吊销；Claude 用临时 settings + 隔离配置目录覆盖用户设置，Codex 用 `-c model_provider=bitbot` 临时覆盖 provider。用真实 CLI 对 stub 端点验证了两条链路都按桥接配置发出请求并返回正文；仍缺真实上游模型端到端（取决于网关账号/网络）。
+
+**本轮改动**：
+- `hosts/shared/llm_gateway.js`：新增进程内临时 key（`issueEphemeralKey` / `revokeEphemeralKey`，`verifyKey` 可识别）与共享网关实例（`setSharedGateway` / `getSharedGateway`）。
+- `hosts/desktop/ipc/llm_gateway.js`：register 时登记桌面网关实例供模型桥复用。
+- 新增 `hosts/shared/local_agent/model_bridge.js`：`prepare({engine,spec,dataRoot,env})` 确保网关启动、读取 `agent_routes.json` 选模型、`provider::model` 归一 `provider/model`、生成 Claude 临时 settings/隔离目录或 Codex `-c` 参数，返回 env/extraArgs/cleanup。
+- `hosts/shared/local_agent/adapters/{claude,codex}.js`：消费 `ctx.modelBridge.extraArgs`，桥接时不重复传模型参数；Codex usage 不再重复加 cached tokens。
+- `hosts/shared/room_runtime.js`：执行外援前 `modelBridge.prepare`，bridge 失败给人话并保留 `error_hint`；执行结束 finally cleanup。
+- UI：`index.html` 新建外援 Bot 表单补「模型来源」下拉与「指定模型」输入；`app_main.js` 联动显隐并传 `modelSource/model`；`i18n_dict.js` 补三语 6 键；`bot_store.js` 默认 `modelSource` 改为 project。
+- 门禁：新增 `scripts/prove_local_agent_model_bridge.js`（MB-01..05）并登记 `gate.js`。
+
+**验证**：
+- `node scripts/prove_local_agent_model_bridge.js` → 20 pass / 0 fail（模型名归一、Claude/Codex 纯配置、follow 不注入、真回环网关 `/v1/models` 临时 key 200→cleanup 401、临时 settings/目录清理、agent_routes 选择生效、桥接不重复传模型）。
+- `prove_local_agent_room.js` 26/0；`prove_local_agent_runner.js` 32/0；`verify_ui.js` 4/4（唯一已知红 AH-05）。
+- 真实 Claude Code（2.1.251）在带用户 `~/.claude/settings.json` 的机器上用临时 `--settings` + `CLAUDE_CONFIG_DIR` 访问本机 stub `/v1/messages?beta=true`，Bearer 为临时 key，结果 `OK-FROM-STUB`。
+- 真实 Codex（0.162.1）用 `-c model_provider=bitbot` 访问本机 stub `/v1/responses`，Bearer 为 `BITBOT_GATEWAY_KEY`，结果 `OK-FROM-CODEX-STUB`。
+- 以上 stub 验证的是 CLI 配置/协议与桥接生效，不代表真实上游模型可用；未起 Electron 真机群聊。
+
+**下一步**：
+- 在模型中心确认网关有可用账号后，用真实外援 Bot 在群里跑一轮（project 模式）验证端到端；若上游不可用，明确报错并提示切 Agent 本机配置。
+- 补 Pi/OpenCode adapter、`cursor-agent`、外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。

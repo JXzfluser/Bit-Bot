@@ -14,9 +14,12 @@ const PERMISSION_MODE = {
   ask: "manual",
 };
 
-function buildArgs(spec) {
+function buildArgs(spec, extraArgs) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", PERMISSION_MODE[spec.permission] || "plan"];
-  if (spec.modelSource === "model" && spec.model) args.push("--model", spec.model);
+  if (Array.isArray(extraArgs) && extraArgs.length) args.push(...extraArgs);
+  if (!(Array.isArray(extraArgs) && extraArgs.includes("--settings")) && spec.modelSource === "model" && spec.model) {
+    args.push("--model", spec.model);
+  }
   return args;
 }
 
@@ -100,9 +103,10 @@ function createAdapter(opts) {
     const state = { text: "", sessionId: "", toolNames: {} };
     let parser = makeParser(push, state);
     const timeoutMs = Number(c.timeoutMs) || 300000;
+    const extra = c.modelBridge && Array.isArray(c.modelBridge.extraArgs) ? c.modelBridge.extraArgs : [];
     const res = await runJsonLines({
       bin,
-      args: buildArgs(spec),
+      args: buildArgs(spec, extra),
       cwd: c.cwd || process.cwd(),
       env: c.env || process.env,
       input: prompt,

@@ -30,6 +30,7 @@ const agentActivity = require("./agent_activity");
 const localAgentBot = require("./local_agent_bot");
 const localAgentRunner = require("./local_agent/runner");
 const localAgentAdapters = require("./local_agent/adapters");
+const localAgentModelBridge = require("./local_agent/model_bridge");
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -206,13 +207,42 @@ function createRoomRuntime(o) {
     parts.push("【当前任务】\n" + String(task || ""));
     const cwd = String((ctx && ctx.repoWorktree) || spec.cwd || process.env.BITBOT_PROJECT_ROOT || process.cwd()).trim();
     const timeoutMs = Number((ctx && ctx.timeoutMs) || process.env.BITBOT_LOCAL_AGENT_TIMEOUT_MS || 300000);
-    const out = await localAgentRunner.runLocalAgent({
-      record: bot,
-      prompt: parts.join("\n\n"),
-      adapter,
-      timeoutMs,
-      ctx: { cwd, repoRoot: cwd, roomId: info.room, botId: info.id, home: process.env.HOME, env: process.env, cancelPromise: ctx && ctx.cancelPromise },
+    const bridge = await localAgentModelBridge.prepare({
+      engine: spec.engine,
+      spec,
+      dataRoot: dataRoot || process.env.BITBOT_DATA_ROOT,
+      env: process.env,
     });
+    if (!bridge || bridge.ok !== true) {
+      return {
+        ok: false,
+        error: safe((bridge && bridge.error) || "model_bridge_failed"),
+        error_hint: safe((bridge && bridge.message) || "准备项目模型环境失败"),
+        text: "",
+        artifacts: [],
+      };
+    }
+    let out;
+    try {
+      out = await localAgentRunner.runLocalAgent({
+        record: bot,
+        prompt: parts.join("\n\n"),
+        adapter,
+        timeoutMs,
+        ctx: {
+          cwd,
+          repoRoot: cwd,
+          roomId: info.room,
+          botId: info.id,
+          home: process.env.HOME,
+          env: bridge.active ? bridge.env : process.env,
+          modelBridge: bridge,
+          cancelPromise: ctx && ctx.cancelPromise,
+        },
+      });
+    } finally {
+      try { if (bridge && typeof bridge.cleanup === "function") bridge.cleanup(); } catch (_) {}
+    }
     if (!out.ok) {
       return {
         ok: false,

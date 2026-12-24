@@ -106,6 +106,8 @@ const GATES = {
   prove_local_agent_runner: "prove_local_agent_runner.js",
   /* 本地 Agent Phase 1 切片 B2/C：Claude Code / Codex adapter、外援 Bot 创建、群聊成员分支。 */
   prove_local_agent_room: "prove_local_agent_room.js",
+  /* 本地 Agent Phase 1 切片 D：外援 Bot 跟随项目模型的回环网关桥（临时 key + 隔离配置）。 */
+  prove_local_agent_model_bridge: "prove_local_agent_model_bridge.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",

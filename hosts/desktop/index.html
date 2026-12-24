@@ -1155,6 +1155,18 @@
                     <option value="ask" data-i18n="bfPermAsk">每步都问</option>
                   </select>
                 </label>
+                <label class="bf-label">
+                  <span data-i18n="bfModelSource">模型来源</span>
+                  <select id="bc-model-source" class="bf-input">
+                    <option value="project" data-i18n="bfModelSourceProject">跟随项目模型</option>
+                    <option value="follow" data-i18n="bfModelSourceFollow">Agent 本机配置</option>
+                    <option value="model" data-i18n="bfModelSourceModel">指定模型</option>
+                  </select>
+                </label>
+                <label class="bf-label" id="bf-model-row" hidden>
+                  <span data-i18n="bfModel">模型</span>
+                  <input id="bc-model" class="bf-input" type="text" autocomplete="off" placeholder="default / cheap / provider/model" data-i18n-ph="bfModelPh" />
+                </label>
                 <div class="bf-hint" data-i18n="bfLocalAgentNote">外援 Bot 由本机命令行 Agent 执行，会作为成员加入群聊；登录态沿用该 Agent 自己的本机配置。</div>
               </div>
               <div class="bf-hint" data-i18n="bfEngineHint">内置 Bot 用项目模型；外援 Bot 在本机工作目录里执行，适合接代码开发与验证。</div>

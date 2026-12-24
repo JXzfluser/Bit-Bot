@@ -45,7 +45,7 @@ function createLocalAgentBot(input) {
     engine,
     cwd: clean(i.cwd),
     permission: clean(i.permission) || "workspace",
-    modelSource: clean(i.modelSource) || "follow",
+    modelSource: clean(i.modelSource) || "project",
     model: clean(i.model),
   });
   const v = specModule.validateLocalAgentBot(spec);

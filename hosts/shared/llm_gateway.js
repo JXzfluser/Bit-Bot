@@ -36,6 +36,10 @@ const llmAnthropicBridge = require("./llm_anthropic_bridge");
 const llmResponsesBridge = require("./llm_responses_bridge");
 
 const LOOPBACK_HOST = "127.0.0.1";
+/* 进程内共享网关实例：桌面主进程的 ipc/llm_gateway 建好后登记，外援 Bot 的
+   模型桥复用同一个回环服务，不再另起端口；服务端没有该实例时如实报不可用。 */
+let sharedGateway = null;
+const ephemeralKeys = new Map();
 const GATEWAY_VERSION = 1;
 const DEFAULT_RATE_LIMIT = 60;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -182,14 +186,50 @@ function safeEqualHex(a, b) {
 /** 校验 Bearer / x-api-key：比的是哈希，常量时间比较；吊销/未知一律 null。 */
 function verifyKey(cfg, presented) {
   const token = String(presented || "").trim();
-  if (!token || !cfg || !Array.isArray(cfg.keys)) return null;
+  if (!token) return null;
   const h = hashKey(token);
-  for (const k of cfg.keys) {
-    if (!k || k.revoked_at) continue;
-    if (safeEqualHex(h, k.hash)) return k;
+  if (cfg && Array.isArray(cfg.keys)) {
+    for (const k of cfg.keys) {
+      if (!k || k.revoked_at) continue;
+      if (safeEqualHex(h, k.hash)) return k;
+    }
   }
+  const eph = ephemeralKeys.get(h);
+  if (eph && !eph.revoked_at) return eph;
   return null;
 }
+
+/** 进程内临时密钥：只给本机外援 Bot 的一次执行用，不落盘、不对外显示，结束即吊销。 */
+function issueEphemeralKey(opts) {
+  const o = opts || {};
+  const key = "bbgw_" + crypto.randomBytes(24).toString("hex");
+  const record = {
+    id: "gwe_" + crypto.randomBytes(5).toString("hex"),
+    label: String(o.label || "local-agent").slice(0, 60),
+    hash: hashKey(key),
+    tail: key.slice(-4),
+    ephemeral: true,
+    revoked_at: 0,
+    rate_limit_per_min: clampRate(o.rate_limit_per_min || 600),
+  };
+  ephemeralKeys.set(record.hash, record);
+  return { ok: true, id: record.id, key, tail: record.tail };
+}
+
+function revokeEphemeralKey(id) {
+  const want = String(id || "").trim();
+  for (const [h, rec] of ephemeralKeys) {
+    if (rec && rec.id === want) {
+      rec.revoked_at = Date.now();
+      ephemeralKeys.delete(h);
+      return { ok: true, id: want };
+    }
+  }
+  return { ok: false, error: "key_not_found" };
+}
+
+function setSharedGateway(gw) { sharedGateway = gw || null; }
+function getSharedGateway() { return sharedGateway; }
 
 function publicKeys(cfg, usage) {
   const u = usage || new Map();
@@ -1253,6 +1293,10 @@ module.exports = {
   hashKey,
   createKey,
   revokeKey,
+  issueEphemeralKey,
+  revokeEphemeralKey,
+  setSharedGateway,
+  getSharedGateway,
   verifyKey,
   publicKeys,
   isLoopbackAddress,

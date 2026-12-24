@@ -19092,14 +19092,21 @@
         const syncLocal = () => {
           const box = document.getElementById("bf-local-fields");
           if (box) box.hidden = engEl.value === "host";
+          const ms = document.getElementById("bc-model-source");
+          const mrow = document.getElementById("bf-model-row");
+          if (mrow) mrow.hidden = !(engEl.value !== "host" && ms && ms.value === "model");
         };
         engEl.onchange = syncLocal;
+        const msEl = document.getElementById("bc-model-source");
+        if (msEl) { msEl.value = "project"; msEl.onchange = syncLocal; }
         syncLocal();
       }
       const cwdEl = document.getElementById("bc-cwd");
       const permEl = document.getElementById("bc-permission");
+      const modelEl = document.getElementById("bc-model");
       if (cwdEl) cwdEl.value = "";
       if (permEl) permEl.value = "workspace";
+      if (modelEl) modelEl.value = "";
       // §2.3: create only asks Name / Job / Description; tags + avatar are profile edits.
       const tagsRow = document.getElementById("bf-tags-row");
       const avatarCol = document.getElementById("bf-avatar-col");
@@ -19163,7 +19170,8 @@
           engine,
           cwd: ((document.getElementById("bc-cwd") || {}).value || "").trim(),
           permission: (document.getElementById("bc-permission") || {}).value || "workspace",
-          modelSource: "follow",
+          modelSource: (document.getElementById("bc-model-source") || {}).value || "project",
+          model: ((document.getElementById("bc-model") || {}).value || "").trim(),
         }).catch(() => null);
         if (!lr || !lr.ok) {
           bfStatus(wavegT("bfFailed") + " · " + ((lr && lr.message) || ""));

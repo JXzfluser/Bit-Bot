@@ -67,6 +67,8 @@ function ensureGateway(ctx) {
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
+  // 提前登记桌面网关实例，供外援 Bot 的模型桥复用同一个 127.0.0.1 服务。
+  try { llmGateway.setSharedGateway(ensureGateway(ctx)); } catch (_) {}
 
   ipcMain.handle("bitbot:llm:gateway", async (_e, payload) => {
     try {
