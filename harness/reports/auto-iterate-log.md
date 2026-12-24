@@ -11398,3 +11398,20 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - Electron 真机：新建 Pi / OpenCode 外援 Bot → 拉群 → @它执行，确认 UI 与真实群回合。
 - 真实上游模型端到端（模型中心有可用账号后）；`cursor-agent` / 豆包无 headless CLI，只能作为模型供应商或后续 ACP 接入。
 - 外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。
+
+---
+
+### 第 327 轮：外援 Bot Electron 真机闭环 — UI 创建 → 群面板拉群 → 群聊 @ 实际回合
+
+**三行结论**：新增真机门禁 `scripts/e2e_desktop_local_agent_group.mjs`，在隔离数据根的 Electron 里用真实 UI 新建 Pi / OpenCode 外援 Bot、在群面板勾选成员建群、从群聊输入框 @ 两个成员，主进程经 `room_runtime → adapter → spawn` 真实跑完两轮并回写 `rooms.json` / 屏幕气泡。fake CLI 按真实 JSONL 协议输出并记录 argv / cwd / stdin，验证了 `plan` 权限映射与群任务 prompt 拼装。顺手修正外援引擎不支持时的提示文案（原先还只写 Claude Code / Codex）。
+
+**本轮改动**：
+- 新增 `scripts/e2e_desktop_local_agent_group.mjs`：`gateIsolatedDataRoot` + 独立 user-data-dir；fake Pi / OpenCode CLI 用 `/bin/sh` 包装器 `exec` 本机 node（规避带空格 node 路径的 shebang ENOENT）；覆盖冷启动、UI 创建两种引擎、字段联动、群面板选人建群、群聊 @ 回复、进程证据、DOM 与转录一致性，并比对真实 `data/desktop/{bots,rooms,sessions}.json` 逐字节未变。
+- `hosts/shared/room_runtime.js`：外援引擎不支持时的人话提示补全 Pi / OpenCode。
+
+**验证**：
+- `node scripts/e2e_desktop_local_agent_group.mjs` → PASS=15 FAIL=0（Pi/OpenCode 均返回 `*_E2E_OK`，cwd/权限参数/群任务 prompt 正确，真实数据未污染）。
+- `prove_local_agent_room.js` 37/0；`prove_local_agent_model_bridge.js` 36/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0。
+
+**下一步**：
+- 真实上游模型端到端（需模型中心可用账号/网络）；外援单聊入口与需求台分工；外部 Agent 工作过程/审批/文件 diff UI；`cursor-agent` / 豆包（无本地 headless CLI）。

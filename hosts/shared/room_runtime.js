@@ -183,7 +183,7 @@ function createRoomRuntime(o) {
       return {
         ok: false,
         error: "local_agent_engine_unsupported",
-        error_hint: `当前还不会驱动 ${spec.engine || "这个引擎"}，先用 Claude Code 或 Codex 外援。`,
+        error_hint: `当前还不会驱动 ${spec.engine || "这个引擎"}，先用 Claude Code、Codex、Pi 或 OpenCode 外援。`,
         text: "",
         artifacts: [],
       };

@@ -1,0 +1,434 @@
+/* e2e_desktop_local_agent_group.mjs — 外援 Bot 真机闭环：UI 创建 Pi / OpenCode 外援 →
+ * 群面板勾选成员建群 → 群聊 @它 → room_runtime 真 spawn adapter → 转录 / UI / 文件证据。
+ *
+ * 为什么用 fake CLI：门禁要验证「桌面主进程 — 群回合 — 外援 adapter」的真实进程链，
+ * 不应把网络、模型账号和厂商配额混进判据（真实 CLI 协议已由 MB-06 / LR-07 覆盖）。
+ * fake 脚本仍按真实 Pi / OpenCode 的 JSONL 事件协议输出，并且记录 argv / cwd / stdin，
+ * 所以权限映射、工作目录和 prompt 拼装都被实际检查，而不是只看界面有没有字。
+ *
+ * 隔离：gateIsolatedDataRoot + 独立 user-data-dir，绝不写真实 data/。
+ * 用法：node scripts/e2e_desktop_local_agent_group.mjs
+ */
+import path from "path";
+import fs from "fs";
+import os from "os";
+import { fileURLToPath } from "url";
+import { createRequire } from "module";
+import { createHash } from "node:crypto";
+import { execSync } from "child_process";
+
+import { resolveElectronBinary } from "./electron_bin.mjs";
+import {
+  electronLaunchEnv,
+  electronUserDataDir,
+  hasDisplay,
+  gateIsolatedDataRoot,
+  gateAppEnv,
+  killGateProcs,
+} from "./electron_env.mjs";
+import { ensureShellReady, tapId } from "./e2e_shell_ready.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(__dirname, "..");
+const DESKTOP = path.join(REPO, "hosts/desktop");
+const { _electron } = createRequire(path.join(DESKTOP, "package.json"))("playwright-core");
+const ELECTRON = resolveElectronBinary(DESKTOP);
+
+const PI_NAME = "PiE2E";
+const OC_NAME = "OpenCodeE2E";
+const ROOM_TITLE = "外援联动验收群";
+const TASK_PI = "E2E_PI_TASK 请回报群聊结果";
+const TASK_OC = "E2E_OC_TASK 请回报群聊结果";
+
+let PASS = 0;
+let FAIL = 0;
+const ok = (m) => { PASS++; console.log("  ✓ " + m); };
+const bad = (m, d) => {
+  FAIL++;
+  console.log("  ✗ " + m + (d === undefined || d === null ? "" : " — " + String(d).slice(0, 500)));
+};
+
+function honestSkip(reason) {
+  console.log("e2e_desktop_local_agent_group: SKIP — " + reason);
+  console.log("e2e_desktop_local_agent_group: PASS=0 FAIL=0 SKIP=1（SKIP ≠ PASS）");
+  process.exit(0);
+}
+if (!fs.existsSync(ELECTRON)) honestSkip("electron binary missing (" + ELECTRON + ")");
+if (!hasDisplay()) honestSkip("no display environment");
+let moonOk = false;
+try { execSync("moon --version", { stdio: "ignore" }); moonOk = true; }
+catch {
+  const local = process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon");
+  try { if (fs.existsSync(local)) { execSync(local + " --version", { stdio: "ignore" }); moonOk = true; } } catch { /* below */ }
+}
+if (!moonOk) honestSkip("moon toolchain missing (kernel cannot boot)");
+
+const sha = (p) => (fs.existsSync(p)
+  ? createHash("sha1").update(fs.readFileSync(p)).digest("hex")
+  : "missing");
+const REAL_WATCH = ["data/desktop/bots.json", "data/desktop/rooms.json", "data/desktop/sessions.json"]
+  .map((rel) => ({ rel, before: sha(path.join(REPO, rel)) }));
+
+const GATE = gateIsolatedDataRoot(REPO, "local-agent-group", {
+  "settings.json": fs.existsSync(path.join(REPO, "data/desktop/settings.json"))
+    ? fs.readFileSync(path.join(REPO, "data/desktop/settings.json"))
+    : null,
+});
+const BOTS_PATH = path.join(GATE.filesDir, "bots.json");
+const ROOMS_PATH = path.join(GATE.filesDir, "rooms.json");
+const WORK_CWD = fs.mkdtempSync(path.join(GATE.root, "local-agent-cwd-"));
+const FAKE_LOG = path.join(GATE.root, "fake-local-agent.log");
+const NODE = process.execPath;
+
+function writeExecutable(file, source) {
+  fs.writeFileSync(file, source, { encoding: "utf8", mode: 0o755 });
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+/* shebang 只认单个无空格路径；本机 node 路径带空格，所以用 /bin/sh 包装器
+   exec 真实 node（spawn 的 argv/cwd/stdin 仍原样到达，fake 脚本行为不变）。 */
+const shq = (s) => "'" + String(s).replace(/'/g, "'\"'\"'") + "'";
+function writeNodeCli(name, source) {
+  const js = writeExecutable(path.join(GATE.root, name + ".cjs"), source);
+  return writeExecutable(
+    path.join(GATE.root, name),
+    "#!/bin/sh\nexec " + shq(NODE) + " " + shq(js) + ' "$@"\n',
+  );
+}
+
+const PI_BIN = writeNodeCli("fake-pi", `"use strict";
+const fs = require("fs");
+let input = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (c) => { input += c; });
+process.stdin.on("end", () => {
+  try {
+    fs.appendFileSync(process.env.BITBOT_E2E_FAKE_LOG, JSON.stringify({
+      engine: "pi", cwd: process.cwd(), args: process.argv.slice(2), stdin: input
+    }) + "\\n");
+  } catch (_) {}
+  const sawTask = /E2E_PI_TASK/.test(input);
+  console.log(JSON.stringify({ type: "session", id: "pi-e2e-session", cwd: process.cwd() }));
+  console.log(JSON.stringify({
+    type: "message_update",
+    assistantMessageEvent: { type: "text_delta", delta: "PI_E2E_OK task=" + (sawTask ? "yes" : "no") + " cwd=" + process.cwd() }
+  }));
+  console.log(JSON.stringify({
+    type: "message_end",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: "PI_E2E_OK" }],
+      stopReason: "stop",
+      usage: { totalTokens: 17 }
+    }
+  }));
+  console.log(JSON.stringify({ type: "agent_end" }));
+});
+`);
+
+const OC_BIN = writeNodeCli("fake-opencode", `"use strict";
+const fs = require("fs");
+const args = process.argv.slice(2);
+const prompt = args[args.length - 1] || "";
+try {
+  fs.appendFileSync(process.env.BITBOT_E2E_FAKE_LOG, JSON.stringify({
+    engine: "opencode", cwd: process.cwd(), args, stdin: ""
+  }) + "\\n");
+} catch (_) {}
+const sawTask = /E2E_OC_TASK/.test(prompt);
+console.log(JSON.stringify({ type: "step_start", sessionID: "oc-e2e-session" }));
+console.log(JSON.stringify({
+  type: "text",
+  part: { text: "OC_E2E_OK task=" + (sawTask ? "yes" : "no") + " cwd=" + process.cwd() }
+}));
+console.log(JSON.stringify({ type: "step_finish", part: { tokens: { total: 11 }, cost: 0, reason: "stop" } }));
+`);
+
+const readJson = (p, fallback) => {
+  try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch (_) { return fallback; }
+};
+const botList = () => {
+  const raw = readJson(BOTS_PATH, { bots: [] });
+  return Array.isArray(raw) ? raw : (raw.bots || []);
+};
+const roomList = () => {
+  const raw = readJson(ROOMS_PATH, { rooms: [] });
+  return Array.isArray(raw) ? raw : (raw.rooms || []);
+};
+const fakeLogs = () => {
+  if (!fs.existsSync(FAKE_LOG)) return [];
+  return fs.readFileSync(FAKE_LOG, "utf8").split(/\r?\n/).filter(Boolean).map((l) => {
+    try { return JSON.parse(l); } catch (_) { return null; }
+  }).filter(Boolean);
+};
+/* macOS 的 /var 是 /private/var 的符号链接；spawn 后进程看到的是物理路径。 */
+const sameDir = (a, b) => {
+  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch (_) { return a === b; }
+};
+const waitUntil = async (fn, timeoutMs = 30000, stepMs = 250) => {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > timeoutMs) return null;
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+};
+
+const UD = electronUserDataDir("local-agent-group");
+let app = null;
+let win = null;
+const evidence = { started_at: new Date().toISOString(), tasks: { pi: TASK_PI, oc: TASK_OC } };
+const SHOT_DIR = path.join(REPO, "artifacts", "e2e-local-agent-group");
+if (process.env.KEEP_E2E !== "1") {
+  try { fs.rmSync(SHOT_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+fs.mkdirSync(SHOT_DIR, { recursive: true });
+
+(async () => {
+  try {
+    app = await _electron.launch({
+      executablePath: ELECTRON,
+      args: [
+        path.join(DESKTOP, "main.js"),
+        "--no-sandbox",
+        "--disable-gpu",
+        "--user-data-dir=" + UD,
+      ],
+      cwd: REPO,
+      env: electronLaunchEnv(gateAppEnv(GATE.root, {
+        DISPLAY: process.env.DISPLAY || "",
+        PATH: path.join(os.homedir(), ".moon/bin") + ":" + (process.env.PATH || ""),
+        MOON_BIN: process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon"),
+        BITBOT_DATA_ROOT: GATE.dataRoot,
+        BITBOT_LOCAL_AGENT_PI_BIN: PI_BIN,
+        BITBOT_LOCAL_AGENT_OPENCODE_BIN: OC_BIN,
+        BITBOT_E2E_FAKE_LOG: FAKE_LOG,
+        BITBOT_ROOM_TEAM_MODE: "0",
+        BITBOT_ROOM_DECOMPOSE: "0",
+        BITBOT_ROOM_RESPONDER_TIMEOUT_MS: "60000",
+      })),
+      timeout: 120000,
+    });
+    win = await app.firstWindow({ timeout: 60000 });
+    await win.waitForSelector("#composer #text", { timeout: 60000 });
+    await win.setViewportSize({ width: 1360, height: 860 });
+    await ensureShellReady(win);
+    ok("真 Electron 冷启动（隔离数据根）就绪");
+
+    const createBotViaUi = async ({ name, job, desc, engine, cwd }) => {
+      /* 当前 Grok/BotArk 壳的可见入口是侧栏底部 #v16-listfoot .v16-newbot；
+         旧壳回退到「＋ → 新建 Bot」菜单。两条都走 openBotCreateForm。 */
+      const clickedFooter = await win.evaluate(() => {
+        const b = document.querySelector("#v16-listfoot .v16-newbot");
+        if (b && b.getClientRects().length) { b.click(); return true; }
+        return false;
+      });
+      if (!clickedFooter) {
+        await tapId(win, "sess-new", "新建");
+        await win.waitForSelector('#sess-new-menu [data-i18n="newBot"]', { state: "visible", timeout: 10000 });
+        await win.click('#sess-new-menu [data-i18n="newBot"]');
+      }
+      await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
+      await win.fill("#bc-name", name);
+      await win.fill("#bc-job", job);
+      await win.fill("#bc-desc", desc);
+      await win.selectOption("#bc-engine", engine);
+      await win.waitForSelector("#bf-local-fields", { state: "visible", timeout: 10000 });
+      await win.fill("#bc-cwd", cwd);
+      await win.selectOption("#bc-permission", "plan");
+      await win.selectOption("#bc-model-source", "follow");
+      const fieldState = await win.evaluate(() => ({
+        cwd: (document.getElementById("bc-cwd") || {}).value,
+        perm: (document.getElementById("bc-permission") || {}).value,
+        source: (document.getElementById("bc-model-source") || {}).value,
+        modelRowHidden: Boolean(document.getElementById("bf-model-row")?.hidden),
+      }));
+      await win.click("#bc-create", { timeout: 20000 });
+      const bot = await waitUntil(() => botList().find((b) => b && b.name === name), 30000, 200);
+      if (!bot) throw new Error("UI 创建外援 Bot 未落盘：" + name);
+      return { bot, fieldState };
+    };
+
+    const piCreate = await createBotViaUi({
+      name: PI_NAME,
+      job: "Pi 群聊成员",
+      desc: "外援 Pi 真机验收成员",
+      engine: "pi",
+      cwd: WORK_CWD,
+    });
+    piCreate.bot.kind === "local_agent" && piCreate.bot.engine === "pi" &&
+      piCreate.bot.permission === "plan" && piCreate.bot.modelSource === "follow" &&
+      piCreate.bot.cwd === WORK_CWD
+      ? ok("UI 创建 Pi 外援 Bot 落盘（kind=local_agent / engine=pi / plan / 跟随本机配置）")
+      : bad("Pi bot persisted", JSON.stringify(piCreate.bot));
+    piCreate.fieldState.perm === "plan" && piCreate.fieldState.source === "follow" &&
+      piCreate.fieldState.modelRowHidden
+      ? ok("创建表单外援字段联动正常（模型来源=本机配置时隐藏指定模型行）")
+      : bad("Pi form state", JSON.stringify(piCreate.fieldState));
+
+    const ocCreate = await createBotViaUi({
+      name: OC_NAME,
+      job: "OpenCode 群聊成员",
+      desc: "外援 OpenCode 真机验收成员",
+      engine: "opencode",
+      cwd: WORK_CWD,
+    });
+    ocCreate.bot.kind === "local_agent" && ocCreate.bot.engine === "opencode" &&
+      ocCreate.bot.permission === "plan" && ocCreate.bot.modelSource === "follow" &&
+      ocCreate.bot.cwd === WORK_CWD
+      ? ok("UI 创建 OpenCode 外援 Bot 落盘（kind=local_agent / engine=opencode / plan）")
+      : bad("OpenCode bot persisted", JSON.stringify(ocCreate.bot));
+
+    const piId = piCreate.bot.id;
+    const ocId = ocCreate.bot.id;
+    evidence.bot_ids = { pi: piId, opencode: ocId };
+
+    // 打开对齐面板 → 群组页签（真实 UI 入口：右侧电脑栏 → 群组）
+    await win.evaluate(() => { const b = document.getElementById("gp-panel-btn"); if (b) b.click(); });
+    await win.waitForSelector("#cr-open-group", { state: "visible", timeout: 15000 });
+    await win.click("#cr-open-group");
+    await win.waitForSelector("#gp-panel", { state: "visible", timeout: 15000 });
+    await win.waitForSelector("#gp-room-members .gp-chip", { state: "visible", timeout: 15000 });
+    const chips = await win.evaluate(() => Array.from(document.querySelectorAll("#gp-room-members .gp-chip")).map((el) => el.textContent.trim()));
+    chips.includes(PI_NAME) && chips.includes(OC_NAME)
+      ? ok("群面板成员列表出现两位外援 Bot（" + chips.join(" / ") + "）")
+      : bad("group member chips", JSON.stringify(chips));
+
+    // 勾选两位外援，填群名，点击创建
+    await win.click("#gp-room-members .gp-chip:has-text('" + PI_NAME + "')");
+    await win.click("#gp-room-members .gp-chip:has-text('" + OC_NAME + "')");
+    const picked = await win.evaluate(() => document.getElementById("gp-pick-count").textContent);
+    picked.trim().startsWith("2") ? ok("群面板勾选成员计数 = " + picked.trim()) : bad("group pick count", picked);
+    await win.fill("#gp-room-title", ROOM_TITLE);
+    await win.click("#gp-room-create");
+    const room = await waitUntil(() => roomList().find((r) => r && r.title === ROOM_TITLE), 30000, 200);
+    if (!room) throw new Error("UI 创建群组未落盘：" + ROOM_TITLE);
+    const members = Array.isArray(room.members) ? room.members : [];
+    members.includes(piId) && members.includes(ocId) && members.length === 2
+      ? ok("UI 建群成功，成员恰为 Pi + OpenCode（" + room.id + "）")
+      : bad("group members", JSON.stringify({ members, piId, ocId }));
+    evidence.room_id = room.id;
+
+    // 刷新侧栏并打开群聊（真实用户路径）
+    await win.evaluate(() => { if (typeof refreshSidebarRooms === "function") refreshSidebarRooms(); });
+    await win.waitForSelector('#room-list .agent-item[data-room-id="' + room.id + '"]', { timeout: 20000 });
+    await win.click('#room-list .agent-item[data-room-id="' + room.id + '"]');
+    await win.waitForFunction(() => {
+      const b = document.getElementById("room-banner");
+      return b && b.style.display !== "none";
+    }, null, { timeout: 20000 });
+    const bannerTitle = await win.evaluate(() => (document.getElementById("room-banner-title") || {}).textContent || "");
+    bannerTitle.includes(ROOM_TITLE) ? ok("群聊界面打开，banner 标题 = " + bannerTitle.trim()) : bad("room banner", bannerTitle);
+
+    const sendGroup = async (text) => {
+      const ready = await waitUntil(() => win.evaluate(() => {
+        const b = document.getElementById("send");
+        return Boolean(b && !b.disabled);
+      }), 60000, 200);
+      if (!ready) throw new Error("发送按钮未恢复可用");
+      await win.fill("#composer #text", text);
+      await win.press("#composer #text", "Enter");
+    };
+    const transcriptTexts = (kind, speaker) => {
+      const r = roomList().find((x) => x && x.id === room.id);
+      const tr = (r && Array.isArray(r.transcript)) ? r.transcript : [];
+      return tr.filter((e) => e && e.kind === kind && (!speaker || e.speaker === speaker || e.bot_id === speaker)).map((e) => String(e.text || ""));
+    };
+
+    // 第一轮：@Pi
+    await sendGroup("@" + PI_NAME + " " + TASK_PI);
+    const piReply = await waitUntil(() => transcriptTexts("bot_reply", piId).find((t) => t.includes("PI_E2E_OK")), 45000, 300);
+    const piTail = (piReply || "").match(/PI_E2E_OK[^\n]*/)?.[0] || "";
+    piTail.includes("task=yes") ? ok("群聊 @Pi → 真实群回合 → bot_reply 含 PI_E2E_OK（" + piTail + "）")
+      : bad("Pi room reply", JSON.stringify({
+        piReply,
+        errorRows: (roomList().find((x) => x.id === room.id) || {}).transcript?.filter((e) => e.kind === "bot_reply_error"),
+      }));
+    const piLogs = fakeLogs().filter((l) => l.engine === "pi");
+    const piRun = piLogs[piLogs.length - 1];
+    const piArgs = (piRun && piRun.args) || [];
+    piRun && sameDir(piRun.cwd, WORK_CWD) && piArgs.includes("--mode") && piArgs.includes("json") &&
+      piArgs.includes("--no-session") && piArgs.includes("--no-approve") &&
+      piArgs.includes("--tools") && piArgs.includes("read,grep,find,ls") &&
+      /E2E_PI_TASK/.test(piRun.stdin) && /【当前任务】/.test(piRun.stdin)
+      ? ok("Pi 进程真被 spawn：cwd/权限参数/群任务 prompt 均正确（且 plan 映射为只读工具）")
+      : bad("Pi process evidence", JSON.stringify(piRun));
+    evidence.pi_run = piRun;
+
+    // 等本轮收口，再发第二轮（@OpenCode）
+    await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("send");
+      return Boolean(b && !b.disabled);
+    }), 45000, 250);
+    await sendGroup("@" + OC_NAME + " " + TASK_OC);
+    const ocReply = await waitUntil(() => transcriptTexts("bot_reply", ocId).find((t) => t.includes("OC_E2E_OK")), 45000, 300);
+    const ocTail = (ocReply || "").match(/OC_E2E_OK[^\n]*/)?.[0] || "";
+    ocTail.includes("task=yes") ? ok("群聊 @OpenCode → 真实群回合 → bot_reply 含 OC_E2E_OK（" + ocTail + "）")
+      : bad("OpenCode room reply", JSON.stringify({ ocReply }));
+    const ocLogs = fakeLogs().filter((l) => l.engine === "opencode");
+    const ocRun = ocLogs[ocLogs.length - 1];
+    const ocArgs = (ocRun && ocRun.args) || [];
+    const ocPrompt = ocArgs[ocArgs.length - 1] || "";
+    ocRun && sameDir(ocRun.cwd, WORK_CWD) && ocArgs.includes("run") && ocArgs.includes("--format") &&
+      ocArgs.includes("json") && ocArgs.includes("--agent") && ocArgs.includes("plan") &&
+      /E2E_OC_TASK/.test(ocPrompt) && /【当前任务】/.test(ocPrompt)
+      ? ok("OpenCode 进程真被 spawn：cwd/plan agent/群任务 prompt 均正确")
+      : bad("OpenCode process evidence", JSON.stringify(ocRun));
+    evidence.opencode_run = ocRun;
+
+    // 等 UI 渲染落定（transcript 卡片 / 成员回复气泡）
+    const domText = await waitUntil(async () => {
+      const t = await win.evaluate(() => (document.getElementById("log") || {}).innerText || "");
+      return t.includes("PI_E2E_OK") && t.includes("OC_E2E_OK") ? t : null;
+    }, 30000, 300);
+    domText ? ok("群聊 DOM 屏幕可见两位外援的回复正文（PI_E2E_OK / OC_E2E_OK）")
+      : bad("room DOM missing replies", await win.evaluate(() => (document.getElementById("log") || {}).innerText || ""));
+
+    const tx = (roomList().find((x) => x.id === room.id) || {}).transcript || [];
+    const userRows = tx.filter((e) => e && e.kind === "user");
+    const piRows = tx.filter((e) => e && e.kind === "bot_reply" && (e.speaker === piId || e.bot_id === piId));
+    const ocRows = tx.filter((e) => e && e.kind === "bot_reply" && (e.speaker === ocId || e.bot_id === ocId));
+    userRows.length === 2 && piRows.length === 1 && ocRows.length === 1 &&
+      piRows[0].name === PI_NAME && ocRows[0].name === OC_NAME
+      ? ok("rooms.json 转录：2 条用户任务 + 1 条 Pi 回复 + 1 条 OpenCode 回复（speaker/name 对得上）")
+      : bad("room transcript shape", JSON.stringify(tx.map((e) => ({ k: e.kind, s: e.speaker, n: e.name, t: String(e.text || "").slice(0, 80) }))));
+
+    await win.screenshot({ path: path.join(SHOT_DIR, "pi-opencode-group.png") });
+    fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
+      ...evidence,
+      pi_reply: piTail,
+      opencode_reply: ocTail,
+      transcript: tx.map((e) => ({ kind: e.kind, speaker: e.speaker, name: e.name, text: String(e.text || "").slice(0, 500) })),
+      finished_at: new Date().toISOString(),
+    }, null, 2) + "\n", "utf8");
+  } catch (e) {
+    bad("gate crashed", e && e.stack ? e.stack : String(e));
+  } finally {
+    if (app) {
+      try {
+        await app.evaluate(({ app: electronApp }) => { electronApp.isQuiting = true; electronApp.quit(); });
+        await Promise.race([
+          app.close(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("close timeout")), 12000)),
+        ]);
+      } catch {
+        killGateProcs(UD);
+      }
+    }
+    killGateProcs(UD);
+    try { fs.writeFileSync(path.join(SHOT_DIR, "fake-local-agent.log"), fs.existsSync(FAKE_LOG) ? fs.readFileSync(FAKE_LOG, "utf8") : "", "utf8"); } catch { /* ignore */ }
+    if (process.env.KEEP_E2E !== "1") GATE.cleanup();
+  }
+
+  let polluted = false;
+  for (const w of REAL_WATCH) {
+    const after = sha(path.join(REPO, w.rel));
+    if (after !== w.before) { polluted = true; bad("真实数据被门禁改写：" + w.rel, w.before + " -> " + after); }
+  }
+  if (!polluted) ok("真实 data/desktop 的 bots/rooms/sessions 逐字节未变（隔离生效）");
+
+  console.log("\ne2e_desktop_local_agent_group: PASS=" + PASS + " FAIL=" + FAIL + " SKIP=0");
+  console.log("evidence: " + SHOT_DIR);
+  process.exit(FAIL > 0 ? 1 : 0);
+})();
