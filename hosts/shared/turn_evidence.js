@@ -44,11 +44,10 @@ function normalizeKind(raw) {
 /** 从一轮 result 抽出可展示的依据清单。 */
 function turnEvidenceFromResult(result) {
   const rows = Array.isArray(result && result.host_results) ? result.host_results : [];
-  const la = result && result.local_agent;
-  const worklog = la && Array.isArray(la.worklog) ? la.worklog : [];
   /* 外援单聊只回正文、没有工具事件时，不要写成「本轮没读文件也没调连接」：
-     它跑的是本机 Agent，只是这一轮没有任何文件变更或工作步骤可展示。 */
-  if (result && result.local_agent && !rows.length && !worklog.length) return null;
+     它跑的是本机 Agent，只是这一轮没有任何文件变更可展示。它跑过哪些工具
+     由对话里的「工作过程」面板负责，不在这里重复列一遍。 */
+  if (result && result.local_agent && !rows.length) return null;
   const items = [];
   for (const h of rows) {
     if (!h || typeof h !== "object") continue;
@@ -76,21 +75,6 @@ function turnEvidenceFromResult(result) {
       kind_raw: kindRaw,
       ok: false,
       detail: "withheld",
-    });
-  }
-  /* 外援 Bot：把本机 CLI 的工具/计划步骤接进「依据」折叠列表，用户能看到它
-     真跑了哪些工具，而不是只有一句最终正文。 */
-  for (const st of worklog.slice(0, 24)) {
-    if (!st || typeof st !== "object") continue;
-    const name = String(st.name || "").trim();
-    const status = String(st.status || "").trim();
-    const summary = String(st.summary || "").trim();
-    const detail = [name, status, summary].filter(Boolean).join(" · ");
-    items.push({
-      kind: "local_agent_step",
-      kind_raw: String(st.kind || "tool"),
-      ok: status !== "error" && status !== "failed",
-      detail: detail.slice(0, 160),
     });
   }
   return { items, count: items.length };

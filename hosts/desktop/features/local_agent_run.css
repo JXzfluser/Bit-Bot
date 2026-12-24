@@ -1,0 +1,182 @@
+/* local_agent_run.css — 第 330 轮：外援工作过程面板（Sand）。
+ *
+ * 位置：单聊助手行正文末尾（.body 内最后一块），在「依据」注脚之上；
+ * 默认收起一行摘要，展开是步骤清单 + 文件改动。
+ * 只用 --ark-* token：主面 --ark-surface、hairline 边界、12px 说明字、12px 圆角。
+ * 增删行只在 diff 里用 good/bad 的 10% 底，不给整块上彩色。
+ */
+
+.msg.assistant .body > .la-run {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-ui);
+  color: var(--ark-ink-3);
+}
+
+.body > .la-run > .la-run-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 6px 2px 2px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  list-style: none;
+  cursor: pointer;
+  transition: color var(--ark-dur-fast) var(--ark-ease), background var(--ark-dur-fast) var(--ark-ease);
+}
+.body > .la-run > .la-run-sum::-webkit-details-marker { display: none; }
+.body > .la-run > .la-run-sum:hover {
+  color: var(--ark-ink-2);
+  background: var(--ark-hover);
+}
+.la-run-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--ark-ink-3);
+}
+.la-run[open] > .la-run-sum .la-run-ic { color: var(--ark-accent); }
+.la-run-kicker { font-weight: 500; color: var(--ark-ink-2); }
+.la-run-meta { color: var(--ark-ink-3); font-variant-numeric: tabular-nums; }
+
+.la-run-body {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-ink) 2%, var(--ark-surface));
+}
+
+/* 步骤：一行一个工具，左侧状态点，右侧状态词 */
+.la-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.la-step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+.la-step-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--ark-good, var(--ark-accent));
+}
+.la-step.is-pending .la-step-dot { background: var(--ark-warn); }
+.la-step.is-fail .la-step-dot { background: var(--ark-bad); }
+.la-step-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 550;
+  font-family: var(--font-mono, var(--font-ui));
+  color: var(--ark-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.la-step-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ark-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.la-step-status {
+  flex: 0 0 auto;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+}
+.la-step.is-fail .la-step-status { color: var(--ark-bad); }
+
+/* 文件：一行一个改动，点开看 diff */
+.la-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ark-hairline);
+}
+.la-file { border: 1px solid var(--ark-hairline); border-radius: 10px; background: var(--ark-surface); }
+.la-file-sum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.la-file-sum::-webkit-details-marker { display: none; }
+.la-file-sum:hover { background: var(--ark-hover); }
+.la-file-kind {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ark-ink-2);
+  background: color-mix(in srgb, var(--ark-ink) 6%, transparent);
+}
+.la-file-kind.is-add {
+  color: var(--ark-good, var(--ark-accent));
+  background: color-mix(in srgb, var(--ark-good, var(--ark-accent)) 12%, transparent);
+}
+.la-file-kind.is-delete {
+  color: var(--ark-bad);
+  background: color-mix(in srgb, var(--ark-bad) 12%, transparent);
+}
+.la-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, var(--font-ui));
+  color: var(--ark-ink);
+}
+.la-file-more { flex: 0 0 auto; font-size: 11px; color: var(--ark-ink-3); }
+
+.la-diff {
+  margin: 0;
+  padding: 8px 10px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border-top: 1px solid var(--ark-hairline);
+  font-family: var(--font-mono, var(--font-ui));
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-2);
+  white-space: pre;
+  tab-size: 2;
+}
+.la-diff-line { display: block; padding: 0 2px; border-radius: 4px; }
+.la-diff-add { background: color-mix(in srgb, var(--ark-good, var(--ark-accent)) 10%, transparent); }
+.la-diff-del { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); }
+.la-diff-hunk { color: var(--ark-ink-3); }
+.la-diff-meta { color: var(--ark-ink-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .body > .la-run > .la-run-sum { transition: none; }
+}

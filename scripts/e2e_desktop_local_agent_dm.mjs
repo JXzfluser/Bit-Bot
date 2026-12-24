@@ -232,6 +232,13 @@ let win = null;
       art && art.kind === "file_change" && /dm-e2e-output\.txt$/.test(art.path) && fs.existsSync(art.path)
         ? ok("第一轮文件变更落为消息产物，且文件真实存在（" + art.name + "）")
         : bad("first reply artifacts", JSON.stringify(first.artifacts));
+      /* 第 330 轮：落库行里要带工作过程（步骤 + 文件 diff），刷新后还能展开看。 */
+      const run = first.local_agent_run;
+      run && Array.isArray(run.steps) && run.steps.some((s) => s.name === "write") &&
+        Array.isArray(run.files) && run.files.length === 1 && /dm-e2e-output\.txt$/.test(run.files[0].path) &&
+        /hello/.test(String(run.files[0].diff || ""))
+        ? ok("第一轮落库行带工作过程（步骤 + 真实 diff）")
+        : bad("first reply local_agent_run", JSON.stringify(run));
     }
     const log1 = fakeLogs()[0];
     const args1 = (log1 && log1.args) || [];
@@ -269,6 +276,33 @@ let win = null;
     }, 30000, 300);
     domText ? ok("DM 屏幕气泡显示两轮外援回复（DM_E2E_OK ×2）")
       : bad("DM DOM missing replies", await win.evaluate(() => (document.getElementById("log") || {}).innerText || ""));
+
+    // 工作过程面板：屏幕上真有这块，展开能看到步骤与 diff
+    const panel = await win.evaluate(() => {
+      const rows = [...document.querySelectorAll("#log .msg.assistant")];
+      for (const el of rows) {
+        const box = el.querySelector(".body > .la-run");
+        if (!box) continue;
+        box.open = true;
+        const steps = [...box.querySelectorAll(".la-step")].map((n) => n.textContent);
+        const files = [...box.querySelectorAll(".la-file")];
+        if (files[0]) files[0].open = true;
+        const diff = files[0] ? files[0].querySelector(".la-diff") : null;
+        return {
+          sum: (box.querySelector(".la-run-sum") || {}).textContent || "",
+          steps,
+          file: files[0] ? (files[0].querySelector(".la-file-path") || {}).textContent : "",
+          diffLines: diff ? diff.querySelectorAll(".la-diff-line").length : 0,
+          diffText: diff ? diff.textContent || "" : "",
+        };
+      }
+      return null;
+    });
+    panel && /工作过程/.test(panel.sum) && /步/.test(panel.sum) && panel.steps.length >= 1 &&
+      panel.steps.some((s) => /write/.test(s)) && panel.file === "dm-e2e-output.txt" &&
+      panel.diffLines > 0 && /hello/.test(panel.diffText)
+      ? ok("屏幕上的工作过程面板可展开：步骤 " + panel.steps.length + " 条 + 文件 diff " + panel.diffLines + " 行")
+      : bad("local agent run panel DOM", JSON.stringify(panel));
 
     // 会话消息计数：user ×2 + assistant ×2
     const rows = assistantRows();
@@ -312,10 +346,29 @@ let win = null;
     }, 30000, 300);
     regenReply && /history=yes/.test(regenReply.text || "") && regenReply.evidence && regenReply.evidence.items && regenReply.evidence.items[0].kind === "fs_write" &&
       Array.isArray(regenReply.artifacts) && regenReply.artifacts.length === 1 && /dm-e2e-output\.txt$/.test(regenReply.artifacts[0].path) &&
-      regenReply.evidence.items.some((it) => it.kind === "local_agent_step" && /write/.test(String(it.detail || "")))
-      ? ok("重新生成后的消息仍带 evidence(fs_write+工作步骤) 与文件产物")
+      regenReply.local_agent_run && regenReply.local_agent_run.steps.length >= 1 && regenReply.local_agent_run.files.length === 1
+      ? ok("重新生成后的消息仍带 evidence(fs_write)、工作过程与文件产物")
       : bad("regenerate stored row", JSON.stringify({ text: regenReply && regenReply.text, ev: regenReply && regenReply.evidence, arts: regenReply && regenReply.artifacts }));
+    // 截图前把最后一条回复的工作过程展开，取证「屏幕上真的能看到步骤与 diff」
+    const panelRect = await win.evaluate(() => {
+      const rows = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const box = rows[i].querySelector(".body > .la-run");
+        if (!box) continue;
+        box.open = true;
+        const f = box.querySelector(".la-file");
+        if (f) f.open = true;
+        box.scrollIntoView({ block: "start" });
+        const r = box.getBoundingClientRect();
+        return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 1200), height: Math.min(r.height + 16, 640) };
+      }
+      return null;
+    });
+    await new Promise((r) => setTimeout(r, 300));
     await win.screenshot({ path: path.join(SHOT_DIR, "pi-dm.png") });
+    if (panelRect && panelRect.width > 40 && panelRect.height > 40) {
+      await win.screenshot({ path: path.join(SHOT_DIR, "pi-dm-run-panel.png"), clip: panelRect });
+    }
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       bot_id: bot.id,
       session_id: sid,

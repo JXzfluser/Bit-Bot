@@ -11455,3 +11455,26 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 **下一步**：
 - 外援工作过程/审批/文件 diff 完整 UI（群聊与单聊都能展开逐条工具与 diff）；真实上游模型端到端（需可用账号/网络）；需求台分工；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 330 轮：外援「工作过程」面板 + 真实文件 diff（单聊）
+
+**三行结论**：外援回复下面长出一块可展开的「工作过程」面板：摘要一行写明引擎 / 步数 / 改动文件数，展开是逐条工具步骤（名字 · 状态 · 摘要）与每个文件的改动（新增/修改/删除 + 可展开的真实 diff）。diff 不再靠引擎给：Claude Code / Pi / OpenCode 的 headless 输出只有路径，Host 现在对该文件跑一次只读 `git diff`（新文件用 `--no-index`）拿到真实 +/- 行，Codex 自带的 patch 原样保留。同一份数据随消息落库，刷新后仍能展开；证据行回到只写「写文件 ×1」，不再和面板重复列工具步骤。
+
+**本轮改动**：
+- 新增 `hosts/shared/local_agent/run_view.js`：`buildRunView({engine, worklog, changedFiles})` 归一成 `{engine, steps[{name,status,summary}], files[{path,kind,diff}]}`，封顶 24 步 / 8 文件 / 160 字摘要 / 4000 字 diff；空输入返回 `null`（不挂空壳）。
+- 新增 `hosts/shared/local_agent/diff.js`：`fillDiffs(cwd, files)` 对每个改动文件跑 `git -C cwd diff --unified=3 -- <rel>`，无结果再 `--no-index /dev/null <rel>`；目录外路径 / 非仓库 / 超时安静返回空串，从不把整份文件当 diff；已有 diff（Codex patch）不覆盖。
+- `hosts/shared/local_agent/chat.js`：单聊结果补 `message.local_agent_run`（步骤来自真实工具事件，文件带真实 diff）；`direct_run.js` 回传 `cwd` 供 diff 定位。
+- `hosts/desktop/sessions.js` / `main.js`：`local_agent_run` 进落库白名单（同样二次截断），regenarete 路径也带上，刷新/reload 后仍可展开。
+- 新增 UI `hosts/desktop/features/local_agent_run.js|.css`（Sand：hairline 卡、12px 说明字、12px 圆角、diff 只给增删行 10% 好/坏底色），在 `features/index.js` 注册、`botark_chat_row.js` 的 presenter 里挂载；三语文案 `laRunTitle/laRunSteps/laRunFiles/laRunStepDone/laRunStepPending/laRunStepFailed/laRunFileAdd/laRunFileEdit/laRunFileDelete/laRunDiffOpen`。
+- `hosts/shared/turn_evidence.js`：收回上一轮把 worklog 塞进「依据」的做法 —— 依据只写真实 host 调用（写文件 ×1），工具步骤交给工作过程面板，避免同一件事说两遍。
+- 门禁：新增 `scripts/prove_local_agent_run_view.js`（RV-01..03，16 项）并登记 `scripts/gate.js`；`e2e_desktop_local_agent_dm.mjs` 增至 18 项（落库行带步骤 + 真实 diff、屏幕里面板可展开且 diff 有内容、重新生成后的行仍带工作过程）。
+
+**验证**：
+- `prove_local_agent_run_view.js` 16/0；`prove_local_agent_chat.js` 24/0；`prove_local_agent_room.js` 37/0；`prove_local_agent_model_bridge.js` 36/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_m52b_artifact_persist.js` 17/0；`prove_runtime_parity.js` 15/0。
+- `e2e_desktop_local_agent_dm.mjs` → PASS=18 FAIL=0；`e2e_desktop_local_agent_group.mjs` → PASS=15 FAIL=0；`verify_ui.js` 4/4（唯一已知红 AH-05；`main.js` 4927 ≤ 基线 4928）。
+- 证据：`artifacts/e2e-local-agent-dm/pi-dm-run-panel.png`（面板展开：`工作过程 · pi · 1 步 · 1 个文件改动`、`write` 步骤、`新增 dm-e2e-output.txt` 与真实 diff）。
+
+**下一步**：
+- 群聊也挂同一块面板（`room_runtime` 把 run 视图带进 `bot_reply` + 房间转录渲染）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

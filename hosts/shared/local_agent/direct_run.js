@@ -135,6 +135,7 @@ async function executeLocalAgent(input) {
     ok: true,
     text,
     artifacts,
+    cwd,
     usage: out.usage || {},
     engineSessionId: String(out.engineSessionId || ""),
     worklog: Array.isArray(out.worklog) ? out.worklog : [],

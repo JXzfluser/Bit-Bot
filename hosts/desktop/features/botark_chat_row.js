@@ -217,6 +217,7 @@
     if (kind === KIND.PROSE || kind === KIND.ARTICLE) transformHead(el);
     if (kind === KIND.FAILURE) el.classList.add("turn-failed");
     if (m) appendTech(el, m);
+    if (m && window.__localAgentRun) window.__localAgentRun.mount(el, m);
     moveEvidence(el);
     if (kind === KIND.FAILURE && el.dataset.chatTech !== "1") {
       // failure row without message detail still gets the row kind; tech is optional

@@ -1,0 +1,158 @@
+/* local_agent_run.js — 第 330 轮：外援 Bot 的「工作过程」面板。
+ *
+ * 为什么要有它：外援（Claude Code / Codex / Pi / OpenCode）在单聊里以前只回一段正文 +
+ * 一行「依据：写文件 ×1」。用户看不到它跑过哪些工具、改了哪几行，只能自己开终端复现。
+ * 主流 Agent 的做法是把这一轮的工具调用与改动放在回答下方，默认收起、点开逐条看。
+ *
+ * 数据只认 m.local_agent_run（Host 已按 steps/files 归一并封顶），这里不做业务判断：
+ * 没有就不挂，空数组不画空壳；diff 只做逐行着色，不重新计算差异。
+ * 与其它 feature 一致：只经 window.__localAgentRun 对外，文案走 i18n 词典三语。
+ */
+(function () {
+  "use strict";
+  if (window.__localAgentRun) return;
+
+  var MAX_DIFF_LINES = 400;
+
+  function T(key, params) {
+    var dict = window.__bitbotI18nDict || {};
+    var lang = "";
+    try { lang = String(document.documentElement.lang || ""); } catch (_) { lang = ""; }
+    var d = dict[lang] || dict["zh-CN"] || {};
+    var s = d[key];
+    if (s == null) s = (dict["zh-CN"] || {})[key];
+    if (s == null) s = key;
+    if (params) {
+      s = s.replace(/\{\{\s*(\w+)\s*\}\}|\{\s*(\w+)\s*\}/g, function (m, a, b) {
+        var v = params[a || b];
+        return v == null ? m : String(v);
+      });
+    }
+    return s;
+  }
+
+  function icon(name, size) {
+    return typeof window.__arkIcon === "function" ? String(window.__arkIcon(name, size || 14)) : "";
+  }
+
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+
+  function basename(p) {
+    var s = String(p || "");
+    var i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
+    return i >= 0 ? s.slice(i + 1) : s;
+  }
+
+  function statusLabel(status) {
+    var s = String(status || "");
+    if (s === "ok") return T("laRunStepDone");
+    if (s === "pending") return T("laRunStepPending");
+    return T("laRunStepFailed");
+  }
+
+  function kindLabel(kind) {
+    var k = String(kind || "edit");
+    if (k === "add") return T("laRunFileAdd");
+    if (k === "delete") return T("laRunFileDelete");
+    return T("laRunFileEdit");
+  }
+
+  function diffBlock(text) {
+    var pre = node("pre", "la-diff");
+    var lines = String(text || "").split("\n");
+    if (lines.length > MAX_DIFF_LINES) lines = lines.slice(0, MAX_DIFF_LINES);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var row = node("span", "la-diff-line");
+      var c = line.charAt(0);
+      if (c === "+" && line.slice(0, 3) !== "+++") row.classList.add("la-diff-add");
+      else if (c === "-" && line.slice(0, 3) !== "---") row.classList.add("la-diff-del");
+      else if (c === "@") row.classList.add("la-diff-hunk");
+      else if (c === "d" || c === "i" || c === "n") row.classList.add("la-diff-meta");
+      row.textContent = line || " ";
+      pre.appendChild(row);
+    }
+    return pre;
+  }
+
+  function stepRow(st) {
+    var row = node("li", "la-step");
+    var stt = String((st && st.status) || "ok");
+    row.classList.add(stt === "ok" ? "is-ok" : stt === "pending" ? "is-pending" : "is-fail");
+    var dot = node("span", "la-step-dot");
+    var name = node("span", "la-step-name", (st && st.name) || "");
+    row.appendChild(dot);
+    row.appendChild(name);
+    if (st && st.summary) row.appendChild(node("span", "la-step-sum", st.summary));
+    var tail = node("span", "la-step-status", statusLabel(stt));
+    row.appendChild(tail);
+    return row;
+  }
+
+  function fileRow(f) {
+    var wrap = node("details", "la-file");
+    var sum = node("summary", "la-file-sum");
+    var kind = node("span", "la-file-kind", kindLabel(f && f.kind));
+    kind.classList.add("is-" + String((f && f.kind) || "edit"));
+    sum.appendChild(kind);
+    var p = String((f && f.path) || "");
+    var name = node("span", "la-file-path", basename(p));
+    name.title = p;
+    sum.appendChild(name);
+    if (f && f.diff) sum.appendChild(node("span", "la-file-more", T("laRunDiffOpen")));
+    wrap.appendChild(sum);
+    if (f && f.diff) wrap.appendChild(diffBlock(f.diff));
+    return wrap;
+  }
+
+  function mount(el, m) {
+    if (!el || el.nodeType !== 1 || !m) return el;
+    if (el.dataset && el.dataset.laRun === "1") return el;
+    var run = m.local_agent_run;
+    if (!run || typeof run !== "object") return el;
+    var steps = Array.isArray(run.steps) ? run.steps : [];
+    var files = Array.isArray(run.files) ? run.files : [];
+    if (!steps.length && !files.length) return el;
+    var body = el.querySelector(":scope > .body");
+    if (!body) return el;
+    if (el.dataset) el.dataset.laRun = "1";
+
+    var box = node("details", "la-run");
+    var sum = node("summary", "la-run-sum");
+    var ic = node("span", "la-run-ic");
+    ic.innerHTML = icon("code", 14);
+    sum.appendChild(ic);
+    sum.appendChild(node("span", "la-run-kicker", T("laRunTitle")));
+    var bits = [];
+    if (run.engine) bits.push(String(run.engine));
+    if (steps.length) bits.push(T("laRunSteps", { n: String(steps.length) }));
+    if (files.length) bits.push(T("laRunFiles", { n: String(files.length) }));
+    sum.appendChild(node("span", "la-run-meta", bits.join(" · ")));
+    box.appendChild(sum);
+
+    var inner = node("div", "la-run-body");
+    if (steps.length) {
+      var ol = node("ol", "la-steps");
+      for (var i = 0; i < steps.length; i++) ol.appendChild(stepRow(steps[i]));
+      inner.appendChild(ol);
+    }
+    if (files.length) {
+      var fl = node("div", "la-files");
+      for (var j = 0; j < files.length; j++) fl.appendChild(fileRow(files[j]));
+      inner.appendChild(fl);
+    }
+    box.appendChild(inner);
+
+    /* 挂在正文容器末尾，而不是作为行的第 N 个 grid item：
+       行内网格已按「正文 / 依据 / 操作条」固定了行号，再加一层会把操作条挤到错误位置。 */
+    body.appendChild(box);
+    return el;
+  }
+
+  window.__localAgentRun = { mount: mount };
+})();

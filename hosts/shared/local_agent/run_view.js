@@ -1,0 +1,86 @@
+"use strict";
+
+/**
+ * run_view.js — 第 330 轮：把一次外援运行整理成「工作过程」面板的数据。
+ *
+ * 消费方是桌面端对话行：`{ engine, steps:[{name,status,summary}], files:[{path,kind,diff}] }`。
+ * 迟到一步才做这层归一，是为了让群聊 / 单聊 / 落库三方共用一个形状，
+ * 且体积封顶（步骤 24 条、文件 8 个、摘要 160 字、diff 4000 字），
+ * 不把 CLI 的整段工具输出塞进 sessions.json。
+ */
+
+const MAX_STEPS = 24;
+const MAX_FILES = 8;
+const MAX_NAME = 60;
+const MAX_SUMMARY = 160;
+const MAX_DIFF = 4000;
+const STEP_STATUSES = Object.freeze(["pending", "ok", "fail", "running", "done", "error", "blocked"]);
+const FILE_KINDS = Object.freeze(["add", "edit", "delete"]);
+
+function str(v, max) {
+  const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
+}
+
+function statusOf(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return "ok";
+  if (STEP_STATUSES.includes(s)) return s === "done" ? "ok" : s === "running" ? "pending" : s === "error" ? "fail" : s;
+  if (s === "success" || s === "completed") return "ok";
+  if (s === "failed" || s === "failure") return "fail";
+  return "ok";
+}
+
+function stepOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const name = str(raw.name || raw.text, MAX_NAME);
+  const summary = str(raw.summary, MAX_SUMMARY);
+  if (!name && !summary) return null;
+  return {
+    kind: String(raw.kind || "tool") === "plan" ? "plan" : "tool",
+    name: name || summary,
+    status: statusOf(raw.status),
+    summary: name ? summary : "",
+  };
+}
+
+function fileOf(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const p = str(raw.path, 200);
+  if (!p) return null;
+  return {
+    path: p,
+    kind: FILE_KINDS.includes(raw.kind) ? raw.kind : "edit",
+    diff: str(raw.diff, MAX_DIFF),
+  };
+}
+
+/**
+ * @param {{engine?:string, worklog?:Array, changedFiles?:Array}} input
+ * @returns {{engine:string, steps:Array, files:Array, stepCount:number, fileCount:number}|null}
+ */
+function buildRunView(input) {
+  const i = input || {};
+  const steps = [];
+  for (const raw of Array.isArray(i.worklog) ? i.worklog : []) {
+    const st = stepOf(raw);
+    if (st) steps.push(st);
+    if (steps.length >= MAX_STEPS) break;
+  }
+  const files = [];
+  for (const raw of Array.isArray(i.changedFiles) ? i.changedFiles : []) {
+    const f = fileOf(raw);
+    if (f) files.push(f);
+    if (files.length >= MAX_FILES) break;
+  }
+  if (!steps.length && !files.length) return null;
+  return {
+    engine: str(i.engine, 24),
+    steps,
+    files,
+    stepCount: steps.length,
+    fileCount: files.length,
+  };
+}
+
+module.exports = { buildRunView, MAX_STEPS, MAX_FILES, MAX_SUMMARY, MAX_DIFF };

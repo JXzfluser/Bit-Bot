@@ -740,6 +740,38 @@ function createSessionStore(repoRoot, opts = {}) {
         }
         if (arts.length) row.artifacts = arts;
       }
+      /* 第 330 轮：外援这一轮做了什么（工具步骤 + 文件 diff）。收口在这里再截一次，
+         否则一份 4000 字 diff 会跟着每条消息进 sessions.json。 */
+      if (m.local_agent_run && typeof m.local_agent_run === "object") {
+        const steps = [];
+        for (const st of (Array.isArray(m.local_agent_run.steps) ? m.local_agent_run.steps : []).slice(0, 24)) {
+          if (!st || typeof st !== "object") continue;
+          steps.push({
+            kind: String(st.kind || "tool").slice(0, 12),
+            name: String(st.name || "").slice(0, 80),
+            status: String(st.status || "ok").slice(0, 16),
+            summary: String(st.summary || "").slice(0, 160),
+          });
+        }
+        const files = [];
+        for (const f of (Array.isArray(m.local_agent_run.files) ? m.local_agent_run.files : []).slice(0, 8)) {
+          if (!f || !f.path) continue;
+          files.push({
+            path: String(f.path).slice(0, 400),
+            kind: String(f.kind || "edit").slice(0, 12),
+            diff: String(f.diff || "").slice(0, 4000),
+          });
+        }
+        if (steps.length || files.length) {
+          row.local_agent_run = {
+            engine: String(m.local_agent_run.engine || "").slice(0, 24),
+            steps,
+            files,
+            stepCount: steps.length,
+            fileCount: files.length,
+          };
+        }
+      }
       hit.messages.push(row);
     }
     const DEFAULT_TITLES = ["新对话", "对话", "New chat", "新對話", "工作"];

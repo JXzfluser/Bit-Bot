@@ -3553,6 +3553,8 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
             if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
             if (m.retryable === true) row.retryable = true;
             if (m.host_notice === true) row.host_notice = true;
+            /* 第 330 轮：外援的工作过程与文件 diff 跟回复一起落库，刷新后还能展开看。 */
+            if (m.local_agent_run && typeof m.local_agent_run === "object") row.local_agent_run = m.local_agent_run;
             if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
               row.progress_steps = m.progress_steps.slice(0, 24).map((st) => ({
                 index: Number(st && st.index) || 0,
@@ -3710,7 +3712,8 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
   if (result && Array.isArray(result.messages)) {
     for (const m of result.messages) {
       if (m && m.role === "assistant" && m.text && !PRODUCT_DEBUG_RE.test(String(m.text))) {
-        toStore.push({ role: "assistant", text: m.text });
+        const run = m.local_agent_run && typeof m.local_agent_run === "object" ? { local_agent_run: m.local_agent_run } : {};
+        toStore.push({ role: "assistant", text: m.text, ...run });
       }
     }
   }

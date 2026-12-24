@@ -132,7 +132,7 @@ process.stdin.on("end", () => {
     check(r.local_agent && r.local_agent.engine === "pi" && r.local_agent.engine_session_id === "pi-dm-session", "LC-03 local_agent 元信息（engine/session）", JSON.stringify(r.local_agent));
     check(r.local_agent && r.local_agent.changed_files && r.local_agent.changed_files[0].path === "dm-output.txt", "LC-03 changed_files 归一", JSON.stringify(r.local_agent && r.local_agent.changed_files));
     check(Array.isArray(r.local_agent.worklog) && r.local_agent.worklog.some((st) => st && st.name === "write"), "LC-03 工作日志随单聊结果返回", JSON.stringify(r.local_agent && r.local_agent.worklog));
-    check(msg.evidence && msg.evidence.items.some((it) => it.kind === "local_agent_step" && /write/.test(it.detail)), "LC-03 工作步骤进入 evidence 列表", JSON.stringify(msg.evidence));
+    check(msg.evidence && !msg.evidence.items.some((it) => it.kind === "local_agent_step"), "LC-03 工作步骤只进工作过程面板，不重复写进依据", JSON.stringify(msg.evidence));
     const log = fs.readFileSync(LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     const last = log[log.length - 1];
     check(last.args.includes("--mode") && last.args.includes("json") && last.args.includes("--tools") && last.args.includes("read,grep,find,ls"), "LC-03 plan 权限映射到 Pi 只读工具", last.args.join(" "));
@@ -186,9 +186,9 @@ process.stdin.on("end", () => {
     check(plain && plain.items.length === 0 && plain.count === 0, "LC-05 普通内置回合空依据行为不变", JSON.stringify(plain));
     const stepsOnly = turnEvidenceFromResult({
       host_results: [],
-      local_agent: { worklog: [{ kind: "tool", name: "bash", status: "ok", summary: "pwd" }, { name: "read", status: "error", summary: "ENOENT" }] },
+      local_agent: { worklog: [{ kind: "tool", name: "bash", status: "ok", summary: "pwd" }] },
     });
-    check(stepsOnly && stepsOnly.items.length === 2 && stepsOnly.items[0].kind === "local_agent_step" && stepsOnly.items[0].ok === true && stepsOnly.items[1].ok === false, "LC-05 无文件变更但有工作步骤时仍展示步骤依据", JSON.stringify(stepsOnly));
+    check(stepsOnly === null, "LC-05 只有工作步骤时不伪造依据（步骤由工作过程面板展示）", JSON.stringify(stepsOnly));
   }
 
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}

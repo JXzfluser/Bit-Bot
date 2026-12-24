@@ -12,6 +12,8 @@
 const localAgentBot = require("../local_agent_bot");
 const { turnEvidenceFromResult } = require("../turn_evidence");
 const { executeLocalAgent } = require("./direct_run");
+const { buildRunView } = require("./run_view");
+const { fillDiffs } = require("./diff");
 
 const MAX_HISTORY = 8;
 const MAX_HISTORY_CHARS = 2000;
@@ -140,9 +142,15 @@ async function runDmTurn(input) {
     ok: true,
     stdout: JSON.stringify({ path: a.path, change: a.change || "edit" }),
   }));
-  const evidence = turnEvidenceFromResult({ host_results: hostResults, local_agent: { worklog: execution.worklog || [] } });
+  const evidence = turnEvidenceFromResult({ host_results: hostResults });
+  const runView = buildRunView({
+    engine: spec.engine,
+    worklog: execution.worklog || [],
+    changedFiles: await fillDiffs(execution.cwd || spec.cwd, execution.changedFiles || []),
+  });
   const message = { role: "assistant", text: execution.text };
   if (evidence && evidence.items && evidence.items.length) message.evidence = evidence;
+  if (runView) message.local_agent_run = runView;
   return {
     ok: true,
     error: "",
