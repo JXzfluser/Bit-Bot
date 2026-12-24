@@ -115,10 +115,12 @@ function parseManifest(raw, opts) {
   /* DeepSeek / OpenAI 兼容的 function tools 声明（可选）。只做 schema 归一化与校验，
      不执行任何东西；真正执行仍走 mcpServers / hooks 并受权限约束。 */
   let tools = [];
+  let toolHandlers = [];
   if (doc.tools != null) {
     const tr = pluginTools.parseTools(doc.tools);
     if (!tr.ok) return tr;
     tools = tr.tools;
+    toolHandlers = tr.handlers || [];
   }
   const permissions = [];
   for (const p of list(doc.permissions)) {
@@ -128,6 +130,7 @@ function parseManifest(raw, opts) {
   }
   if (hooks.length && !permissions.includes("shell")) return { ok: false, error: "hook_requires_shell" };
   if (mcpServers.length && !permissions.includes("mcp")) return { ok: false, error: "mcp_requires_permission" };
+  if (toolHandlers.length && !permissions.includes("network")) return { ok: false, error: "tool_requires_network" };
   if ((skills.length || agents.length) && !permissions.includes("fs.read")) {
     return { ok: false, error: "skill_requires_fs_read" };
   }
@@ -195,6 +198,7 @@ function parseManifest(raw, opts) {
       hooks,
       mcpServers,
       tools,
+      toolHandlers,
       permissions,
       evals,
       assistant,
@@ -325,7 +329,9 @@ function listPlugins(dataRoot) {
         enabled: rec.enabled,
         granted: rec.granted,
         permissions: rec.manifest.permissions,
-        tools: pluginTools.summarizeTools(rec.manifest.tools),
+        tools: pluginTools.summarizeTools(rec.manifest.tools).map((t) => Object.assign(t, {
+          executable: (rec.manifest.toolHandlers || []).some((h) => h.name === t.name),
+        })),
         assistant: rec.manifest.assistant || null,
       });
     }
@@ -386,4 +392,5 @@ module.exports = {
   uninstallPlugin,
   readRecord,
   readAudit,
+  recordAudit: writeAudit,
 };

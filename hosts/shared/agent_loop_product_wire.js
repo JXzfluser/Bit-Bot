@@ -10,6 +10,7 @@ const agentMemory = require("./agent_memory");
 const codeTask = require("./code_task");
 const agentWorkspace = require("./agent_workspace");
 const llmLocalTools = require("./llm_local_tools");
+const pluginToolRuntime = require("./plugin_tool_runtime");
 const toolCallLeak = require("./tool_call_leak");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
@@ -935,6 +936,13 @@ async function execProductTool(req, state) {
   ) {
     return await execHostProductTool(name, args, argsJson, state);
   }
+  // 已启用插件的 DeepSeek/OpenAI 兼容工具：在 Host 侧同步执行，模型拿到真结果。
+  try {
+    const pluginHit = await pluginToolRuntime.execute(state.dataRoot, name, args);
+    if (pluginHit.handled) return { output: pluginHit.output };
+  } catch (_) {
+    /* 插件执行失败不扩大成整轮失败：落到下面的 refused，模型能看到拒绝原因 */
+  }
   return { output: "exec refused: " + name };
 }
 
@@ -1063,16 +1071,26 @@ function createProductSession(ffi, llmOpts) {
         const hopIndex = state.llmHops;
         const hopEffect = { kind: "llm_chat", command: "agent-loop" };
         if (state.hopProgress) state.hopProgress.start(hopIndex, hopEffect);
+        const kernelTools = Array.isArray(req.tools) ? req.tools : [];
+        let pluginTools = [];
+        try {
+          pluginTools = pluginToolRuntime.schemaTools(state.dataRoot);
+        } catch (_) {
+          pluginTools = [];
+        }
+        const seenToolNames = new Set(kernelTools.map((t) => t && t.function && t.function.name).filter(Boolean));
+        const mergedTools = kernelTools.concat(pluginTools.filter((t) => {
+          const n = t && t.function && t.function.name;
+          return n && !seenToolNames.has(n);
+        }));
         const llmBase = {
           ...chatOpts,
           messages: Array.isArray(req.messages) ? req.messages : [],
           // KP-10：技能正文由内核随请求交出（argv --seed-skill → 这一跳）。
           // Host 只负责把它和记忆/群上下文一样拼进 system —— 内容不归 renderer。
           skills: Array.isArray(req.skills) ? req.skills : [],
-          // The kernel owns the tool catalog: it sends the schema the model
-          // must see, so the provider payload can never drift from what the
-          // kernel can actually dispatch.
-          tools: Array.isArray(req.tools) ? req.tools : undefined,
+          // 内核 product schema + 已启用插件 tools（执行在 Host，权限/审计由 plugin_tool_runtime 负责）。
+          tools: mergedTools.length ? mergedTools : undefined,
         };
         /* 第 264 轮：本地小模型（本机 Ollama 的 gemma2:2b 只有 completion 能力）
            带 tools 的请求会被供应商 400（"… does not support tools"），而内核每一跳

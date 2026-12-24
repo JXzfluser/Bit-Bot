@@ -1,0 +1,29 @@
+{
+  "id": "com.example.weather-tool",
+  "name": "Weather Tool (DeepSeek/OpenAI tools[])",
+  "version": "1.0.0",
+  "description": "P0.1 示例：把外部 HTTP 能力声明成 DeepSeek/OpenAI 兼容 tools[]，由 Agent 回合调用。",
+  "permissions": ["fs.read", "network"],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "查询指定城市的当前天气（示例 mock）",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "city": { "type": "string", "description": "城市名，例如 深圳" }
+          },
+          "required": ["city"]
+        }
+      },
+      "handler": {
+        "type": "http",
+        "url": "http://127.0.0.1:17891/weather",
+        "timeout_ms": 5000
+      }
+    }
+  ],
+  "skills": ["skills/weather.md"]
+}

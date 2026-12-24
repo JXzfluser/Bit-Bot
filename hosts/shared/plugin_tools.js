@@ -61,14 +61,55 @@ function normalizeTool(raw) {
   return { ok: true, tool: out };
 }
 
+/** 校验插件工具的 HTTP 执行器；只允许 POST，URL 必须 https 或本机回环 http。 */
+function normalizeHandler(raw, name) {
+  if (raw == null) return { ok: true, handler: null };
+  if (!isPlainObject(raw)) return { ok: false, error: "bad_tool_handler", name };
+  const type = String(raw.type || "").trim().toLowerCase();
+  if (type !== "http") return { ok: false, error: "unsupported_tool_handler_type", name, type };
+  const url = String(raw.url || "").trim();
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch (_) {
+    return { ok: false, error: "bad_tool_handler_url", name, url };
+  }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]" || parsed.hostname === "::1";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+    return { ok: false, error: "bad_tool_handler_url", name, url };
+  }
+  const method = String(raw.method || "POST").trim().toUpperCase();
+  if (method !== "POST") return { ok: false, error: "unsupported_tool_handler_method", name, method };
+  const headers = {};
+  if (raw.headers != null) {
+    if (!isPlainObject(raw.headers)) return { ok: false, error: "bad_tool_handler_headers", name };
+    const keys = Object.keys(raw.headers);
+    if (keys.length > 16) return { ok: false, error: "too_many_tool_handler_headers", name };
+    for (const k of keys) {
+      const key = String(k || "").trim();
+      const val = String(raw.headers[k] == null ? "" : raw.headers[k]);
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,80}$/.test(key) || /[\r\n]/.test(val) || val.length > 1024) {
+        return { ok: false, error: "bad_tool_handler_header", name, key };
+      }
+      headers[key] = val;
+    }
+  }
+  const timeoutMs = raw.timeout_ms == null ? 20000 : Number(raw.timeout_ms);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) {
+    return { ok: false, error: "bad_tool_handler_timeout", name };
+  }
+  return { ok: true, handler: { type: "http", url, method, headers, timeout_ms: Math.round(timeoutMs) } };
+}
+
 /**
  * @param {Array} raw
- * @returns {{ok:true, tools:Array}|{ok:false, error:string, ...}}
+ * @returns {{ok:true, tools:Array, handlers:Array}|{ok:false, error:string, ...}}
  */
 function parseTools(raw) {
   if (!Array.isArray(raw)) return { ok: false, error: "bad_tools" };
   if (raw.length > MAX_TOOLS) return { ok: false, error: "too_many_tools", count: raw.length, max: MAX_TOOLS };
   const tools = [];
+  const handlers = [];
   const seen = new Set();
   for (const item of raw) {
     const r = normalizeTool(item);
@@ -77,8 +118,11 @@ function parseTools(raw) {
     if (seen.has(name)) return { ok: false, error: "duplicate_tool", name };
     seen.add(name);
     tools.push(r.tool);
+    const h = normalizeHandler(isPlainObject(item) ? item.handler : null, name);
+    if (!h.ok) return h;
+    if (h.handler) handlers.push({ name, handler: h.handler });
   }
-  return { ok: true, tools };
+  return { ok: true, tools, handlers };
 }
 
 /** 嵌套格式 → DeepSeek Responses API 的扁平 function 工具。 */
@@ -111,6 +155,7 @@ module.exports = {
   MAX_DESCRIPTION,
   MAX_PARAMETERS_BYTES,
   normalizeTool,
+  normalizeHandler,
   parseTools,
   toResponsesTools,
   summarizeTools,

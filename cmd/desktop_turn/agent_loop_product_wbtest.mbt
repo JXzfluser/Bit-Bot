@@ -83,3 +83,21 @@ test "desktop_turn_skill_seeds_reach_the_request" {
   assert_true(req.contains("\"skills\":[{"))
   assert_true(req.contains("倒着说一遍"))
 }
+
+///|
+// P0.1：插件 tools[] 随 argv 进内核 registry 与模型 schema，且 flag 不混进原文。
+test "desktop_turn_tool_seeds_register_and_reach_schema" {
+  let args = [
+    "desktop_turn", "--seed-tool", "get_weather::查天气::{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"]}",
+    "--seed-tool", "bad_no_schema", "--session-id", "s1", "今天深圳天气怎么样",
+  ]
+  let seeds = parse_tool_seeds(args)
+  assert_eq(seeds.length(), 1)
+  assert_eq(seeds[0].id, "get_weather")
+  assert_true(seeds[0].input_schema_json.contains("\"city\""))
+  let text = user_text_from_args_skipping_flags(args)
+  assert_eq(text, "今天深圳天气怎么样")
+  let schema = product_tool_schema_json(extra_tools=seeds)
+  assert_true(schema.contains("\"name\":\"get_weather\""))
+  assert_true(schema.contains("\"required\":[\"city\"]"))
+}

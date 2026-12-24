@@ -441,7 +441,9 @@ pub fn encode_product_tool_output(output : String) -> String {
 /// registry than the product ships.
 
 ///|
-pub fn product_tool_registry() -> @runtime.ToolRegistry {
+pub fn product_tool_registry(
+  extra_tools~ : Array[@tools.ToolSpec] = [],
+) -> @runtime.ToolRegistry {
   let reg = @runtime.ToolRegistry::empty()
   // The schema below is the SINGLE source of truth: it is what the model
   // sees (serialized into the llm_chat FFI request) AND what the kernel
@@ -478,6 +480,11 @@ pub fn product_tool_registry() -> @runtime.ToolRegistry {
   for spec in product_tool_specs() {
     reg.register(spec)
   }
+  // 已启用插件的 tools[]（Host 通过 --seed-tool 每回合传入）。执行回到 Host；
+  // 这里注册是为了让内核能校验参数、在 agent loop 里解析并交给 Host。
+  for spec in extra_tools {
+    reg.register(spec)
+  }
   reg
 }
 
@@ -485,8 +492,10 @@ pub fn product_tool_registry() -> @runtime.ToolRegistry {
 /// The tool catalog as the model sees it, serialized from the SAME registry
 /// the loop dispatches against. Sent to the Host with every llm_chat request
 /// so the provider payload cannot drift from what the kernel can execute.
-pub fn product_tool_schema_json() -> String {
-  let reg = product_tool_registry()
+pub fn product_tool_schema_json(
+  extra_tools~ : Array[@tools.ToolSpec] = [],
+) -> String {
+  let reg = product_tool_registry(extra_tools~)
   let buf = StringBuilder()
   buf.write_string("[")
   let mut i = 0

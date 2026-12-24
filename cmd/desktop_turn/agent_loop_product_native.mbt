@@ -20,6 +20,8 @@ struct ProductFfiHost {
   /// KP-10：本回合随 argv 进内核的技能。内核把它们放进**每一次** llm_chat 请求，
   /// 所以模型看到的技能正文是内核这一跳交付的 —— renderer 不参与拼 prompt。
   skills : Array[DesktopSkillSeed]
+  /// 已启用插件的 tools[]（--seed-tool）。schema 与 registry 用同一份。
+  tools : Array[@tools.ToolSpec]
 }
 
 ///|
@@ -27,8 +29,9 @@ fn ProductFfiHost::new(
   sink : Array[DesktopEffect],
   auto_execute~ : Bool = false,
   skills~ : Array[DesktopSkillSeed] = [],
+  tools~ : Array[@tools.ToolSpec] = [],
 ) -> ProductFfiHost {
-  { marker: 1, effects: sink, auto_execute, skills, }
+  { marker: 1, effects: sink, auto_execute, skills, tools, }
 }
 
 ///|
@@ -114,7 +117,7 @@ pub impl @runtime.AgentLoopHost for ProductFfiHost with fn llm_chat(
     bitbot_ffi_exchange(
       encode_product_messages(
         messages,
-        product_tool_schema_json(),
+        product_tool_schema_json(extra_tools=self.tools),
         product_skills_json(self.skills),
       ),
     ),
@@ -238,6 +241,7 @@ fn run_agent_loop_chat(
   turn_id : String,
   ctx : DesktopTurnContext,
   skills~ : Array[DesktopSkillSeed] = [],
+  tools~ : Array[@tools.ToolSpec] = [],
 ) -> DesktopTurnResult {
   // CM-1106 / GP-101（§8.3）：粘贴密钥不是一次回合。旧 chat 分支的这道内核
   // 兜底必须同样挡在 AgentLoop 入口前，否则 CLI/API 调用方能把明文塞进历史。
@@ -269,6 +273,7 @@ fn run_agent_loop_chat(
     tool_effects,
     auto_execute=tool_policy.routine_auto_execute,
     skills~,
+    tools~,
   )
   // K-1/K-3: the agent's context has to survive the process, otherwise every
   // turn starts blind and the user never sees "it remembers me". The kernel
@@ -276,7 +281,7 @@ fn run_agent_loop_chat(
   // updated one back.
   let ctx_slot = agent_context_slot(ctx.bot_id, ctx.session_id)
   let agent_ctx = load_agent_context(ctx_slot, opened.session_id.value)
-  let run = @runtime.AgentLoop::new(product_tool_registry()).run_with(
+  let run = @runtime.AgentLoop::new(product_tool_registry(extra_tools=tools)).run_with(
     opened,
     host,
     agent_ctx,
@@ -381,10 +386,17 @@ fn dispatch_desktop_main(args : Array[String]) -> DesktopTurnResult {
   }
   let seeds = parse_memory_seeds(args)
   let skill_seeds = parse_skill_seeds(args)
+  let tool_seeds = parse_tool_seeds(args)
   let text = user_text_from_args_skipping_flags(args)
   let turn_id = parse_turn_id_flag(args, default="desktop-1")
   if want_product_agent_loop(args, text) {
-    run_agent_loop_chat(text, turn_id, ctx, skills=skill_seeds)
+    run_agent_loop_chat(
+      text,
+      turn_id,
+      ctx,
+      skills=skill_seeds,
+      tools=tool_seeds,
+    )
   } else {
     run_desktop_turn(text, turn_id~, memory_seeds=seeds, ctx~)
   }

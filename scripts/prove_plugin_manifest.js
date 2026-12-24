@@ -47,7 +47,7 @@ function makePlugin(dir, manifest, files) {
   }
 }
 
-function main() {
+async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-plugin-"));
 
   const good = pm.parseManifest(base(), { root });
@@ -156,9 +156,71 @@ function main() {
   const listed = pm.listPlugins(dataRoot2);
   check(listed.ok && listed.plugins[0].tools && listed.plugins[0].tools[0].name === "get_weather", "T38 listPlugins 暴露 tools 摘要", JSON.stringify(listed));
 
+  // T39-T46: 插件 tools[] 运行时适配器（HTTP handler + 权限/启用门禁 + 审计 + 内核 seed）。
+  const http = require("http");
+  const rt = require(path.resolve(__dirname, "../hosts/shared/plugin_tool_runtime"));
+  const wire = require(path.resolve(__dirname, "../hosts/shared/agent_loop_product_wire"));
+  let seenBody = null, seenPath = "";
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      seenPath = req.url || "";
+      try { seenBody = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch (_) { seenBody = null; }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ weather: "sunny", city: seenBody && seenBody.city }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const handler = { type: "http", url: "http://127.0.0.1:" + port + "/weather", timeout_ms: 5000 };
+  const toolDef = { type: "function", function: { name: "get_weather", description: "查天气", parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] } } };
+
+  const noNet = pm.parseManifest(base({ id: "com.example.webtool", tools: [Object.assign({}, toolDef, { handler })] }), { root });
+  check(!noNet.ok && noNet.error === "tool_requires_network", "T39 带 HTTP handler 的工具必须声明 network 权限", JSON.stringify(noNet));
+
+  const dataRoot3 = path.join(root, "data3");
+  const src4 = path.join(root, "src4");
+  makePlugin(src4, base({ id: "com.example.webtool", permissions: ["fs.read", "network"], tools: [Object.assign({}, toolDef, { handler })] }));
+  const inst4 = pm.installPlugin(dataRoot3, src4);
+  check(inst4.ok && inst4.plugin.enabled === false, "T40 工具插件可安装且默认禁用", JSON.stringify(inst4).slice(0, 200));
+
+  const before = rt.listActiveTools(dataRoot3);
+  check(before.ok && before.tools.length === 0, "T41 未授权/未启用时插件工具不可见", JSON.stringify(before));
+  const beforeExec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
+  check(beforeExec.handled === false, "T42 未启用时 Host 不执行插件工具", JSON.stringify(beforeExec));
+
+  pm.grantPermissions(dataRoot3, "com.example.webtool", ["fs.read", "network"]);
+  pm.setEnabled(dataRoot3, "com.example.webtool", true);
+  const active = rt.listActiveTools(dataRoot3);
+  check(active.tools.length === 1 && active.tools[0].name === "get_weather", "T43 授权并启用后工具进入 active 目录", JSON.stringify(active));
+
+  const seedArgs = rt.seedArgs(dataRoot3);
+  check(seedArgs[0] === "--seed-tool" && seedArgs[1].startsWith("get_weather::查天气::"), "T44 生成 --seed-tool 参数（name::description::schema）", JSON.stringify(seedArgs));
+
+  const exec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
+  const execJson = JSON.parse(exec.output || "{}");
+  check(exec.handled && execJson.ok === true && execJson.status === 200 && /sunny/.test(execJson.body) && seenPath === "/weather" && seenBody && seenBody.city === "深圳", "T45 Host 通过 HTTP handler 执行工具并回填真实结果", JSON.stringify({ exec, seenPath, seenBody }));
+
+  const viaWire = await wire.execProductTool({ name: "get_weather", arguments: JSON.stringify({ city: "北京" }) }, { dataRoot: dataRoot3 });
+  const viaJson = JSON.parse(viaWire.output || "{}");
+  check(viaJson.ok === true && viaJson.body && /北京/.test(viaJson.body), "T46 sub-agent 工具调用经 execProductTool 路由到插件执行", JSON.stringify(viaWire));
+
+  const audit = pm.readAudit(dataRoot3, 20);
+  const toolCalls = (audit.events || []).filter((e) => e.action === "tool_call" && e.tool === "get_weather");
+  check(toolCalls.length >= 2 && toolCalls[0].ok === true, "T47 每次插件工具调用写入审计（tool_call）", JSON.stringify(toolCalls.slice(0, 3)));
+
+  pm.setEnabled(dataRoot3, "com.example.webtool", false);
+  const offExec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
+  check(rt.listActiveTools(dataRoot3).tools.length === 0 && offExec.handled === false, "T48 禁用后工具立即不可见且不可执行", JSON.stringify(offExec));
+  await new Promise((resolve) => server.close(resolve));
+
   console.log("prove_plugin_manifest pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);
 }
 
-main();
+main().catch((err) => {
+  console.error("prove_plugin_manifest crashed:", err && err.stack ? err.stack : err);
+  process.exit(1);
+});

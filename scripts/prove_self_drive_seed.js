@@ -196,5 +196,12 @@ console.log("Self-drive seed proof");
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
 }
 
+{
+  const src = fs.readFileSync(path.join(REPO, "scripts/goal_tick.js"), "utf8");
+  const localBlock = src.slice(src.indexOf("if (local) {"), src.indexOf("} else {", src.indexOf("if (local) {")));
+  if (/agentLoop:\s*true/.test(localBlock)) ok("B9 goal_tick --local 走 AgentLoop（不落意图分类的排日程）");
+  else bad("B9", "goal_tick --local runTurn 缺 agentLoop: true");
+}
+
 console.log(`prove_self_drive_seed pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);

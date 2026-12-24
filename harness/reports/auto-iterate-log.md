@@ -11192,3 +11192,30 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `node scripts/product_goal_seed.js` → 新建 3 条；再次执行全部跳过。
 - `node scripts/prove_self_drive_seed.js` → pass=10 fail=0。
 - `node scripts/goal_tick.js --dry-run` → 3 条目标均有完整推进 prompt；`本次派发 0 条目标`（dry-run 不发）。
+
+
+---
+
+### 第 318 轮：P0.1 插件 tools[] 接入 Agent 回合（手动推进，不设定时）
+
+**三行结论**：已把插件 `tools[]` 从「声明可见」推进到「内核注册 → 模型 schema → Host HTTP 执行 → 结果回模型」全链路，并补离线端到端门禁；按用户「不用定时推进，从现在开始推进」卸载了本机 `com.bitbot.goal-tick`，改用手动推进。
+
+**改动**：
+- `hosts/shared/plugin_tools.js`：工具可选 `handler` 必须显式声明（只允许 POST HTTP；URL 限 https 或本机回环；headers≤16 无 CRLF；timeout 1–60s）。
+- `hosts/shared/plugin_manifest.js`：有 HTTP handler 的工具必须申请 `network`，否则 `tool_requires_network`；`listPlugins` 暴露 `tools[].executable`。
+- `hosts/shared/plugin_tool_runtime.js`（新）：只暴露 `enabled && permissions 全部 granted` 的插件工具；生成 `--seed-tool name::description::schema`；执行 POST 并把 `{ok,status,body,truncated}` 作为工具结果；写 `tool_call` 审计。
+- `hosts/shared/agent_loop_product_wire.js` / `run_moon_turn.js`：`llm_chat` 注入已启用插件工具 schema；`execProductTool` 路由到插件执行器；回合 argv 追加 `--seed-tool`。
+- MoonBit `cmd/desktop_turn`：`parse_tool_seeds`、`product_tool_registry(extra_tools~)`、`product_tool_schema_json(extra_tools~)`、`ProductFfiHost.tools` 接通。
+- `examples/plugins/weather-tool/`：可运行示例插件（`server.js` + `bitbot.plugin.json` + README）。
+- `scripts/goal_tick.js`：`--local` 分支传 `agentLoop: true`（避免被当意图分类误排日程）。
+- 真实目标 `g-my1kn0fr-xhxv` 已写推进证据（state 仍 open，待可用真实模型做一次真机对话后收 done）。
+
+**验证**：
+- `moon test` → 461 passed / 0 failed（含新增 `desktop_turn_tool_seeds_register_and_reach_schema`）。
+- `node scripts/prove_plugin_manifest.js` → pass=48 fail=0（T39–T48：权限/启用门禁、HTTP 执行、审计）。
+- `node scripts/prove_plugin_tool_e2e.mjs` → pass=7 fail=0（离线 stub 模型原生 tool_call → 本地 HTTP handler → 结果回模型 → 最终回复；禁用即从 schema 消失且不拖垮回合）。
+- `node scripts/prove_agent_loop_product_wire.js` → pass=52 fail=0；`prove_self_drive_seed.js` → pass=11 fail=0。
+- `node scripts/prove_architecture_health.js` → PASS=22 FAIL=1（唯一既有红 AH-05，未上调基线）。
+- 定时任务：`com.bitbot.goal-tick` 已卸载；本轮全部为手动执行。
+
+**阻塞 / 下一步**：本机 active 模型 `workbuddy-cloud` 返回 429，真实浏览器/桌面对话尚未完成；切到可用 DeepSeek key（或额度恢复）后安装 `examples/plugins/weather-tool` 做一次真机对话，再把 P0.1 收成 done。下一步候选：MCP server 工具映射、插件工具在桌面 UI 的安装/授权/审计展示。

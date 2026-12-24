@@ -195,6 +195,8 @@ async function main() {
           botId: g.owner_bot,
           machineId,
           machineKind: "desktop",
+          // 关键：目标推进必须走 AgentLoop，否则会被意图分类当成「排日程」。
+          agentLoop: true,
           approved: false,
           cliApproved: false,
         });

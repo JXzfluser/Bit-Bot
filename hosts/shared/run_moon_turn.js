@@ -7,6 +7,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const pluginToolRuntime = require("./plugin_tool_runtime");
 const { spawn } = require("child_process");
 const { createHostFfi } = require("./host_ffi");
 const { createProductSession } = require("./agent_loop_product_wire");
@@ -370,6 +371,10 @@ function createTurnRunner(repoRoot, opts = {}) {
     // KP-10 片2：技能那边要把本回合的用户原文交给 Host —— 用户点名某条技能时，
     // 连 disable_model_invocation 的那条也要随这一回合进模型。
     const kernelArgs = [...ffi.memorySeedArgs(ctx.botId), ...ffi.skillSeedArgs(text)];
+    // 已启用插件的 tools[] 随 argv 交给内核注册；执行仍回到 Host（plugin_tool_runtime）。
+    try {
+      for (const a of pluginToolRuntime.seedArgs(ffi.DATA_ROOT)) kernelArgs.push(a);
+    } catch (_) { /* 插件目录不可读不阻断普通回合 */ }
     if (ctx.sessionId) {
       kernelArgs.push("--session-id", String(ctx.sessionId));
     }
