@@ -2622,14 +2622,14 @@
       el.appendChild(bar);
     }
 
-    async function regenerateAssistantReply(el, mid) {
+    async function regenerateAssistantReply(el, mid, permission) {
       if (!window.bitbot || !window.bitbot.messages || !window.bitbot.messages.regenerate) return;
       if (el.dataset.regenerating === "1") return;
       el.dataset.regenerating = "1";
       const btn = el.querySelector('[data-act="regenerate"]');
       if (btn) { btn.disabled = true; setActionLabel(btn, wavegT("regenerating")); btn.dataset.busy = "1"; }
       try {
-        const r = await window.bitbot.messages.regenerate({ sessionId: activeSessionId, entryId: mid });
+        const r = await window.bitbot.messages.regenerate(permission ? { sessionId: activeSessionId, entryId: mid, permission } : { sessionId: activeSessionId, entryId: mid });
         if (r && r.ok) {
           const texts = Array.isArray(r.messages) ? r.messages : [];
           const ids = (r.stored_ids && r.stored_ids.assistant) || [];
@@ -2654,6 +2654,16 @@
       }
       if (el && el.dataset) delete el.dataset.regenerating;
     }
+
+    /* 权限卡上的「允许并重试」（第 332 轮）：卡片只管发事件，重跑在这里做，
+       因为「当前会话 id」只有这一层知道。权限只对这一轮生效，不改 Bot 配置。 */
+    document.addEventListener("bitbot:regen-permission", (ev) => {
+      const d = (ev && ev.detail) || {};
+      const mid = String(d.mid || "");
+      if (!mid) return;
+      const target = document.querySelector('.msg[data-mid="' + (window.CSS && CSS.escape ? CSS.escape(mid) : mid) + '"]');
+      if (target) regenerateAssistantReply(target, mid, String(d.permission || ""));
+    });
 
     let replyTarget = null;
     function renderReplyBar() {

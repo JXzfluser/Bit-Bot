@@ -6,6 +6,9 @@
  * 翻译成 BitBot 统一事件（见 ../events.js）。
  */
 
+const fs = require("fs");
+const path = require("path");
+
 const { resolveBin, clip, summarize, runJsonLines } = require("./cli");
 
 const PERMISSION_MODE = {
@@ -21,6 +24,31 @@ function buildArgs(spec, extraArgs) {
     args.push("--model", spec.model);
   }
   return args;
+}
+
+/* 被挡操作要给人看：优先给「哪个文件 / 哪条命令」，而不是一整串 JSON。
+   summarize() 是给工具步骤用的紧凑摘要，直接拿来当「被挡的操作」太机器味。 */
+function denialText(input, cwd) {
+  const i = input && typeof input === "object" ? input : {};
+  const p = i.file_path || i.path || i.notebook_path || i.filePath;
+  if (p) {
+    /* 工作区内的文件说相对路径（主流 Agent 就这么显示），外部的保留全路径。
+       macOS 上 /var 与 /private/var 指向同一处，所以要按真实路径也比一次。 */
+    const abs = String(p);
+    const roots = [String(cwd || "")];
+    try { roots.push(fs.realpathSync(String(cwd || ""))); } catch (_) { /* 目录不在就算了 */ }
+    for (const r0 of roots) {
+      const root = String(r0).replace(/[\\/]+$/, "");
+      if (!root) continue;
+      const rel = path.relative(root, abs);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return rel;
+    }
+    return abs;
+  }
+  if (typeof i.command === "string" && i.command.trim()) return i.command.trim();
+  if (typeof i.query === "string" && i.query.trim()) return i.query.trim();
+  if (typeof i.pattern === "string" && i.pattern.trim()) return i.pattern.trim();
+  return summarize(i) || "";
 }
 
 function usageTokens(u) {
@@ -74,6 +102,21 @@ function makeParser(push, state) {
     }
     if (o.type === "result") {
       sawResult = true;
+      /* 被权限挡住的操作（第 332 轮）：Claude 在 headless 下不会停下来问，
+         而是把没执行成的操作用 permission_denials 一次性报回来。
+         以前这段被整段丢掉 ⇒ 用户只看到「任务没做完」，不知道是被权限卡住。
+         这里如实转成 permission.request，交给宿主决定要不要提权重试。 */
+      const denials = Array.isArray(o.permission_denials) ? o.permission_denials : [];
+      for (let i = 0; i < denials.length && i < 6; i++) {
+        const d = denials[i] || {};
+        push({
+          type: "permission.request",
+          id: String(d.tool_use_id || "denial-" + i),
+          tool: String(d.tool_name || "tool"),
+          command: denialText(d.tool_input, state.cwd).slice(0, 240),
+          scope: String(state.permission || ""),
+        });
+      }
       const err = Boolean(o.is_error) || (o.subtype && o.subtype !== "success");
       if (err) {
         push({ type: "run.error", code: String(o.subtype || "claude_error"), message: clip(o.result || "Claude Code 返回错误", 500) });
@@ -100,7 +143,7 @@ function createAdapter(opts) {
       push({ type: "run.error", code: "engine_not_found", message: "本机没有找到 claude 可执行文件；先安装 Claude Code 或检查 PATH。" });
       return { events, exitCode: 127 };
     }
-    const state = { text: "", sessionId: "", toolNames: {} };
+    const state = { text: "", sessionId: "", toolNames: {}, permission: String(spec.permission || ""), cwd: String(c.cwd || process.cwd()) };
     let parser = makeParser(push, state);
     const timeoutMs = Number(c.timeoutMs) || 300000;
     const extra = c.modelBridge && Array.isArray(c.modelBridge.extraArgs) ? c.modelBridge.extraArgs : [];

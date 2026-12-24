@@ -62,8 +62,10 @@ function withTimeout(promise, ms) {
  *
  * 返回结果契约（与 events.aggregate 对齐，外加 ok / error / spec）。
  */
-async function runLocalAgent({ record, prompt, ctx, adapter, timeoutMs }) {
-  const spec = botSpecModule.botSpec(record);
+async function runLocalAgent({ record, prompt, ctx, adapter, timeoutMs, spec: specOverride }) {
+  /* spec 可由调用方覆盖（第 332 轮「允许并重试」的一次性提档）。
+     以前这里无条件重算 botSpec(record)，调用方传进来的提档会被悄悄丢掉。 */
+  const spec = specOverride || botSpecModule.botSpec(record);
 
   if (!botSpecModule.isLocalAgentBot(record)) {
     return reject("host_record", "内置 BitBot 记录不走本地 Agent runner");

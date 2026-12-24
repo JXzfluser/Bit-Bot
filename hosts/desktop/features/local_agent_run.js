@@ -154,5 +154,59 @@
     return el;
   }
 
-  window.__localAgentRun = { mount: mount };
+  /* 被权限挡住的操作（第 332 轮）。
+     引擎在 headless 下不会停下来问，只把没执行成的操作报回来。这里如实列出来，
+     并且只提供一个真实可执行的动作：用「可改文件」档重跑这一轮。
+     不画「已批准 / 已拒绝」的假状态 —— 这一轮已经结束了，改不了它的结果。 */
+  function permRow(it) {
+    var row = node("li", "la-perm-row");
+    row.appendChild(node("span", "la-perm-tool", (it && it.tool) || "tool"));
+    var cmd = String((it && it.command) || "");
+    if (cmd) row.appendChild(node("span", "la-perm-cmd", cmd));
+    return row;
+  }
+
+  function mountPermission(el, m) {
+    if (!el || el.nodeType !== 1 || !m) return el;
+    if (el.dataset && el.dataset.laPerm === "1") return el;
+    var p = m.local_agent_permission;
+    if (!p || typeof p !== "object") return el;
+    var items = Array.isArray(p.items) ? p.items : [];
+    if (!items.length) return el;
+    var body = el.querySelector(":scope > .body");
+    if (!body) return el;
+    if (el.dataset) el.dataset.laPerm = "1";
+
+    var card = node("div", "la-perm");
+    var head = node("div", "la-perm-head");
+    head.appendChild(node("span", "la-perm-kicker", T("laPermTitle")));
+    var meta = [];
+    if (p.engine) meta.push(String(p.engine));
+    if (p.scope) meta.push(T("laPermScope", { scope: String(p.scope) }));
+    if (meta.length) head.appendChild(node("span", "la-perm-meta", meta.join(" · ")));
+    card.appendChild(head);
+
+    var list = node("ul", "la-perm-list");
+    for (var i = 0; i < items.length; i++) list.appendChild(permRow(items[i]));
+    card.appendChild(list);
+    card.appendChild(node("div", "la-perm-note", T("laPermNote")));
+
+    var act = node("button", "la-perm-act", T("laPermAllow"));
+    act.type = "button";
+    act.addEventListener("click", function () {
+      /* 只发事件：真正的重跑在 app_main 里（那里才拿得到当前会话 id）。 */
+      var mid = String((el.dataset && el.dataset.mid) || "");
+      if (!mid) return;
+      act.disabled = true;
+      document.dispatchEvent(new CustomEvent("bitbot:regen-permission", {
+        bubbles: true,
+        detail: { mid: mid, permission: "workspace", engine: String(p.engine || "") },
+      }));
+    });
+    card.appendChild(act);
+    body.appendChild(card);
+    return el;
+  }
+
+  window.__localAgentRun = { mount: mount, mountPermission: mountPermission };
 })();

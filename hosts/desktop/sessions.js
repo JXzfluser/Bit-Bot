@@ -772,6 +772,25 @@ function createSessionStore(repoRoot, opts = {}) {
           };
         }
       }
+      /* 第 332 轮：被权限挡住的操作也要留档 —— 刷新后用户还得能点「允许并重试」，
+         只留在内存里等于关掉窗口就再也找不回来。 */
+      if (m.local_agent_permission && typeof m.local_agent_permission === "object") {
+        const items = [];
+        for (const it of (Array.isArray(m.local_agent_permission.items) ? m.local_agent_permission.items : []).slice(0, 6)) {
+          if (!it || typeof it !== "object") continue;
+          items.push({
+            tool: String(it.tool || "tool").slice(0, 40),
+            command: String(it.command || "").slice(0, 240),
+          });
+        }
+        if (items.length) {
+          row.local_agent_permission = {
+            engine: String(m.local_agent_permission.engine || "").slice(0, 24),
+            scope: String(m.local_agent_permission.scope || "").slice(0, 16),
+            items,
+          };
+        }
+      }
       hit.messages.push(row);
     }
     const DEFAULT_TITLES = ["新对话", "对话", "New chat", "新對話", "工作"];

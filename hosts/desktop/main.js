@@ -3554,7 +3554,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
             if (m.retryable === true) row.retryable = true;
             if (m.host_notice === true) row.host_notice = true;
             /* 第 330 轮：外援的工作过程与文件 diff 跟回复一起落库，刷新后还能展开看。 */
-            if (m.local_agent_run && typeof m.local_agent_run === "object") row.local_agent_run = m.local_agent_run;
+            for (const k of ["local_agent_run", "local_agent_permission"]) if (m[k] && typeof m[k] === "object") row[k] = m[k];
             if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
               row.progress_steps = m.progress_steps.slice(0, 24).map((st) => ({
                 index: Number(st && st.index) || 0,
@@ -3707,13 +3707,13 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
     }
   } catch (_) {}
   const regenBotId = turnBotIdForSession(sessionId, "");
-  const result = await (localAgentChat.isLocalAgent(surface, regenBotId) ? localAgentChat.runDmTurn({ surface, botId: regenBotId, sessionId, text: prompt, history: msgs.slice(0, Math.max(0, promptIdx)), dataRoot: DATA_ROOT }) : runner.runTurn(regenPrompt, { sessionId, machineId: resolveMachineId({ kind: "desktop" }), machineKind: "desktop", channel: "", approved: false }));
+  const result = await (localAgentChat.isLocalAgent(surface, regenBotId) ? localAgentChat.runDmTurn({ surface, botId: regenBotId, sessionId, text: prompt, history: msgs.slice(0, Math.max(0, promptIdx)), dataRoot: DATA_ROOT, permissionOverride: ["plan", "workspace", "ask"].includes(String(p.permission || "")) ? String(p.permission) : "" }) : runner.runTurn(regenPrompt, { sessionId, machineId: resolveMachineId({ kind: "desktop" }), machineKind: "desktop", channel: "", approved: false }));
   const toStore = [];
   if (result && Array.isArray(result.messages)) {
     for (const m of result.messages) {
       if (m && m.role === "assistant" && m.text && !PRODUCT_DEBUG_RE.test(String(m.text))) {
         const run = m.local_agent_run && typeof m.local_agent_run === "object" ? { local_agent_run: m.local_agent_run } : {};
-        toStore.push({ role: "assistant", text: m.text, ...run });
+        toStore.push({ role: "assistant", text: m.text, ...run, ...(m.local_agent_permission && typeof m.local_agent_permission === "object" ? { local_agent_permission: m.local_agent_permission } : {}) });
       }
     }
   }

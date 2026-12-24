@@ -179,6 +179,82 @@
 .la-diff-hunk { color: var(--ark-ink-3); }
 .la-diff-meta { color: var(--ark-ink-3); }
 
+/* 权限被挡（第 332 轮）：一件可执行的事，不用红色告警色吓人，用中性卡 + 一枚动作。 */
+.la-perm {
+  margin-top: 8px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface, transparent);
+  padding: 10px 12px;
+}
+.la-perm-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.la-perm-kicker {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ark-ink);
+}
+.la-perm-meta {
+  font-size: 11.5px;
+  color: var(--ark-ink-3);
+}
+.la-perm-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.la-perm-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 17px;
+}
+.la-perm-tool {
+  flex: 0 0 auto;
+  font-family: var(--font-mono, var(--font-ui));
+  font-weight: 550;
+  color: var(--ark-ink-2);
+}
+.la-perm-cmd {
+  flex: 1 1 auto;
+  margin-left: 8px;
+  min-width: 0;
+  font-family: var(--font-mono, var(--font-ui));
+  color: var(--ark-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.la-perm-note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-3);
+}
+.la-perm-act {
+  margin-top: 10px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-ink);
+  color: var(--ark-main);
+  font-size: 12px;
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+.la-perm-act:hover { opacity: 0.9; }
+.la-perm-act:disabled { opacity: 0.5; cursor: default; }
+
 @media (prefers-reduced-motion: reduce) {
   .body > .la-run > .la-run-sum { transition: none; }
 }

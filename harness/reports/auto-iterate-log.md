@@ -11500,3 +11500,28 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 证据：`artifacts/e2e-local-agent-group/group-run-panel.png`（群里面板展开：`工作过程 · pi · 1 步 · 1 个文件改动`、`write wrote 1 file 完成`、`新增 pi-group-output.txt` + 绿色 `+hello from pi group`）。
 
 **下一步**：外援审批卡上屏（`permission.request` 已归一、UI 未接）；需求台「执行者」派单；真实上游模型端到端（模型中心已有 deepseek/qwen key）；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 332 轮：被权限挡住要看得见，并且能一键提权重试
+
+**三行结论**：外援被权限挡住时，对话里不再只是「任务没做完」——会多一张卡，逐条列出**没执行成的操作**（`Write perm-0.txt`）、当前档位，以及一个真实可点的动作「允许并重试」；点了就用「可改文件」档重跑这一轮，**只对这一次生效**，Bot 自己的配置一个字没改。踩到一个真 bug：`runner.runLocalAgent` 原来无条件重算 `botSpec(record)`，调用方传进来的提档会被悄悄丢掉 —— 这条流程本来会「点了没反应」，是门禁先抓住的。Claude 在 headless 下不会停下来问，所以这里给的是**事后可见 + 事后重来**，不伪造「已批准 / 已拒绝」的假审批。
+
+**本轮改动**：
+- `hosts/shared/local_agent/adapters/claude.js`：解析 `result.permission_denials`（最多 6 条）→ `permission.request`（tool / command / scope）；新增 `denialText()` 把「哪个文件、哪条命令」取出来（工作区内说相对路径，`/var` 与 `/private/var` 按真实路径也比一次），不再是整串 JSON；`state.cwd` 带上工作目录。
+- `hosts/shared/local_agent/runner.js`：`runLocalAgent({ spec })` 允许调用方覆盖规格（注释写明为什么）；`direct_run.js` 把 `spec` 透下去 —— 这是让「一次性提权」真的生效的那一处。
+- `hosts/shared/local_agent/chat.js`：`runDmTurn({ permissionOverride })` 只认 `plan / workspace / ask`，只改本轮 `spec.permission`；回合结束后若真有 denials，消息带 `local_agent_permission = { engine, scope, items }`。
+- `hosts/desktop/sessions.js` / `main.js`：`local_agent_permission` 进落库白名单（条数与长度有界）；`bitbot:turn` 与 `msg:regenerate` 两条路径都保存；`regenerate` 接受一次性 `permission`（内联校验，不新增变量，`main.js` 仍 4927 ≤ 基线 4928）。
+- `hosts/desktop/features/local_agent_run.js|.css`：新增 `mountPermission(el, m)` —— 与「工作过程」同一挂载点、同一套 Sand token；卡片只发 `bitbot:regen-permission` 事件，不自己跑回合。
+- `hosts/desktop/features/botark_chat_row.js` / `app_main.js`：`present()` 里一并挂载权限卡；`regenerateAssistantReply(el, mid, permission)` 带参重跑，`document` 上监听提权事件（当前会话 id 只有这层知道）。
+- `hosts/desktop/i18n_dict.js`：三语各加 5 键（`laPermTitle / laPermScope / laPermNote / laPermAllow / laPermItemTool`），现各 3070 键。
+- 门禁：新增 `scripts/prove_local_agent_permission.js`（PV-01..04，14 项）并登记进 `scripts/gate.js`；`e2e_desktop_local_agent_dm.mjs` 增 5 项真实点击场景。
+
+**验证**：
+- `prove_local_agent_permission.js` 14/0（denials → 事件 → 消息 → 提权真的换成 `acceptEdits` → 下一轮回原档 → 无 denials 不挂空卡）。
+- `e2e_desktop_local_agent_dm.mjs` → PASS=23 FAIL=0（真 Electron：UI 建 Claude 外援 → 被挡 → 屏幕 `.la-perm` 可见 2 条 + 按钮 → 点击后 fake Claude 收到 `acceptEdits` → 新回复成功且不挂卡 → 就地替换、不留重复行与过期卡）。
+- `prove_local_agent_run_view.js` 23/0；`prove_local_agent_chat.js` 24/0；`prove_local_agent_room.js` 37/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_local_agent_model_bridge.js` 36/0；`prove_gp143_orchestration.js` 40/0；`prove_m52b_artifact_persist.js` 17/0；`prove_runtime_parity.js` 15/0。
+- `e2e_desktop_local_agent_group.mjs` → PASS=17 FAIL=0；`verify_ui` 4/4（唯一红仍是既有 AH-05 `runtime_server.js 4479 > 4437`，本轮未碰）；`audit_style` 0 违规；`prove_architecture_health` PASS=22 FAIL=1（同一 AH-05）。
+- 证据：`artifacts/e2e-local-agent-dm/perm-card.png`（`有操作被权限挡住了 claude · 当前档位 plan`、`Write perm-0.txt` ×2、`允许并重试`）。
+
+**下一步**：群聊侧也挂这张卡（`room_runtime` 目前只带 `local_agent_run`）；真正的「事前审批」（需要引擎能吐 `permission.request` 并等宿主回执，Claude headless 做不到，得看 Codex/OpenCode 的 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

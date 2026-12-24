@@ -32,6 +32,7 @@ const { _electron } = createRequire(path.join(DESKTOP, "package.json"))("playwri
 const ELECTRON = resolveElectronBinary(DESKTOP);
 
 const BOT_NAME = "PiDmE2E";
+const PERM_BOT_NAME = "ClaudePermE2E";
 const TASK1 = "E2E_DM_PI_TASK WRITE_FILE 请写一个文件";
 const TASK2 = "E2E_DM_FOLLOWUP 继续说一下";
 
@@ -108,6 +109,30 @@ process.stdin.on("end", () => {
 });
 `);
 
+const CLAUDE_LOG = FAKE_LOG + ".claude";
+/* 第 332 轮：fake Claude 在被权限挡住时，用 result.permission_denials 报回没执行成的操作；
+   拿到 acceptEdits 档就不再挡（真实 Claude 的行为）。 */
+const CLAUDE_BIN = writeNodeCli("fake-claude-dm", `"use strict";
+const fs = require("fs");
+let input = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (c) => { input += c; });
+process.stdin.on("end", () => {
+  const args = process.argv.slice(2);
+  try { fs.appendFileSync(process.env.BITBOT_E2E_FAKE_LOG + ".claude", JSON.stringify({ args, prompt: input, cwd: process.cwd() }) + "\\n"); } catch (_) {}
+  const out = (o) => console.log(JSON.stringify(o));
+  const accept = args.includes("acceptEdits");
+  out({ type: "system", subtype: "init", session_id: "claude-dm-e2e", cwd: process.cwd(), model: "fake" });
+  const text = accept ? "PERM_E2E_OK 提权后写好了" : "PERM_E2E_DENIED 被权限挡住了";
+  out({ type: "assistant", session_id: "claude-dm-e2e", message: { content: [{ type: "text", text }] } });
+  const denials = [];
+  if (!accept) {
+    for (let i = 0; i < 2; i++) denials.push({ tool_name: "Write", tool_use_id: "tu" + i, tool_input: { file_path: process.cwd() + "/perm-" + i + ".txt", content: "x" } });
+  }
+  out({ type: "result", subtype: "success", is_error: false, result: text, session_id: "claude-dm-e2e", usage: { input_tokens: 3, output_tokens: 2 }, permission_denials: denials });
+});
+`);
+
 const readJson = (p, fallback) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch (_) { return fallback; } };
 const botList = () => { const r = readJson(BOTS_PATH, { bots: [] }); return Array.isArray(r) ? r : (r.bots || []); };
 const sessionRows = () => {
@@ -149,6 +174,7 @@ let win = null;
         MOON_BIN: process.env.MOON_BIN || path.join(os.homedir(), ".moon/bin/moon"),
         BITBOT_DATA_ROOT: GATE.dataRoot,
         BITBOT_LOCAL_AGENT_PI_BIN: PI_BIN,
+        BITBOT_LOCAL_AGENT_CLAUDE_BIN: CLAUDE_BIN,
         BITBOT_E2E_FAKE_LOG: FAKE_LOG,
         BITBOT_LOCAL_AGENT_TIMEOUT_MS: "60000",
         BITBOT_ROOM_TEAM_MODE: "0",
@@ -349,6 +375,111 @@ let win = null;
       regenReply.local_agent_run && regenReply.local_agent_run.steps.length >= 1 && regenReply.local_agent_run.files.length === 1
       ? ok("重新生成后的消息仍带 evidence(fs_write)、工作过程与文件产物")
       : bad("regenerate stored row", JSON.stringify({ text: regenReply && regenReply.text, ev: regenReply && regenReply.evidence, arts: regenReply && regenReply.artifacts }));
+    /* 第 332 轮：被权限挡住要看得见，并且能一键提权重试。 */
+    const claudeLogs = () => {
+      if (!fs.existsSync(CLAUDE_LOG)) return [];
+      return fs.readFileSync(CLAUDE_LOG, "utf8").split(/\r?\n/).filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean);
+    };
+    const created = await win.evaluate(async (name) => {
+      const b = document.querySelector("#v16-listfoot .v16-newbot");
+      if (document.body.classList.contains("v16-view-rooms")) {
+        const tab = document.querySelector('button[data-view="bots"]');
+        if (tab) tab.click();
+        return "tab";
+      }
+      if (b && b.getClientRects().length) { b.click(); return "button"; }
+      if (typeof window.openBotCreateForm === "function") { window.openBotCreateForm(); return "api"; }
+      return "";
+    }, PERM_BOT_NAME);
+    if (created === "tab") {
+      await new Promise((r) => setTimeout(r, 500));
+      await win.evaluate(() => { const b = document.querySelector("#v16-listfoot .v16-newbot"); if (b) b.click(); });
+    }
+    await win.waitForSelector("#bot-edit-modal #bc-name", { state: "visible", timeout: 20000 });
+    await win.fill("#bc-name", PERM_BOT_NAME);
+    await win.fill("#bc-job", "单聊外援");
+    await win.fill("#bc-desc", "权限被挡验收 Bot");
+    await win.selectOption("#bc-engine", "claude");
+    await win.waitForSelector("#bf-local-fields", { state: "visible", timeout: 10000 });
+    await win.fill("#bc-cwd", WORK_CWD);
+    await win.selectOption("#bc-permission", "plan");
+    await win.selectOption("#bc-model-source", "follow");
+    await win.click("#bc-create");
+    const permBot = await waitUntil(() => botList().find((b) => b && b.name === PERM_BOT_NAME), 30000, 200);
+    if (!permBot) throw new Error("UI 创建 Claude 外援 Bot 未落盘");
+    const permSess = await waitUntil(() => {
+      const s = dmSessionFor(permBot.id);
+      return s && String(s.id || "") ? s : null;
+    }, 30000, 200);
+    if (!permSess) throw new Error("未切到 Claude 外援的 DM 会话");
+    const permRows = () => {
+      const cur = sessionRows().find((s) => s && String(s.id) === String(permSess.id)) || {};
+      return Array.isArray(cur.messages) ? cur.messages : [];
+    };
+    await sendDm("PERM_E2E_TASK 帮我写文件");
+    const denied = await waitUntil(() => permRows().find((m) => m && m.role === "assistant" && m.local_agent_permission), 60000, 300);
+    const permData = (denied && denied.local_agent_permission) || {};
+    permData.engine === "claude" && permData.scope === "plan" && Array.isArray(permData.items) && permData.items.length === 2 &&
+      permData.items[0].tool === "Write" && /perm-0\.txt/.test(String(permData.items[0].command || ""))
+      ? ok("被权限挡住的操作落库可见（claude · plan · 2 条 Write）")
+      : bad("permission denials stored", JSON.stringify(permData));
+
+    const permCard = await win.evaluate(() => {
+      const rows3 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows3.length - 1; i >= 0; i--) {
+        const card = rows3[i].querySelector(".body > .la-perm");
+        if (!card) continue;
+        return {
+          kicker: (card.querySelector(".la-perm-kicker") || {}).textContent || "",
+          meta: (card.querySelector(".la-perm-meta") || {}).textContent || "",
+          items: [...card.querySelectorAll(".la-perm-row")].map((n) => n.textContent),
+          act: (card.querySelector(".la-perm-act") || {}).textContent || "",
+        };
+      }
+      return null;
+    });
+    permCard && /权限/.test(permCard.kicker) && /claude/.test(permCard.meta) && /plan/.test(permCard.meta) &&
+      permCard.items.length === 2 && /Write/.test(permCard.items[0]) && permCard.act.length > 0
+      ? ok("屏幕上的权限卡可见：" + permCard.items.length + " 条被挡操作 + 提权按钮「" + permCard.act + "」")
+      : bad("permission card DOM", JSON.stringify(permCard));
+
+    const claudeBefore = claudeLogs().length;
+    const permShot = await win.evaluate(() => {
+      const rows4 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows4.length - 1; i >= 0; i--) {
+        const card = rows4[i].querySelector(".body > .la-perm");
+        if (!card) continue;
+        card.scrollIntoView({ block: "center" });
+        const r = card.getBoundingClientRect();
+        const b = card.querySelector(".la-perm-act");
+        if (b) b.click();
+        return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 1200), height: Math.min(r.height + 16, 420) };
+      }
+      return null;
+    });
+    if (permShot && permShot.width > 40) {
+      await win.screenshot({ path: path.join(SHOT_DIR, "perm-card.png"), clip: permShot });
+    }
+    const retried = await waitUntil(() => {
+      const l = claudeLogs();
+      return l.length > claudeBefore ? l[l.length - 1] : null;
+    }, 60000, 300);
+    (retried && (retried.args || []).includes("acceptEdits"))
+      ? ok("点「允许并重试」：这一轮真的换成可改文件档重跑（acceptEdits）")
+      : bad("permission retry args", JSON.stringify(retried && retried.args));
+    const retriedRow = await waitUntil(() => permRows().filter((m) => m && m.role === "assistant" && /PERM_E2E_OK/.test(String(m.text || "")))[0], 45000, 300);
+    retriedRow && retriedRow.local_agent_permission === undefined
+      ? ok("提权重跑成功了，新一条回复不再挂权限卡（被挡这条仍留在历史里）")
+      : bad("permission retry row", JSON.stringify({ text: retriedRow && retriedRow.text, perm: retriedRow && retriedRow.local_agent_permission }));
+    /* 重试是「就地替换这一条回复」（和重新生成同一语义），不是再挂一条平行对话。 */
+    const deniedLeft = permRows().filter((m) => m && m.role === "assistant" && /PERM_E2E_DENIED/.test(String(m.text || ""))).length;
+    const okLeft = permRows().filter((m) => m && m.role === "assistant" && /PERM_E2E_OK/.test(String(m.text || ""))).length;
+    const permCardsLeft = await win.evaluate(() => document.querySelectorAll("#log .msg.assistant .body > .la-perm").length);
+    deniedLeft === 0 && okLeft === 1 && permCardsLeft === 0
+      ? ok("重试就地替换这一条回复，不留重复行、不留过期权限卡")
+      : bad("permission retry replaced in place", JSON.stringify({ deniedLeft, okLeft, permCardsLeft }));
+
     // 截图前把最后一条回复的工作过程展开，取证「屏幕上真的能看到步骤与 diff」
     const panelRect = await win.evaluate(() => {
       const rows = [...document.querySelectorAll("#log .msg.assistant")];

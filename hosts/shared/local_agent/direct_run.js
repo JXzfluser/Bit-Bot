@@ -78,6 +78,7 @@ async function executeLocalAgent(input) {
   try {
     out = await localAgentRunner.runLocalAgent({
       record: bot,
+      spec,
       prompt: i.prompt,
       adapter,
       timeoutMs,

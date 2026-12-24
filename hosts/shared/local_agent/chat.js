@@ -99,6 +99,10 @@ async function runDmTurn(input) {
   const bot = findLocalBot(i.surface, i.botId);
   if (!bot) return failure({ error: "bot_not_found", error_hint: "没有找到这个外援 Bot。" });
   const spec = localAgentBot.botSpec(bot);
+  /* 临时提权（第 332 轮）：用户点了「允许并重试」时，这一轮用更高一档权限跑，
+     不改 Bot 自己的配置 —— 一次授权只对这一次生效，刷新/下一轮仍是原档。 */
+  const override = String(i.permissionOverride || "").trim();
+  if (override && ["plan", "workspace", "ask"].includes(override)) spec.permission = override;
   if (typeof i.onStart === "function") {
     try { i.onStart({ engine: spec.engine, bot_id: bot.id }); } catch (_) { /* 展示失败不拦回合 */ }
   }
@@ -151,6 +155,19 @@ async function runDmTurn(input) {
   const message = { role: "assistant", text: execution.text };
   if (evidence && evidence.items && evidence.items.length) message.evidence = evidence;
   if (runView) message.local_agent_run = runView;
+  /* 被权限挡住的那些操作（第 332 轮）：引擎不会停下来问，只在结果里报回来。
+     这里如实带给对话行，由 UI 决定要不要一键提权重试 —— 不伪造「已批准」。 */
+  const denials = Array.isArray(execution.permissionRequests) ? execution.permissionRequests : [];
+  if (denials.length) {
+    message.local_agent_permission = {
+      engine: spec.engine,
+      scope: String(spec.permission || ""),
+      items: denials.slice(0, 6).map((r) => ({
+        tool: String((r && r.tool) || "tool").slice(0, 40),
+        command: String((r && r.command) || "").slice(0, 240),
+      })),
+    };
+  }
   return {
     ok: true,
     error: "",

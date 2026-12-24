@@ -112,6 +112,8 @@ const GATES = {
   prove_local_agent_chat: "prove_local_agent_chat.js",
   /* 本地 Agent Phase 1 切片 H：外援工作过程面板（run_view 归一 + 真实 git diff + 单聊串接）。 */
   prove_local_agent_run_view: "prove_local_agent_run_view.js",
+  /* 本地 Agent Phase 1 切片 K：被权限挡住时可见 + 一次性提权重试（含 runner spec 覆盖）。 */
+  prove_local_agent_permission: "prove_local_agent_permission.js",
   prove_pairing_code: "prove_pairing_code.mjs",
   prove_mobile_approval_client: "prove_mobile_approval_client.js",
   prove_room_run_card: "prove_room_run_card.js",
