@@ -15,7 +15,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { buildRunView, MAX_STEPS, MAX_DIFF } = require("../hosts/shared/local_agent/run_view");
+const runView = require("../hosts/shared/local_agent/run_view");
+const { buildRunView, MAX_STEPS, MAX_DIFF } = runView;
 const { fillDiffs } = require("../hosts/shared/local_agent/diff");
 const chat = require("../hosts/shared/local_agent/chat");
 
@@ -183,6 +184,28 @@ process.stdin.on("end", () => {
     check(big.steps.length === roomRuntime.ROOM_RUN_MAX_STEPS && big.files.length === roomRuntime.ROOM_RUN_MAX_FILES, "RV-04 房间侧再收一档体积（" + roomRuntime.ROOM_RUN_MAX_STEPS + " 步 / " + roomRuntime.ROOM_RUN_MAX_FILES + " 文件）", big.steps.length + "/" + big.files.length);
     check(big.files.every((f) => f.diff.length <= roomRuntime.ROOM_RUN_MAX_DIFF), "RV-04 房间里的 diff 有硬上限", big.files[0].diff.length);
     check(roomRuntime.compactRunView({ engine: "pi", steps: [], files: [] }) === null && roomRuntime.compactRunView(null) === null, "RV-04 空视图仍返回 null（不写空字段）");
+  }
+
+  /* RV-05 被权限挡住的操作（第 334 轮）：群聊与单聊共用一个形状，只归一与封顶。 */
+  {
+    const pv = runView.buildPermissionView("claude", [
+      { tool: "Write", command: "a.txt" },
+      { tool: "Bash", command: "rm -rf build" },
+      null,
+      { tool: "x".repeat(80), command: "y".repeat(400) },
+      { tool: "A" }, { tool: "B" }, { tool: "C" }, { tool: "D" },
+    ], "plan");
+    check(pv && pv.engine === "claude" && pv.scope === "plan", "RV-05 引擎与档位跟着卡片走", JSON.stringify({ e: pv && pv.engine, s: pv && pv.scope }));
+    check(pv.items.length === runView.MAX_PERM_ITEMS, "RV-05 条数封顶（" + runView.MAX_PERM_ITEMS + " 条，null 丢掉）", pv.items.length);
+    const first = pv.items[0];
+    check(first.tool === "Write" && first.command === "a.txt", "RV-05 工具与命令原样保留给人看", JSON.stringify(first));
+    check(pv.items.every((it) => it.tool.length <= 40 && it.command.length <= 240), "RV-05 字段长度有硬上限", JSON.stringify(pv.items[3]));
+    check(runView.buildPermissionView("pi", [], "ask") === null && runView.buildPermissionView("pi", null) === null, "RV-05 没有被挡的操作就不建卡（不画空壳）");
+
+    const row = runView.attachPermission({ kind: "bot_reply" }, { local_agent_permission: pv });
+    check(row.local_agent_permission && row.local_agent_permission.items.length > 0, "RV-05 群回复行带上被挡证据", JSON.stringify(row.local_agent_permission && row.local_agent_permission.items.length));
+    check(runView.attachPermission({ kind: "bot_reply" }, { local_agent_permission: { engine: "pi", items: [] } }).local_agent_permission === undefined, "RV-05 空 items 不挂字段（普通 Bot 不受影响）");
+    check(runView.attachPermission({ kind: "bot_reply" }, {}).local_agent_permission === undefined, "RV-05 没有字段就不动这一行");
   }
 
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}

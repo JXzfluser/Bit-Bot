@@ -36,6 +36,10 @@ const ELECTRON = resolveElectronBinary(DESKTOP);
 
 const PI_NAME = "PiE2E";
 const OC_NAME = "OpenCodeE2E";
+/* 第 334 轮：群里被权限挡住也要看得见 —— 需要一个真的会报 permission_denials 的成员。 */
+const CL_NAME = "ClaudeE2E";
+const ROOM2_TITLE = "外援权限验收群";
+const TASK_CL = "E2E_CL_TASK 请改一个文件";
 const ROOM_TITLE = "外援联动验收群";
 const TASK_PI = "E2E_PI_TASK 请回报群聊结果";
 const TASK_OC = "E2E_OC_TASK 请回报群聊结果";
@@ -153,6 +157,29 @@ console.log(JSON.stringify({
 console.log(JSON.stringify({ type: "step_finish", part: { tokens: { total: 11 }, cost: 0, reason: "stop" } }));
 `);
 
+/* 第 334 轮：fake Claude 在 plan 档只回「被挡住了」，并用 result.permission_denials
+   报回两条没执行成的写操作（真实 Claude headless 的行为）。 */
+const CL_BIN = writeNodeCli("fake-claude-group", `"use strict";
+const fs = require("fs");
+let input = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (c) => { input += c; });
+process.stdin.on("end", () => {
+  const args = process.argv.slice(2);
+  try { fs.appendFileSync(process.env.BITBOT_E2E_FAKE_LOG + ".claude", JSON.stringify({ engine: "claude", cwd: process.cwd(), args, stdin: input }) + "\\n"); } catch (_) {}
+  const out = (o) => console.log(JSON.stringify(o));
+  const accept = args.includes("acceptEdits");
+  out({ type: "system", subtype: "init", session_id: "claude-group-e2e", cwd: process.cwd(), model: "fake" });
+  const text = accept ? "CL_E2E_OK 提权后写好了" : "CL_E2E_DENIED 群里的写操作被权限挡住了";
+  out({ type: "assistant", session_id: "claude-group-e2e", message: { content: [{ type: "text", text }] } });
+  const denials = [];
+  if (!accept) {
+    for (let i = 0; i < 2; i++) denials.push({ tool_name: "Write", tool_use_id: "tu" + i, tool_input: { file_path: process.cwd() + "/group-perm-" + i + ".txt", content: "x" } });
+  }
+  out({ type: "result", subtype: "success", is_error: false, result: text, session_id: "claude-group-e2e", usage: { input_tokens: 3, output_tokens: 2 }, permission_denials: denials });
+});
+`);
+
 const readJson = (p, fallback) => {
   try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch (_) { return fallback; }
 };
@@ -212,6 +239,7 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
         BITBOT_DATA_ROOT: GATE.dataRoot,
         BITBOT_LOCAL_AGENT_PI_BIN: PI_BIN,
         BITBOT_LOCAL_AGENT_OPENCODE_BIN: OC_BIN,
+        BITBOT_LOCAL_AGENT_CLAUDE_BIN: CL_BIN,
         BITBOT_E2E_FAKE_LOG: FAKE_LOG,
         BITBOT_ROOM_TEAM_MODE: "0",
         BITBOT_ROOM_DECOMPOSE: "0",
@@ -442,6 +470,80 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
       : bad("room transcript shape", JSON.stringify(tx.map((e) => ({ k: e.kind, s: e.speaker, n: e.name, t: String(e.text || "").slice(0, 80) }))));
 
     await win.screenshot({ path: path.join(SHOT_DIR, "pi-opencode-group.png") });
+
+    /* 第 334 轮：群里被权限挡住也要看得见。
+       另开一个群（不动上面那个群的两条回复），成员只放 Claude；
+       它按 plan 档跑，只回「被挡住了」并报两条没执行成的写操作。 */
+    const clCreate = await createBotViaUi({
+      name: CL_NAME,
+      job: "Claude 群聊成员",
+      desc: "外援权限可见性验收成员",
+      engine: "claude",
+      cwd: WORK_CWD,
+    });
+    const clId = clCreate.bot.id;
+    clCreate.bot.kind === "local_agent" && clCreate.bot.engine === "claude" && clCreate.bot.permission === "plan"
+      ? ok("UI 创建 Claude 外援 Bot 落盘（kind=local_agent / engine=claude / plan）")
+      : bad("Claude bot persisted", JSON.stringify(clCreate.bot));
+
+    /* 这个群只放 Claude。群面板的成员列表在建群后才刷新，且没有「给已有群加人」的入口，
+       所以走同一个 Host API（rooms.create）建群 —— 成员存在性与 2–6 人上限照样由 Host 验，
+       本轮要验的是「群里被权限挡住看得见」，不是建群入口本身。 */
+    const made2 = await win.evaluate(async (payload) => {
+      const r = await window.bitbot.rooms.create(payload);
+      if (typeof refreshSidebarRooms === "function") refreshSidebarRooms();
+      return r;
+    }, { title: ROOM2_TITLE, members: [clId, (botList().find((b) => b && b.kind !== "local_agent") || {}).id].filter(Boolean) });
+    const room2 = await waitUntil(() => roomList().find((r) => r && r.title === ROOM2_TITLE), 30000, 200);
+    if (!room2) throw new Error("建群未落盘：" + ROOM2_TITLE + " / " + JSON.stringify(made2));
+    (room2.members || []).includes(clId) && (room2.members || []).length === 2
+      ? ok("权限验收群建好：Claude + 一个内置成员（" + room2.id + "）")
+      : bad("room2 members", JSON.stringify(room2.members));
+
+    await win.evaluate(() => { if (typeof refreshSidebarRooms === "function") refreshSidebarRooms(); });
+    await win.waitForSelector('#room-list .agent-item[data-room-id="' + room2.id + '"]', { timeout: 20000 });
+    await win.click('#room-list .agent-item[data-room-id="' + room2.id + '"]');
+    await win.waitForFunction(() => {
+      const b = document.getElementById("room-banner");
+      return b && b.style.display !== "none";
+    }, null, { timeout: 20000 });
+    await sendGroup("@" + CL_NAME + " " + TASK_CL);
+    const clRows = (r) => ((r && Array.isArray(r.transcript)) ? r.transcript : []).filter((e) => e && e.kind === "bot_reply" && (e.speaker === clId || e.bot_id === clId));
+    const clRow = await waitUntil(() => clRows(roomList().find((x) => x && x.id === room2.id))[0], 45000, 300);
+    const clPerm = (clRow && clRow.local_agent_permission) || null;
+    clRow && /CL_E2E_DENIED/.test(String(clRow.text || "")) && clPerm && clPerm.engine === "claude" && clPerm.scope === "plan" && (clPerm.items || []).length === 2
+      ? ok("群转录行带被权限挡住的证据（claude · plan · 2 条 Write），正文照旧回「被挡住了」")
+      : bad("room permission row", JSON.stringify({ text: clRow && String(clRow.text || "").slice(0, 80), perm: clPerm }));
+    evidence.room_permission = clPerm;
+
+    const permDom = await waitUntil(() => win.evaluate(() => {
+      const card = document.querySelector("#log .room-reply .la-perm");
+      if (!card) return null;
+      return {
+        kicker: (card.querySelector(".la-perm-kicker") || {}).textContent || "",
+        meta: (card.querySelector(".la-perm-meta") || {}).textContent || "",
+        note: (card.querySelector(".la-perm-roomnote") || {}).textContent || "",
+        dmNote: Boolean(card.querySelector(".la-perm-note:not(.la-perm-roomnote)")),
+        actions: card.querySelectorAll(".la-perm-act").length,
+        items: card.querySelectorAll(".la-perm-row").length,
+      };
+    }), 25000, 250);
+    permDom && /权限/.test(permDom.kicker) && /claude/.test(permDom.meta) && permDom.items === 2 &&
+      permDom.actions === 0 && permDom.note.length > 0 && !permDom.dmNote
+      ? ok("群聊屏幕里的权限卡说人话：不挂假重试按钮，改说「调到可改文件档再说一次」")
+      : bad("room permission card DOM", JSON.stringify(permDom));
+    try {
+      const box2 = await win.evaluate(() => {
+        const card = document.querySelector("#log .room-reply .la-perm");
+        if (!card) return null;
+        card.scrollIntoView({ block: "center" });
+        const r = card.getBoundingClientRect();
+        return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 980), height: Math.min(r.height + 16, 520) };
+      });
+      if (box2 && box2.width > 40 && box2.height > 40) {
+        await win.screenshot({ path: path.join(SHOT_DIR, "room-perm-card.png"), clip: box2 });
+      }
+    } catch (_) { /* 截图不是判据 */ }
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       ...evidence,
       pi_reply: piTail,

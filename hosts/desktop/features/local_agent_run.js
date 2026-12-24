@@ -239,6 +239,14 @@
     var list = node("ul", "la-perm-list");
     for (var i = 0; i < items.length; i++) list.appendChild(permRow(items[i]));
     card.appendChild(list);
+    /* 群聊里没有「重跑这一轮」这件事（群回合没有可重跑的那一条 mid）：
+       不给一个点了没反应的按钮，也不说「允许后重跑」，直接说清楚该怎么办。 */
+    var mid0 = String((el.dataset && el.dataset.mid) || "");
+    if (!mid0) {
+      card.appendChild(node("div", "la-perm-note la-perm-roomnote", T("laPermRoomNote")));
+      body.appendChild(card);
+      return el;
+    }
     card.appendChild(node("div", "la-perm-note", T("laPermNote")));
 
     var act = node("button", "la-perm-act", T("laPermAllow"));

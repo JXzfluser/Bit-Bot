@@ -29,7 +29,7 @@ const agentState = require("./agent_state");
 const agentActivity = require("./agent_activity");
 const localAgentBot = require("./local_agent_bot");
 const { executeLocalAgent } = require("./local_agent/direct_run");
-const { buildRunView } = require("./local_agent/run_view");
+const { buildRunView, buildPermissionView } = require("./local_agent/run_view");
 const { fillDiffs } = require("./local_agent/diff");
 
 /* 群转录是全群共享的 rooms.json：一条 bot_reply 带 4000 字 diff 会把整个房间
@@ -257,7 +257,22 @@ function createRoomRuntime(o) {
     } catch (_) {
       localAgentRun = null; // 视图失败不影响这一棒回话
     }
-    return { ok: true, text: safe(out.text || ""), artifacts, progress: 0, local_agent_run: localAgentRun };
+    /* 被权限挡住的操作（第 334 轮）：群里也得看得见 —— 成员只回一句「没干成」，
+       别人没法判断该不该给它提档。群里没有「就地重跑这一轮」，所以只带证据，不带动作。 */
+    let localAgentPermission = null;
+    try {
+      localAgentPermission = buildPermissionView(spec.engine, out.permissionRequests || [], spec.permission);
+    } catch (_) {
+      localAgentPermission = null;
+    }
+    return {
+      ok: true,
+      text: safe(out.text || ""),
+      artifacts,
+      progress: 0,
+      local_agent_run: localAgentRun,
+      local_agent_permission: localAgentPermission,
+    };
   }
 
   /** 成员回合:一个 Bot 真的跑一轮,回话就是它的答案。 */

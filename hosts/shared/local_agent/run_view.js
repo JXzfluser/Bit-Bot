@@ -113,4 +113,46 @@ function attachRunView(row, carrier) {
   return row;
 }
 
-module.exports = { buildRunView, attachRunView, MAX_STEPS, MAX_FILES, MAX_SUMMARY, MAX_DIFF };
+/* 被权限挡住的操作（第 334 轮）：群聊与单聊共用一个形状。
+   引擎 headless 下不会停下来问，只把没执行成的操作报回来 —— 这是唯一可信的「被挡」证据，
+   所以只做归一与封顶，不猜、不补、不把「可能没执行」写成「已拒绝」。 */
+const MAX_PERM_ITEMS = 6;
+const MAX_PERM_CMD = 240;
+const MAX_PERM_TOOL = 40;
+
+function buildPermissionView(engine, requests, scope) {
+  const list = Array.isArray(requests) ? requests : [];
+  const items = [];
+  for (const r of list) {
+    if (items.length >= MAX_PERM_ITEMS) break;
+    if (!r || typeof r !== "object") continue;
+    items.push({
+      tool: str(r.tool, MAX_PERM_TOOL) || "tool",
+      command: str(r.command, MAX_PERM_CMD),
+    });
+  }
+  if (!items.length) return null;
+  return { engine: str(engine, 24), scope: str(scope, 24), items };
+}
+
+/* 与 attachRunView 同一条纪律：没有就不挂，不画空壳卡。 */
+function attachPermission(row, carrier) {
+  const view = carrier && carrier.local_agent_permission;
+  if (!row || !view || typeof view !== "object") return row;
+  const items = Array.isArray(view.items) ? view.items : [];
+  if (!items.length) return row;
+  row.local_agent_permission = view;
+  return row;
+}
+
+module.exports = {
+  buildRunView,
+  attachRunView,
+  buildPermissionView,
+  attachPermission,
+  MAX_STEPS,
+  MAX_FILES,
+  MAX_SUMMARY,
+  MAX_DIFF,
+  MAX_PERM_ITEMS,
+};

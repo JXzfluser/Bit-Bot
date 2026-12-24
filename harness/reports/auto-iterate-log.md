@@ -11547,3 +11547,26 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 证据：`artifacts/e2e-local-agent-dm/revert-row.png`（`新增 dm-e2e-output.txt` 划掉 + 「已撤销」）。
 
 **下一步**：群聊侧同款撤销按钮（数据已带 cwd，只差 UI 权限判断）；真正的事前审批（需引擎 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 334 轮：群里被权限挡住，也看得见（且不挂假按钮）
+
+**三行结论**：外援在群里被权限挡住时，成员回一句「被挡住了」，现在下面还会挂一张同款权限卡：谁（engine）、什么档（scope）、哪几条没执行成（工具 + 命令）。群里没有「就地重跑这一轮」这件事，所以卡片**不画重试按钮**，改说「调到可改文件档再说一次」——不给点了没反应的按钮，也不写「允许后会重跑」。普通 Bot 没有这个字段，群回复照旧，不长空壳。
+
+**本轮改动**：
+- `hosts/shared/local_agent/run_view.js`：新增 `buildPermissionView(engine, requests, scope)` 与 `attachPermission(row, carrier)`。只归一与封顶（6 条、tool 40、command 240），不猜「可能没执行」、不把证据写成「已拒绝」；空 items 返回 null。**修正**：封顶放在丢 null 之后（先按可用条数封顶），否则夹一个 null 就少一条。
+- `hosts/shared/room_runtime.js`：群回合结果新增 `local_agent_permission`（来自 `out.permissionRequests` + `spec.permission`），失败不影响这一棒回话。
+- `hosts/desktop/product_surface.js`：三条编排路径（串行接力 / 并行分工 / 交接目标）与两处落库都把 `local_agent_permission` 带进 `bot_reply`，用 `attachPermission` 与 `attachRunView` 同一套纪律。
+- `hosts/desktop/app_main.js`：`renderRoomBotReply` 挂 `mountPermission`。
+- `hosts/desktop/features/local_agent_run.js`：没有 `mid`（群回合）时只出说明行 `laPermRoomNote`，不出按钮；有 `mid` 时保持第 332 轮的行为不变。`.css` 加 `.la-perm-roomnote`（`--ark-ink-2`）。
+- `i18n_dict.js`：三语各 +1 键（`laPermRoomNote`），现各 3075 键。
+
+**验证**：
+- `prove_local_agent_run_view` 31/0（新增 RV-05 六项：引擎/档位跟着走、条数封顶丢 null、字段原样、长度上限、空不建卡、attach 只在有 items 时挂）。
+- `e2e_desktop_local_agent_group` → PASS=21 FAIL=0：新建 fake Claude 成员（plan 档）→ 走 Host `rooms.create` 建「外援权限验收群」→ @Claude 跑真实群回合 → 转录行带 `local_agent_permission`（claude · plan · 2 条 Write）→ 屏幕上的卡 `actions=0`、有群说明、无 DM 说明。
+- 回归：DM e2e 27/0；`prove_local_agent_room` 37/0；`chat` 24/0；`permission` 14/0；`gp143_orchestration` 40/0；`verify_ui` 4/4；`audit_style` 0；`prove_architecture_health` PASS=22 FAIL=1（仍只有既有 `runtime_server.js` AH-05）。
+- 证据：`artifacts/e2e-local-agent-group/room-perm-card.png`（`有操作被权限挡住了 claude · 当前档位 plan` + `Write group-perm-0/1.txt` + 群说明行）。
+- 说明：群面板建群后才刷新成员列表，且没有「给已有群加人」的入口，所以这一轮用 `window.bitbot.rooms.create`（同一 Host 校验：成员存在性与 2–6 人）建群；建群入口本身不是本轮验的东西。
+
+**下一步**：群成员权限一键改档（现在只能去 Bot 编辑里改）；真正的事前审批（需引擎 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

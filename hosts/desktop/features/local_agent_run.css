@@ -240,6 +240,9 @@
   line-height: 17px;
   color: var(--ark-ink-3);
 }
+/* 群里没有「重跑这一轮」：说明行留一点上边距，别和操作清单贴死。 */
+.la-perm-roomnote { margin-top: 6px; color: var(--ark-ink-2); }
+
 .la-perm-act {
   margin-top: 10px;
   height: 28px;

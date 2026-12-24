@@ -6480,6 +6480,11 @@
         /* 外援的「工作过程」：群里和单聊同一块面板（同一条 emit 数据、同一份 CSS）。
            普通 Bot 的 e.local_agent_run 不存在 ⇒ 不挂，不画空壳。 */
         if (window.__localAgentRun) window.__localAgentRun.mount(el, e);
+        /* 群里被权限挡住也看得见（第 334 轮）：同一条卡，只是群里没有「重跑这一轮」，
+           卡片会换成「把它调到可改文件档再说一次」，不挂假按钮。 */
+        if (window.__localAgentRun && typeof window.__localAgentRun.mountPermission === "function") {
+          window.__localAgentRun.mountPermission(el, e);
+        }
         roomCollapseLongReply(el);
         /* 最后一棒交的是 HTML 成稿：把源码折起来，把真正的正文放最前面。
            这一条不再让用户在几千字说明和代码块里自己找「实际内容是什么」。 */

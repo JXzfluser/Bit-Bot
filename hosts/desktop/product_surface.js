@@ -19,7 +19,7 @@ function requireLoose(rel) {
 const roomDelivery = requireLoose("shared/room_delivery");
 const roomWorktree = requireLoose("shared/room_worktree");
 const { normalizeTags, normalizeGroup } = requireLoose("shared/bot_fields");
-const { attachRunView } = requireLoose("shared/local_agent/run_view");
+const { attachRunView, attachPermission } = requireLoose("shared/local_agent/run_view");
 /* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
    只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
 function loadShared(name) {
@@ -4480,6 +4480,8 @@ function createProductSurface(repoRoot, opts = {}) {
             hop,
             /* 外援的工作过程（第 331 轮）：跟着这一棒走，普通 Bot 没有这个字段。 */
             local_agent_run: (out && out.local_agent_run) || undefined,
+            /* 被权限挡住的操作用同样的方式跟着这一棒走（第 334 轮）。 */
+            local_agent_permission: (out && out.local_agent_permission) || undefined,
             /* 这一棒用时（毫秒）—— 复盘要看得见「谁慢」，
                不然「一队人把事做完」只有结果、没有过程。 */
             duration_ms: Math.max(0, Date.now() - stageStart),
@@ -5636,6 +5638,7 @@ function createProductSurface(repoRoot, opts = {}) {
             error_hint: (out && out.error_hint) || "",
             /* 外援的工作过程（第 331 轮）：并行分工这一路同样带出去。 */
             local_agent_run: (out && out.local_agent_run) || undefined,
+            local_agent_permission: (out && out.local_agent_permission) || undefined,
             duration_ms: Math.max(0, Date.now() - stageStart),
           };
           /* 验收（批次 1/1.5）：并行分工这条路原本**完全没有验收**——
@@ -5899,6 +5902,7 @@ function createProductSurface(repoRoot, opts = {}) {
         duration_ms: Number(res.duration_ms || 0),
         /* 外援的工作过程跟着这一棒走（普通 Bot 为 undefined ⇒ 不落库）。 */
         local_agent_run: res.local_agent_run,
+        local_agent_permission: res.local_agent_permission,
       }));
       for (const s of sections) {
         // 共享转录的每一行都有界：正文由 bot_reply 行承载，汇报里只留摘要；
@@ -5912,6 +5916,7 @@ function createProductSurface(repoRoot, opts = {}) {
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
         attachRunView(entry, s);
+        attachPermission(entry, s);
         if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
         /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
            这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
@@ -6375,6 +6380,7 @@ function createProductSurface(repoRoot, opts = {}) {
       };
     if (body.truncated && ok) row.text_truncated = true;
     if (ok) attachRunView(row, out);
+    if (ok) attachPermission(row, out);
     if (ok) attachDelivery(row, { roomId: prep.room, taskSig: row.task_sig || "" });
     // 【P1 批 3.5】带上 task_sig:交接的回复是「这批任务里的一棒」,
     // 不带号 ⇒ 指挥台只能给它单开一张没有任务号的孤儿卡(点不动)。
