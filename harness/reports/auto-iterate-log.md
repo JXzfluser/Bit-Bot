@@ -11374,3 +11374,27 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **下一步**：
 - 在模型中心确认网关有可用账号后，用真实外援 Bot 在群里跑一轮（project 模式）验证端到端；若上游不可用，明确报错并提示切 Agent 本机配置。
 - 补 Pi/OpenCode adapter、`cursor-agent`、外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。
+
+---
+
+### 第 326 轮：外援引擎补到四个 — Pi / OpenCode adapter + 模型桥 + 真 CLI 协议验证
+
+**三行结论**：新增 Pi 与 OpenCode 两个真实 CLI adapter 并接上「跟随项目模型」桥，外援 Bot 现在可选 Claude Code / Codex / Pi / OpenCode；plan/ask 权限分别用 Pi 只读工具白名单与 OpenCode 内置 plan agent 收紧。用真实 Pi 0.82.0 / OpenCode 1.19.3 对 stub 端点验证了桥接鉴权、带斜杠模型名传递与 adapter 正文解析；上游真实模型和 Electron 真机群聊仍未跑。
+
+**本轮改动**：
+- 新增 `hosts/shared/local_agent/adapters/pi.js`：`--mode json -p --no-session --no-approve`，stdin prompt；解析 session/message_update/tool_execution/agent_end；plan/ask `--tools read,grep,find,ls`；usage/cost 与 changedFiles 归一。
+- 新增 `hosts/shared/local_agent/adapters/opencode.js`：`run --format json --agent build|plan`；解析 step_start/text/tool_use/step_finish/error；多步 tokens 累加；write/edit 映射 file.change。
+- `adapters/index.js` 登记 `pi / opencode`；`model_bridge.js` 支持 Pi（`PI_CODING_AGENT_DIR` + `models.json` 的 `providers.bitbot`，`apiKey="$BITBOT_GATEWAY_KEY"`）与 OpenCode（`OPENCODE_CONFIG` + 隔离 `XDG_*` + `provider.bitbot`）；共享 `buildPiModelsJson` / `buildOpencodeConfig` 供 prepare 与门禁使用。
+- UI：`index.html` 引擎下拉补 Pi / OpenCode；`i18n_dict.js` 补 `bfEnginePi` / `bfEngineOpencode` 三语并更新外援说明；`bot_store.js` 默认名/job 按引擎生成（Claude Code / Codex / Pi / OpenCode）。
+- 门禁：`prove_local_agent_room.js` 新增 LR-07（11 项，fake CLI）；`prove_local_agent_model_bridge.js` 新增 MB-02 Pi/OpenCode 纯配置与 MB-06 prepare 文件/参数/清理检查（36/0）。
+
+**验证**：
+- `node scripts/prove_local_agent_room.js` → 37/0；`prove_local_agent_model_bridge.js` → 36/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_local_agents.js` 51/0；`verify_ui.js` 4/4（唯一已知红 AH-05）。
+- 真实 Pi 0.82.0：使用桥接 `models.json`（`apiKey:"$BITBOT_GATEWAY_KEY"`）与 `--provider bitbot --model deepseek/deepseek-chat` 命中 stub `/v1/chat/completions`，Bearer 为临时 key、model 原样为 `deepseek/deepseek-chat`，adapter 返回正文。
+- 真实 OpenCode 1.19.3：使用桥接 `opencode.json` 与 `-m bitbot/deepseek/deepseek-chat` 命中 stub，Bearer 为临时 key、model 原样到达，adapter 返回正文。
+- 实测 OpenCode `--agent plan` 可用工具只有 glob/grep/read/skill/task/todowrite/webfetch，bash/edit 不在可用列表。
+
+**下一步**：
+- Electron 真机：新建 Pi / OpenCode 外援 Bot → 拉群 → @它执行，确认 UI 与真实群回合。
+- 真实上游模型端到端（模型中心有可用账号后）；`cursor-agent` / 豆包无 headless CLI，只能作为模型供应商或后续 ACP 接入。
+- 外部 Agent 工作过程/审批/文件 diff UI、单聊入口与需求台分工。

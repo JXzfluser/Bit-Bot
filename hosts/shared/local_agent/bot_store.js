@@ -59,7 +59,9 @@ function createLocalAgentBot(input) {
     return { ok: false, error: "bots_store_unreadable", message: "Bot 列表读取失败，本次没有写入" };
   }
   const list = Array.isArray(loaded) ? loaded : loaded.bots;
-  const name = clean(i.name) || (engine === "claude" ? "Claude Code" : "Codex");
+  const ENGINE_NAMES = { claude: "Claude Code", codex: "Codex", pi: "Pi", opencode: "OpenCode" };
+  const engineLabel = ENGINE_NAMES[engine] || engine;
+  const name = clean(i.name) || engineLabel;
   if (list.some((b) => b && clean(b.name).toLowerCase() === name.toLowerCase())) {
     return { ok: false, error: "duplicate_name", message: "已有同名 Bot，请换一个名字" };
   }
@@ -69,7 +71,7 @@ function createLocalAgentBot(input) {
   const record = {
     id,
     name,
-    job: clean(i.job) || (engine === "claude" ? "Claude Code 外援" : "Codex 外援"),
+    job: clean(i.job) || (engineLabel + " 外援"),
     description: clean(i.description),
     prompt: clean(i.prompt) || clean(i.description),
     avatar: "",

@@ -8,10 +8,14 @@
 
 const claude = require("./claude");
 const codex = require("./codex");
+const pi = require("./pi");
+const opencode = require("./opencode");
 
 const FACTORIES = {
   claude,
   codex,
+  pi,
+  opencode,
 };
 
 function supportedEngines() {

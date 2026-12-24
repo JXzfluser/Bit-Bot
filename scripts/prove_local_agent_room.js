@@ -11,6 +11,7 @@
  * LR-05 外援 Bot 创建：只写 bots.json，带 kind/engine/cwd/permission；非法规格拒绝。
  * LR-06 群聊分支：kind=local_agent 的成员走真实 CLI，不调用内置 runTurn；
  *       正文/变更文件回到群回合结果，普通 host 成员仍走 runTurn。
+ * LR-07 Pi / OpenCode adapter：JSONL 事件 → 统一事件、工具/文件/usage、权限映射。
  */
 
 const fs = require("fs");
@@ -64,9 +65,35 @@ process.stdin.on("end", () => {
 });
 `);
 
+const fakePi = writeFake("pi-fake", `
+const chunks = [];
+process.stdin.on("data", (c) => chunks.push(c));
+process.stdin.on("end", () => {
+  const prompt = Buffer.concat(chunks).toString("utf8");
+  console.log(JSON.stringify({ type: "session", version: 3, id: "pi-sess-1", cwd: process.cwd() }));
+  console.log(JSON.stringify({ type: "message_start", message: { role: "assistant", model: "fake-pi" } }));
+  console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "PI " + prompt.length } }));
+  console.log(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "toolcall_end", toolCall: { id: "c1", name: "write", arguments: { path: "src/pi.js", content: "x" } } } }));
+  console.log(JSON.stringify({ type: "tool_execution_start", toolCallId: "c1", toolName: "write", args: { path: "src/pi.js" } }));
+  console.log(JSON.stringify({ type: "tool_execution_end", toolCallId: "c1", toolName: "write", result: { content: [{ type: "text", text: "written" }] }, isError: false }));
+  console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", model: "fake-pi", content: [{ type: "text", text: "PI " + prompt.length }], usage: { totalTokens: 18, cost: { total: 0.002 } }, stopReason: "stop" } }));
+  console.log(JSON.stringify({ type: "agent_end", messages: [] }));
+});
+`);
+const fakeOpencode = writeFake("opencode-fake", `
+console.log(JSON.stringify({ type: "step_start", sessionID: "oc-sess-1", part: { type: "step-start" } }));
+console.log(JSON.stringify({ type: "tool_use", sessionID: "oc-sess-1", part: { type: "tool", tool: "bash", state: { status: "completed", input: { command: "echo ok" }, output: "ok", metadata: { exit: 0 } } } }));
+console.log(JSON.stringify({ type: "step_finish", sessionID: "oc-sess-1", part: { type: "step-finish", reason: "tool-calls", tokens: { total: 15, input: 10, output: 5 }, cost: 0.001 } }));
+console.log(JSON.stringify({ type: "step_start", sessionID: "oc-sess-1", part: { type: "step-start" } }));
+console.log(JSON.stringify({ type: "text", sessionID: "oc-sess-1", part: { type: "text", text: "OPENCODE DONE" } }));
+console.log(JSON.stringify({ type: "step_finish", sessionID: "oc-sess-1", part: { type: "step-finish", reason: "stop", tokens: { total: 27, input: 20, output: 7 }, cost: 0.002 } }));
+`);
+
 (async () => {
   process.env.BITBOT_LOCAL_AGENT_CLAUDE_BIN = fakeClaude;
   process.env.BITBOT_LOCAL_AGENT_CODEX_BIN = fakeCodex;
+  process.env.BITBOT_LOCAL_AGENT_PI_BIN = fakePi;
+  process.env.BITBOT_LOCAL_AGENT_OPENCODE_BIN = fakeOpencode;
 
   /* LR-01 Claude adapter */
   {
@@ -106,6 +133,38 @@ process.stdin.on("end", () => {
     const ask = botSpec.normalizeSpec({ kind: "local_agent", engine: "codex", permission: "ask" });
     const args = adapters.FACTORIES.codex.buildArgs(ask, TMP);
     check(args.includes("read-only") && !args.includes("danger-full-access"), "LR-03 Codex ask 保持只读", args.join(" "));
+  }
+
+  /* LR-07 Pi / OpenCode adapter */
+  {
+    const piOut = await runner.runLocalAgent({
+      record: { id: "b-pi", name: "Pi", kind: "local_agent", engine: "pi", permission: "workspace" },
+      prompt: "检查项目",
+      adapter: adapters.adapterFor("pi"),
+      timeoutMs: 5000,
+      ctx: { cwd: TMP, env: process.env },
+    });
+    check(piOut.ok === true && /^PI \d+$/.test(piOut.finalText), "LR-07 Pi 正文与 session 解析", JSON.stringify(piOut.error || piOut.finalText));
+    check(piOut.usage && piOut.usage.tokens === 18 && piOut.usage.costUsd === 0.002, "LR-07 Pi usage 聚合", JSON.stringify(piOut.usage));
+    check(piOut.changedFiles.some((f) => f.path === "src/pi.js" && f.kind === "add"), "LR-07 Pi 写文件进入 changedFiles", JSON.stringify(piOut.changedFiles));
+    check(piOut.worklog.some((w) => w.name === "write" && w.status === "ok"), "LR-07 Pi 工具调用配对", JSON.stringify(piOut.worklog));
+    check(piOut.engineSessionId === "pi-sess-1", "LR-07 Pi 会话 id", piOut.engineSessionId);
+    const piPlan = adapters.FACTORIES.pi.buildArgs(botSpec.normalizeSpec({ kind: "local_agent", engine: "pi", permission: "plan" }));
+    check(piPlan.includes("--tools") && piPlan.includes("read,grep,find,ls"), "LR-07 Pi plan 只开放只读工具", piPlan.join(" "));
+
+    const ocOut = await runner.runLocalAgent({
+      record: { id: "b-oc", name: "OpenCode", kind: "local_agent", engine: "opencode", permission: "workspace" },
+      prompt: "检查项目",
+      adapter: adapters.adapterFor("opencode"),
+      timeoutMs: 5000,
+      ctx: { cwd: TMP, env: process.env },
+    });
+    check(ocOut.ok === true && ocOut.finalText === "OPENCODE DONE", "LR-07 OpenCode 正文解析", JSON.stringify(ocOut.error || ocOut.finalText));
+    check(ocOut.usage && ocOut.usage.tokens === 42, "LR-07 OpenCode 多步 usage 聚合", JSON.stringify(ocOut.usage));
+    check(ocOut.worklog.some((w) => w.name === "bash" && w.status === "ok"), "LR-07 OpenCode 工具事件归一", JSON.stringify(ocOut.worklog));
+    check(ocOut.engineSessionId === "oc-sess-1", "LR-07 OpenCode 会话 id", ocOut.engineSessionId);
+    const ocPlan = adapters.FACTORIES.opencode.buildArgs(botSpec.normalizeSpec({ kind: "local_agent", engine: "opencode", permission: "plan" }), "hi");
+    check(ocPlan.includes("--agent") && ocPlan.includes("plan"), "LR-07 OpenCode plan 走只读 agent", ocPlan.join(" "));
   }
 
   /* LR-04 超时终止 */

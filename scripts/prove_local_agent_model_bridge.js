@@ -20,6 +20,8 @@ const llmAgentRoutes = require("../hosts/shared/llm_agent_routes");
 const bridge = require("../hosts/shared/local_agent/model_bridge");
 const claudeAdapter = require("../hosts/shared/local_agent/adapters/claude");
 const codexAdapter = require("../hosts/shared/local_agent/adapters/codex");
+const piAdapter = require("../hosts/shared/local_agent/adapters/pi");
+const opencodeAdapter = require("../hosts/shared/local_agent/adapters/opencode");
 
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
@@ -55,8 +57,18 @@ function httpGetJson(url, headers) {
     const x = bridge.buildEnvConfig({ engine: "codex", origin: "http://127.0.0.1:9", baseUrl: "http://127.0.0.1:9/v1", key: "k2", model: "cheap" });
     check(x.ok && x.env.BITBOT_GATEWAY_KEY === "k2", "MB-02 Codex env", JSON.stringify(x));
     check(x.extraArgs.includes("model_provider=bitbot") && x.extraArgs.some((a) => a.includes("http://127.0.0.1:9/v1")) && x.extraArgs.includes("-m"), "MB-02 Codex provider -c 参数", JSON.stringify(x.extraArgs));
-    const u = bridge.buildEnvConfig({ engine: "pi", origin: "", baseUrl: "", key: "", model: "" });
+    const u = bridge.buildEnvConfig({ engine: "workbuddy", origin: "", baseUrl: "", key: "", model: "" });
     check(u.ok === false && u.error === "engine_unsupported", "MB-02 未支持引擎明确报错", JSON.stringify(u));
+    const p = bridge.buildEnvConfig({ engine: "pi", origin: "http://127.0.0.1:9", baseUrl: "http://127.0.0.1:9/v1", key: "kp", model: "cheap", configDir: "/tmp/pi-dir" });
+    check(p.ok && p.env.BITBOT_GATEWAY_KEY === "kp" && p.env.PI_CODING_AGENT_DIR === "/tmp/pi-dir" && p.env.PI_OFFLINE === "1", "MB-02 Pi 隔离配置 env", JSON.stringify(p));
+    check(p.extraArgs.join(" ") === "--provider bitbot --model cheap", "MB-02 Pi provider/model 参数", JSON.stringify(p.extraArgs));
+    const pArgs = piAdapter.buildArgs({ permission: "workspace", modelSource: "model", model: "m1" }, p.extraArgs);
+    check(pArgs.filter((a) => a === "--model").length === 1 && pArgs.includes("bitbot"), "MB-02 Pi 桥接时不重复传模型", pArgs.join(" "));
+    const oc = bridge.buildEnvConfig({ engine: "opencode", origin: "http://127.0.0.1:9", baseUrl: "http://127.0.0.1:9/v1", key: "ko", model: "deepseek/deepseek-chat", configDir: "/tmp/oc-dir" });
+    check(oc.ok && oc.env.BITBOT_GATEWAY_KEY === "ko" && oc.env.OPENCODE_CONFIG === "/tmp/oc-dir/opencode.json" && oc.env.XDG_CONFIG_HOME === "/tmp/oc-dir/config", "MB-02 OpenCode 隔离配置 env", JSON.stringify(oc));
+    check(oc.extraArgs.join(" ") === "-m bitbot/deepseek/deepseek-chat", "MB-02 OpenCode provider/model 参数", JSON.stringify(oc.extraArgs));
+    const ocArgs = opencodeAdapter.buildArgs({ permission: "workspace", modelSource: "model", model: "m1" }, "hi", oc.extraArgs);
+    check(ocArgs.filter((a) => a === "-m").length === 1 && ocArgs.includes("bitbot/deepseek/deepseek-chat"), "MB-02 OpenCode 桥接时不重复传模型", ocArgs.join(" "));
     const cArgs = claudeAdapter.buildArgs({ permission: "workspace", modelSource: "model", model: "m1" }, ["--settings", "/tmp/s.json"]);
     check(cArgs.includes("--settings") && !cArgs.includes("--model"), "MB-02 Claude 桥接时不重复传 --model", cArgs.join(" "));
     const xArgs = codexAdapter.buildArgs({ permission: "workspace", modelSource: "model", model: "m1" }, "/tmp", ["-m", "m1"]);
@@ -81,6 +93,9 @@ function httpGetJson(url, headers) {
       sourceOf: () => "catalog",
     });
     llmGateway.setSharedGateway(gw);
+    let routeDoc = llmAgentRoutes.loadRoutes(dataRoot);
+    for (const eng of ["pi", "opencode"]) routeDoc = llmAgentRoutes.setRoute(routeDoc, eng, "deepseek::deepseek-chat").doc;
+    llmAgentRoutes.saveRoutes(dataRoot, routeDoc);
     const r = await bridge.prepare({ spec: { engine: "claude", modelSource: "project" }, dataRoot:
       dataRoot, env: { PATH: process.env.PATH, ANTHROPIC_API_KEY: "should-be-dropped" } });
     check(r.ok && r.active === true, "MB-04 项目模型桥准备成功", JSON.stringify({ ok: r.ok, error: r.error, message: r.message }));
@@ -99,6 +114,27 @@ function httpGetJson(url, headers) {
     check(!fs.existsSync(settingsFile) && !fs.existsSync(path.dirname(settingsFile)), "MB-04 cleanup 清理临时配置目录");
     const revoked = await httpGetJson(st.url + "/models", { "x-api-key": r.env.ANTHROPIC_AUTH_TOKEN });
     check(revoked.status === 401, "MB-04 cleanup 后临时 key 立即失效", revoked.status);
+
+    const rp = await bridge.prepare({ spec: { engine: "pi", modelSource: "project" }, dataRoot, env: { PATH: process.env.PATH } });
+    check(rp.ok && rp.active && rp.model === "deepseek/deepseek-chat", "MB-06 Pi 项目模型桥准备成功", JSON.stringify({ ok: rp.ok, error: rp.error, model: rp.model }));
+    const piDir = rp.env && rp.env.PI_CODING_AGENT_DIR;
+    const piModels = piDir && JSON.parse(fs.readFileSync(path.join(piDir, "models.json"), "utf8"));
+    check(Boolean(piModels && piModels.providers && piModels.providers.bitbot), "MB-06 Pi models.json 已生成");
+    check(piModels.providers.bitbot.baseUrl === rp.baseUrl && piModels.providers.bitbot.models[0].id === rp.model, "MB-06 Pi models.json 指向回环与所选模型", JSON.stringify(piModels.providers.bitbot));
+    check(rp.extraArgs.join(" ") === "--provider bitbot --model deepseek/deepseek-chat", "MB-06 Pi 桥接参数", JSON.stringify(rp.extraArgs));
+    rp.cleanup();
+    check(!fs.existsSync(piDir), "MB-06 Pi cleanup 清理隔离配置目录");
+
+    const ro = await bridge.prepare({ spec: { engine: "opencode", modelSource: "project" }, dataRoot, env: { PATH: process.env.PATH } });
+    check(ro.ok && ro.active && ro.model === "deepseek/deepseek-chat", "MB-06 OpenCode 项目模型桥准备成功", JSON.stringify({ ok: ro.ok, error: ro.error, model: ro.model }));
+    const ocCfgPath = ro.env && ro.env.OPENCODE_CONFIG;
+    const ocCfg = ocCfgPath && JSON.parse(fs.readFileSync(ocCfgPath, "utf8"));
+    check(Boolean(ocCfg && ocCfg.provider && ocCfg.provider.bitbot), "MB-06 OpenCode opencode.json 已生成");
+    check(ocCfg.provider.bitbot.options.baseURL === ro.baseUrl && ocCfg.provider.bitbot.models[ro.model], "MB-06 OpenCode provider 指向回环与所选模型", JSON.stringify(ocCfg.provider.bitbot));
+    check(ro.extraArgs.join(" ") === "-m bitbot/deepseek/deepseek-chat", "MB-06 OpenCode 桥接参数", JSON.stringify(ro.extraArgs));
+    ro.cleanup();
+    check(!fs.existsSync(ocCfgPath) && !fs.existsSync(path.dirname(ocCfgPath)), "MB-06 OpenCode cleanup 清理隔离目录");
+
     await gw.stop();
     llmGateway.setSharedGateway(null);
     try { fs.rmSync(dataRoot, { recursive: true, force: true }); } catch (_) {}
