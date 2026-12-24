@@ -144,6 +144,47 @@ process.stdin.on("end", () => {
     check(r2.ok === true && !msg2.local_agent_run, "RV-03 纯正文回合不挂空面板", JSON.stringify(msg2.local_agent_run));
   }
 
+  /* RV-04 群聊串起来（第 331 轮）：同一个外援在群里回话，结果也要带工作过程，
+     且房间侧比单聊更小一档（rooms.json 是全群共享的，不能塞整份 diff）。 */
+  {
+    const roomRuntime = require("../hosts/shared/room_runtime");
+    process.env.BITBOT_LOCAL_AGENT_PI_BIN = fakePi;
+    process.env.BITBOT_CHAT_FAKE_LOG = LOG;
+    const bots = [
+      {
+        id: "pi-room-1", name: "Pi 群里", job: "代码助手", kind: "local_agent",
+        engine: "pi", permission: "workspace", modelSource: "follow", cwd: TMP,
+      },
+      { id: "host-1", name: "内置助手", job: "协作" },
+    ];
+    let hostTurn = 0;
+    const rt = roomRuntime.createRoomRuntime({
+      surface: {
+        dataRoot: path.join(TMP, "room-data"),
+        loadBots: () => ({ bots }),
+        roomsStoreStatus: () => ({ ok: true, rooms: { rooms: [{ id: "room-rv", title: "验收群", members: ["pi-room-1", "host-1"] }] } }),
+        touchBotActivity: () => {},
+      },
+      runTurn: async () => { hostTurn++; return { ok: true, messages: [] }; },
+    });
+    const out = await rt.runResponderTurn("pi-room-1", "【群任务】WRITE_FILE 写个文件", { room: "room-rv", task_sig: "sig-rv", timeoutMs: 10000 });
+    const run = out.local_agent_run || {};
+    check(out.ok === true && run.engine === "pi", "RV-04 群回合结果带工作过程（engine=pi）", JSON.stringify({ ok: out.ok, engine: run.engine }));
+    check(Array.isArray(run.steps) && run.steps.some((s) => s.name === "write" && s.status === "ok"), "RV-04 群里的步骤同样来自真实工具事件", JSON.stringify(run.steps));
+    const files = Array.isArray(run.files) ? run.files : [];
+    check(files.length === 1 && /run-view\.txt$/.test(files[0].path) && /hello run view/.test(files[0].diff || ""), "RV-04 群里的 diff 是 Host 现取的真实内容", JSON.stringify(files.map((f) => ({ p: f.path, d: String(f.diff || "").slice(0, 60) }))));
+    check(hostTurn === 0, "RV-04 外援群回合仍不调用内置 runTurn", hostTurn);
+
+    const big = roomRuntime.compactRunView({
+      engine: "pi",
+      steps: Array.from({ length: 30 }, (_, i) => ({ name: "t" + i, status: "ok", summary: "s" })),
+      files: Array.from({ length: 10 }, (_, i) => ({ path: "/tmp/f" + i, kind: "edit", diff: "x".repeat(9000) })),
+    });
+    check(big.steps.length === roomRuntime.ROOM_RUN_MAX_STEPS && big.files.length === roomRuntime.ROOM_RUN_MAX_FILES, "RV-04 房间侧再收一档体积（" + roomRuntime.ROOM_RUN_MAX_STEPS + " 步 / " + roomRuntime.ROOM_RUN_MAX_FILES + " 文件）", big.steps.length + "/" + big.files.length);
+    check(big.files.every((f) => f.diff.length <= roomRuntime.ROOM_RUN_MAX_DIFF), "RV-04 房间里的 diff 有硬上限", big.files[0].diff.length);
+    check(roomRuntime.compactRunView({ engine: "pi", steps: [], files: [] }) === null && roomRuntime.compactRunView(null) === null, "RV-04 空视图仍返回 null（不写空字段）");
+  }
+
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}
   console.log("\nprove_local_agent_run_view: " + (fail ? "FAIL" : "PASS") + " — " + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

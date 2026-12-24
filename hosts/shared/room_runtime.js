@@ -29,6 +29,27 @@ const agentState = require("./agent_state");
 const agentActivity = require("./agent_activity");
 const localAgentBot = require("./local_agent_bot");
 const { executeLocalAgent } = require("./local_agent/direct_run");
+const { buildRunView } = require("./local_agent/run_view");
+const { fillDiffs } = require("./local_agent/diff");
+
+/* 群转录是全群共享的 rooms.json：一条 bot_reply 带 4000 字 diff 会把整个房间
+   撑大（转录留 200 条）。单聊的完整视图已由 run_view 封顶，这里再收一档，
+   够看清改了什么，不把文件内容搬进房间。 */
+const ROOM_RUN_MAX_STEPS = 12;
+const ROOM_RUN_MAX_FILES = 6;
+const ROOM_RUN_MAX_DIFF = 2400;
+
+function compactRunView(view) {
+  if (!view || typeof view !== "object") return null;
+  const steps = (Array.isArray(view.steps) ? view.steps : []).slice(0, ROOM_RUN_MAX_STEPS);
+  const files = (Array.isArray(view.files) ? view.files : []).slice(0, ROOM_RUN_MAX_FILES).map((f) => ({
+    path: String((f && f.path) || "").slice(0, 200),
+    kind: String((f && f.kind) || "edit"),
+    diff: String((f && f.diff) || "").slice(0, ROOM_RUN_MAX_DIFF),
+  }));
+  if (!steps.length && !files.length) return null;
+  return { engine: String(view.engine || ""), steps, files };
+}
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -219,7 +240,22 @@ function createRoomRuntime(o) {
       path: a.path,
       kind: "file_change",
     }));
-    return { ok: true, text: safe(out.text || ""), artifacts, progress: 0 };
+    /* 群回复也带「工作过程」：单聊能展开的工具步骤与真实 diff，群里同样看得到 ——
+       不然同一个外援在群里只回一段正文，成员没法判断它到底动过哪些文件。
+       diff 用只读 git diff 现取（引擎不提供），房间侧再收一档体积。 */
+    let localAgentRun = null;
+    try {
+      localAgentRun = compactRunView(
+        buildRunView({
+          engine: spec.engine,
+          worklog: out.worklog || [],
+          changedFiles: await fillDiffs(out.cwd || cwd, out.changedFiles || []),
+        }),
+      );
+    } catch (_) {
+      localAgentRun = null; // 视图失败不影响这一棒回话
+    }
+    return { ok: true, text: safe(out.text || ""), artifacts, progress: 0, local_agent_run: localAgentRun };
   }
 
   /** 成员回合:一个 Bot 真的跑一轮,回话就是它的答案。 */
@@ -538,4 +574,13 @@ function createRoomRuntime(o) {
   };
 }
 
-module.exports = { createRoomRuntime, roomSafeText, ROOM_DEBUG_RE };
+module.exports = {
+  createRoomRuntime,
+  roomSafeText,
+  ROOM_DEBUG_RE,
+  /* 只给门禁用：房间侧比单聊更小的一档封顶（rooms.json 是全群共享的）。 */
+  compactRunView,
+  ROOM_RUN_MAX_STEPS,
+  ROOM_RUN_MAX_FILES,
+  ROOM_RUN_MAX_DIFF,
+};

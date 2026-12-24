@@ -94,6 +94,7 @@
 }
 .la-step-sum {
   flex: 1 1 auto;
+  margin-left: 6px;
   min-width: 0;
   color: var(--ark-ink-3);
   overflow: hidden;
@@ -102,6 +103,7 @@
 }
 .la-step-status {
   flex: 0 0 auto;
+  margin-left: 6px;
   color: var(--ark-ink-3);
   font-size: 11px;
 }

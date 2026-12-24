@@ -108,7 +108,16 @@ process.stdin.on("end", () => {
     }) + "\\n");
   } catch (_) {}
   const sawTask = /E2E_PI_TASK/.test(input);
+  /* 真的写一个文件并上报工具事件：群里的「工作过程」面板只能拿真实事件验证，
+     否则门禁就变成看界面有没有字。diff 由 Host 现取（不靠 fake 编）。 */
+  try { fs.writeFileSync(require("path").join(process.cwd(), "pi-group-output.txt"), "hello from pi group\\n"); } catch (_) {}
   console.log(JSON.stringify({ type: "session", id: "pi-e2e-session", cwd: process.cwd() }));
+  console.log(JSON.stringify({ type: "tool_execution_start", toolName: "write", args: { path: "pi-group-output.txt" } }));
+  console.log(JSON.stringify({ type: "tool_execution_end", toolName: "write", isError: false, result: { content: "wrote 1 file" } }));
+  console.log(JSON.stringify({
+    type: "message_update",
+    assistantMessageEvent: { type: "toolcall_end", toolCall: { name: "write", arguments: { path: "pi-group-output.txt" } } }
+  }));
   console.log(JSON.stringify({
     type: "message_update",
     assistantMessageEvent: { type: "text_delta", delta: "PI_E2E_OK task=" + (sawTask ? "yes" : "no") + " cwd=" + process.cwd() }
@@ -384,6 +393,44 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
     }, 30000, 300);
     domText ? ok("群聊 DOM 屏幕可见两位外援的回复正文（PI_E2E_OK / OC_E2E_OK）")
       : bad("room DOM missing replies", await win.evaluate(() => (document.getElementById("log") || {}).innerText || ""));
+
+    /* 群里的工作过程（第 331 轮）：转录行带 local_agent_run，且 diff 是 Host 用
+       只读 git diff 从真实文件算出来的 —— fake 脚本只写文件、只报事件，不编 diff。 */
+    const piRowWithRun = tx0 => (tx0 || []).find((e) => e && e.kind === "bot_reply" && e.local_agent_run);
+    const runRow = await waitUntil(() => piRowWithRun((roomList().find((x) => x.id === room.id) || {}).transcript), 20000, 200);
+    const run = (runRow && runRow.local_agent_run) || {};
+    const runFiles = Array.isArray(run.files) ? run.files : [];
+    const runSteps = Array.isArray(run.steps) ? run.steps : [];
+    run.engine === "pi" && runSteps.some((s) => s.name === "write") &&
+      runFiles.some((f) => f.path.endsWith("pi-group-output.txt") && /hello from pi group/.test(f.diff || ""))
+      ? ok("群转录行带工作过程：engine=pi、" + runSteps.length + " 步、真实 diff 含新文件内容")
+      : bad("room run view", JSON.stringify({ run, runRowText: runRow && String(runRow.text || "").slice(0, 120) }));
+
+    const panel = await waitUntil(() => win.evaluate(() => {
+      const el = document.querySelector("#log .room-reply .la-run");
+      if (!el) return null;
+      el.open = true;
+      const file = el.querySelector(".la-file");
+      if (file) file.open = true;
+      const diff = el.querySelector(".la-diff");
+      return { summary: (el.querySelector(".la-run-meta") || {}).textContent || "", diff: diff ? diff.innerText || diff.textContent : "" };
+    }), 20000, 250);
+    panel && /pi/.test(panel.summary) && /hello from pi group/.test(panel.diff || "")
+      ? ok("群聊屏幕里工作过程面板可展开，diff 有真实内容（" + panel.summary.trim() + "）")
+      : bad("room run panel DOM", JSON.stringify(panel));
+    evidence.room_run_view = { engine: run.engine, steps: runSteps.length, files: runFiles.map((f) => f.path) };
+    try {
+      const box = await win.evaluate(() => {
+        const el = document.querySelector("#log .room-reply .la-run");
+        if (!el) return null;
+        el.scrollIntoView({ block: "start" });
+        const r = el.closest(".room-reply").getBoundingClientRect();
+        return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.min(r.width, 980), height: Math.min(r.height, 560) };
+      });
+      if (box && box.width > 40 && box.height > 40) {
+        await win.screenshot({ path: path.join(SHOT_DIR, "group-run-panel.png"), clip: box });
+      }
+    } catch (_) { /* 截图不是判据 */ }
 
     const tx = (roomList().find((x) => x.id === room.id) || {}).transcript || [];
     const userRows = tx.filter((e) => e && e.kind === "user");

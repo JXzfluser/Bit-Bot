@@ -31,10 +31,25 @@ function statusOf(raw) {
   return "ok";
 }
 
+/* 引擎给的输出摘要常是一段 JSON（Pi 的 tool result 就是 {"content":"wrote 1 file"}）：
+   面板是给人看的，能取到其中的一句人话就取那句，取不到就原样留着。 */
+function humanSummary(raw) {
+  const s = str(raw, MAX_SUMMARY);
+  if (!s || (s.charAt(0) !== "{" && s.charAt(0) !== "[")) return s;
+  try {
+    const o = JSON.parse(s);
+    const pick = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
+    const inner = pick(o.content) || pick(o.text) || pick(o.message) || pick(o.result) || pick(o.output);
+    return inner ? str(inner, MAX_SUMMARY) : s;
+  } catch (_) {
+    return s;
+  }
+}
+
 function stepOf(raw) {
   if (!raw || typeof raw !== "object") return null;
   const name = str(raw.name || raw.text, MAX_NAME);
-  const summary = str(raw.summary, MAX_SUMMARY);
+  const summary = humanSummary(raw.summary);
   if (!name && !summary) return null;
   return {
     kind: String(raw.kind || "tool") === "plan" ? "plan" : "tool",
@@ -83,4 +98,17 @@ function buildRunView(input) {
   };
 }
 
-module.exports = { buildRunView, MAX_STEPS, MAX_FILES, MAX_SUMMARY, MAX_DIFF };
+/* 把一次运行挂到一条转录 / 消息行上（群聊与单聊共用）。
+   只为「真的有步骤或文件」的回合挂字段：普通 Bot 不生成空壳，
+   引擎失败但留下步骤时也照样能看到它试过什么。 */
+function attachRunView(row, carrier) {
+  const view = carrier && carrier.local_agent_run;
+  if (!row || !view || typeof view !== "object") return row;
+  const steps = Array.isArray(view.steps) ? view.steps.length : 0;
+  const files = Array.isArray(view.files) ? view.files.length : 0;
+  if (!steps && !files) return row;
+  row.local_agent_run = view;
+  return row;
+}
+
+module.exports = { buildRunView, attachRunView, MAX_STEPS, MAX_FILES, MAX_SUMMARY, MAX_DIFF };

@@ -18,6 +18,8 @@ function requireLoose(rel) {
 }
 const roomDelivery = requireLoose("shared/room_delivery");
 const roomWorktree = requireLoose("shared/room_worktree");
+const { normalizeTags, normalizeGroup } = requireLoose("shared/bot_fields");
+const { attachRunView } = requireLoose("shared/local_agent/run_view");
 /* Dev 在 hosts/desktop/ 下用 ../shared；Box 是平铺包，shared/ 就在同目录。
    只写 ../shared 会让打包后的 Box 找不到模块 —— 这里两种拼法都认。 */
 function loadShared(name) {
@@ -798,28 +800,6 @@ function createProductSurface(repoRoot, opts = {}) {
       merged.push(m);
     }
     return { ...data, bots: merged };
-  }
-
-  /* §2.2 tags: comma-separated in the product phrase, stored as a small array.
-     "-" is the explicit "clear tags" signal (an empty value cannot be sent
-     through key=value phrases without reading as "unchanged"). */
-  function normalizeTags(value) {
-    if (Array.isArray(value)) {
-      return value.map((t) => String(t || "").trim()).filter(Boolean).slice(0, 8);
-    }
-    const raw = String(value == null ? "" : value).trim();
-    if (raw === "-" || raw === "") return [];
-    return raw.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 8);
-  }
-
-  /* G-28 · Bot 分组（Grok Bot 的侧栏把 Bot 按分组折叠，右侧显示数量）。
-     分组只是**展示归属**，不是产品策略：不参与权限、审批、记忆与回合路由，
-     所以它和 settings 一样由 Host 存储直写，不走 kernel 意图链。
-     空字符串 = 未分组（侧栏渲染成「未分组」一节）。 */
-  function normalizeGroup(value) {
-    const raw = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
-    if (raw === "-") return "";
-    return raw.slice(0, 24);
   }
 
   /* §2.2 avatar: a stored path is displayed as a data URL so the renderer never
@@ -4498,6 +4478,8 @@ function createProductSurface(repoRoot, opts = {}) {
             /* 批次 6：provider 报错了 ⇒ 人话 + 指路（余额不足去充值…）。 */
             error_hint: (out && out.error_hint) || "",
             hop,
+            /* 外援的工作过程（第 331 轮）：跟着这一棒走，普通 Bot 没有这个字段。 */
+            local_agent_run: (out && out.local_agent_run) || undefined,
             /* 这一棒用时（毫秒）—— 复盘要看得见「谁慢」，
                不然「一队人把事做完」只有结果、没有过程。 */
             duration_ms: Math.max(0, Date.now() - stageStart),
@@ -4842,6 +4824,7 @@ function createProductSurface(repoRoot, opts = {}) {
         // 也才能在"还没有 final_report"的批次里给出可点的刹停按钮。
         if (taskSig) row.task_sig = taskSig;
         if (body.truncated) row.text_truncated = true;
+        attachRunView(row, res);
         /* 交付落地（2026-12-05 真跑暴露）：成员的工位是私有的，它写出来的文件
            群里谁都看不见 —— 实测写作说「已写入 04-review/xxx.md」，组长只能回
            「文件在我这边看不到」。这里把这一棒**真写出来的文件**搬进群目录，
@@ -5651,6 +5634,8 @@ function createProductSurface(repoRoot, opts = {}) {
             text, artifacts: (out && out.artifacts) || [], error: (out && out.error) || null,
             /* 批次 6：provider 报错了 ⇒ 人话 + 指路。 */
             error_hint: (out && out.error_hint) || "",
+            /* 外援的工作过程（第 331 轮）：并行分工这一路同样带出去。 */
+            local_agent_run: (out && out.local_agent_run) || undefined,
             duration_ms: Math.max(0, Date.now() - stageStart),
           };
           /* 验收（批次 1/1.5）：并行分工这条路原本**完全没有验收**——
@@ -5912,6 +5897,8 @@ function createProductSurface(repoRoot, opts = {}) {
         reject_reason: res.reject_reason || "",
         stage: res.stage,
         duration_ms: Number(res.duration_ms || 0),
+        /* 外援的工作过程跟着这一棒走（普通 Bot 为 undefined ⇒ 不落库）。 */
+        local_agent_run: res.local_agent_run,
       }));
       for (const s of sections) {
         // 共享转录的每一行都有界：正文由 bot_reply 行承载，汇报里只留摘要；
@@ -5924,6 +5911,7 @@ function createProductSurface(repoRoot, opts = {}) {
         };
         if (taskSig) entry.task_sig = taskSig;
         if (body.truncated) entry.text_truncated = true;
+        attachRunView(entry, s);
         if (s.ok) attachDelivery(entry, { roomTitle: room.title || room.id, taskSig, work: repoWork, title: task });
         /* 这一棒的产物随转录落库：图不是「群里说了一句」，而是真的挂在
            这一条发言下。刷新、换端都还在（和 DM 的 artifacts[] 同一口径）。 */
@@ -6386,6 +6374,7 @@ function createProductSurface(repoRoot, opts = {}) {
         responder_policy: "handoff_target", at,
       };
     if (body.truncated && ok) row.text_truncated = true;
+    if (ok) attachRunView(row, out);
     if (ok) attachDelivery(row, { roomId: prep.room, taskSig: row.task_sig || "" });
     // 【P1 批 3.5】带上 task_sig:交接的回复是「这批任务里的一棒」,
     // 不带号 ⇒ 指挥台只能给它单开一张没有任务号的孤儿卡(点不动)。

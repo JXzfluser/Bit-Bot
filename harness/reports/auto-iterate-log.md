@@ -11478,3 +11478,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 **下一步**：
 - 群聊也挂同一块面板（`room_runtime` 把 run 视图带进 `bot_reply` + 房间转录渲染）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 331 轮：群聊也长「工作过程」面板（同一块面板、同一份真实 diff）
+
+**三行结论**：外援在群里回话，回复下面现在也有和单聊一模一样的「工作过程」：`pi · 1 步 · 1 个文件改动`，展开是工具步骤和每个文件的真实 diff。数据从 `room_runtime.runLocalAgentResponder` 一路带到转录行（`bot_reply.local_agent_run`），刷新、重开房间都还在；三条编排路径（串行接力、并行分工、定向交接）都带，普通 Bot 一个字段都不加。因为 `rooms.json` 是全群共享的，房间侧比单聊再收一档（12 步 / 6 文件 / 2400 字 diff）。
+
+**本轮改动**：
+- `hosts/shared/room_runtime.js`：外援群回合成功后 `buildRunView` + `fillDiffs`（只读 `git diff`，新文件 `--no-index`），再经 `compactRunView` 收体积，结果作为 `local_agent_run` 返回；视图生成失败不影响这一棒回话。`compactRunView` 与三个上限一并导出给门禁用。
+- `hosts/shared/local_agent/run_view.js`：新增 `attachRunView(row, carrier)` —— 「真的有什么才挂字段」，群聊与单聊共用；`humanSummary` 把引擎给的 JSON 摘要（`{"content":"wrote 1 file"}`）取出那句人话，面板不再直接显示 JSON。
+- `hosts/desktop/product_surface.js`：串行接力 / 并行分工 / 定向交接三条路径把 `local_agent_run` 带进 `bot_reply`，落转录前统一 `attachRunView`。
+- `hosts/desktop/app_main.js`：群回复气泡渲染完产物后 `window.__localAgentRun.mount(el, e)` —— 与单聊同一份 DOM/CSS，不另造一套。
+- `hosts/desktop/features/local_agent_run.css`：步骤名 / 摘要 / 状态各留 6px 间距（截图里原本粘成 `writewrote 1 file完成`），版本号升到 `?v=20261224b`。
+- 架构基线：`product_surface.js` 一度涨到 7423 > 7401。没有上调基线，改为把两个纯字符串归一（`normalizeTags` / `normalizeGroup`）抽到新模块 `hosts/shared/bot_fields.js`，`attachRunView` 收进 `run_view.js`；现为 **7389**，回到基线以内。
+- 门禁：`prove_local_agent_run_view.js` 增 RV-04（群回合带工作过程、真实 diff、房间侧封顶、空视图 null）共 23 项；`e2e_desktop_local_agent_group.mjs` 增 2 项（转录行带 engine/steps/真实 diff；屏幕 `.la-run` 可展开且 diff 有内容）共 17 项，fake Pi 现在真的写文件并按 Pi 协议上报工具事件，diff 由 Host 现取、不由 fake 编造。
+
+**验证**：
+- `prove_local_agent_run_view.js` 23/0（RV-01..04）；`prove_local_agent_room.js` 37/0；`prove_local_agent_chat.js` 24/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_local_agent_model_bridge.js` 36/0；`prove_gp143_orchestration.js` 40/0；`prove_m52b_artifact_persist.js` 17/0；`prove_runtime_parity.js` 15/0。
+- `e2e_desktop_local_agent_group.mjs` → PASS=17 FAIL=0；`e2e_desktop_local_agent_dm.mjs` → PASS=18 FAIL=0；`verify_ui` 4/4（唯一红仍是既有 AH-05 `runtime_server.js 4479 > 4437`，本轮未碰该文件）；`audit_style` 0 违规。
+- 证据：`artifacts/e2e-local-agent-group/group-run-panel.png`（群里面板展开：`工作过程 · pi · 1 步 · 1 个文件改动`、`write wrote 1 file 完成`、`新增 pi-group-output.txt` + 绿色 `+hello from pi group`）。
+
+**下一步**：外援审批卡上屏（`permission.request` 已归一、UI 未接）；需求台「执行者」派单；真实上游模型端到端（模型中心已有 deepseek/qwen key）；`cursor-agent` / 豆包无本地 headless CLI。
