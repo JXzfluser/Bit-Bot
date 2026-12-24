@@ -10397,6 +10397,7 @@
           search: "evidenceKindSearch",
           shell: "evidenceKindShell",
           fs_write: "evidenceKindFsWrite",
+          local_agent_step: "evidenceKindStep",
         };
         const counts = {};
         for (const it of items) {

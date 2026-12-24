@@ -3687,8 +3687,9 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
   if (idx < 0) return { ok: false, error: "message_not_found" };
   if (msgs[idx].role !== "assistant") return { ok: false, error: "not_assistant" };
   let prompt = "";
+  let promptIdx = -1;
   for (let i = idx - 1; i >= 0; i--) {
-    if (msgs[i] && msgs[i].role === "user") { prompt = String(msgs[i].text || ""); break; }
+    if (msgs[i] && msgs[i].role === "user") { prompt = String(msgs[i].text || ""); promptIdx = i; break; }
   }
   if (!prompt) return { ok: false, error: "no_prompt" };
   const rm = sessions.removeMessage(sessionId, entryId);
@@ -3703,13 +3704,8 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
       if (prefix) regenPrompt = prefix + "\n\n[用户这轮说的]\n" + prompt;
     }
   } catch (_) {}
-  const result = await runner.runTurn(regenPrompt, {
-    sessionId,
-    machineId: resolveMachineId({ kind: "desktop" }),
-    machineKind: "desktop",
-    channel: "",
-    approved: false,
-  });
+  const regenBotId = turnBotIdForSession(sessionId, "");
+  const result = await (localAgentChat.isLocalAgent(surface, regenBotId) ? localAgentChat.runDmTurn({ surface, botId: regenBotId, sessionId, text: prompt, history: msgs.slice(0, Math.max(0, promptIdx)), dataRoot: DATA_ROOT }) : runner.runTurn(regenPrompt, { sessionId, machineId: resolveMachineId({ kind: "desktop" }), machineKind: "desktop", channel: "", approved: false }));
   const toStore = [];
   if (result && Array.isArray(result.messages)) {
     for (const m of result.messages) {
@@ -3720,8 +3716,9 @@ ipcMain.handle("bitbot:msg:regenerate", async (_e, payload) => {
   }
   try {
     const ev = turnEvidenceFromResult(result);
+    const arts = collectTurnArtifacts(result && result.host_results).artifacts;
     for (let i = toStore.length - 1; i >= 0; i--) {
-      if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; break; }
+      if (toStore[i] && toStore[i].role === "assistant") { toStore[i].evidence = ev; if (arts.length) toStore[i].artifacts = arts; break; }
     }
   } catch (_) {}
   const appended = sessions.appendMessages(sessionId, toStore);

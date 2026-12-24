@@ -131,6 +131,8 @@ process.stdin.on("end", () => {
     check(msg.evidence && msg.evidence.items && msg.evidence.items[0].kind === "fs_write", "LC-03 单聊回复带 fs_write evidence", JSON.stringify(msg.evidence));
     check(r.local_agent && r.local_agent.engine === "pi" && r.local_agent.engine_session_id === "pi-dm-session", "LC-03 local_agent 元信息（engine/session）", JSON.stringify(r.local_agent));
     check(r.local_agent && r.local_agent.changed_files && r.local_agent.changed_files[0].path === "dm-output.txt", "LC-03 changed_files 归一", JSON.stringify(r.local_agent && r.local_agent.changed_files));
+    check(Array.isArray(r.local_agent.worklog) && r.local_agent.worklog.some((st) => st && st.name === "write"), "LC-03 工作日志随单聊结果返回", JSON.stringify(r.local_agent && r.local_agent.worklog));
+    check(msg.evidence && msg.evidence.items.some((it) => it.kind === "local_agent_step" && /write/.test(it.detail)), "LC-03 工作步骤进入 evidence 列表", JSON.stringify(msg.evidence));
     const log = fs.readFileSync(LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     const last = log[log.length - 1];
     check(last.args.includes("--mode") && last.args.includes("json") && last.args.includes("--tools") && last.args.includes("read,grep,find,ls"), "LC-03 plan 权限映射到 Pi 只读工具", last.args.join(" "));
@@ -182,6 +184,11 @@ process.stdin.on("end", () => {
     check(hosted && hosted.items[0].kind === "fs_write" && hosted.items[0].detail === "/tmp/x.js", "LC-05 外援文件变更归一为 fs_write", JSON.stringify(hosted));
     const plain = turnEvidenceFromResult({ host_results: [] });
     check(plain && plain.items.length === 0 && plain.count === 0, "LC-05 普通内置回合空依据行为不变", JSON.stringify(plain));
+    const stepsOnly = turnEvidenceFromResult({
+      host_results: [],
+      local_agent: { worklog: [{ kind: "tool", name: "bash", status: "ok", summary: "pwd" }, { name: "read", status: "error", summary: "ENOENT" }] },
+    });
+    check(stepsOnly && stepsOnly.items.length === 2 && stepsOnly.items[0].kind === "local_agent_step" && stepsOnly.items[0].ok === true && stepsOnly.items[1].ok === false, "LC-05 无文件变更但有工作步骤时仍展示步骤依据", JSON.stringify(stepsOnly));
   }
 
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) {}

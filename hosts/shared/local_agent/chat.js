@@ -140,7 +140,7 @@ async function runDmTurn(input) {
     ok: true,
     stdout: JSON.stringify({ path: a.path, change: a.change || "edit" }),
   }));
-  const evidence = turnEvidenceFromResult({ host_results: hostResults });
+  const evidence = turnEvidenceFromResult({ host_results: hostResults, local_agent: { worklog: execution.worklog || [] } });
   const message = { role: "assistant", text: execution.text };
   if (evidence && evidence.items && evidence.items.length) message.evidence = evidence;
   return {
@@ -157,6 +157,7 @@ async function runDmTurn(input) {
         kind: String((f && f.kind) || "edit"),
       })),
       usage: execution.usage || {},
+      worklog: Array.isArray(execution.worklog) ? execution.worklog.slice(0, 24) : [],
       worklog_count: Array.isArray(execution.worklog) ? execution.worklog.length : 0,
     },
   };

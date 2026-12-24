@@ -290,6 +290,31 @@ let win = null;
       ? ok("重新加载会话后仍显示外援回复与文件产物（before=" + beforeReloadCount + "）")
       : bad("reload transcript missing reply/artifact", afterReload.slice(0, 400));
 
+    // 重新生成：点助手气泡操作条里的 ↺，Host 应再次 spawn 外援而不是回退内置内核
+    const logsBeforeRegen = fakeLogs().length;
+    const regenClicked = await win.evaluate(() => {
+      const rows = [...document.querySelectorAll("#log .msg.assistant")].reverse();
+      for (const el of rows) {
+        const b = el.querySelector('[data-act="regenerate"]');
+        if (b) { b.click(); return true; }
+      }
+      return false;
+    });
+    regenClicked ? ok("助手气泡操作条存在重新生成按钮并已点击") : bad("regenerate button not found");
+    const afterRegenLogs = await waitUntil(() => (fakeLogs().length >= logsBeforeRegen + 1 ? fakeLogs() : null), 45000, 300);
+    const regenLog = afterRegenLogs ? afterRegenLogs[afterRegenLogs.length - 1] : null;
+    regenLog && /【你的身份】/.test(regenLog.prompt) && /E2E_DM_PI_TASK/.test(regenLog.prompt) && /E2E_DM_FOLLOWUP/.test(regenLog.prompt)
+      ? ok("重新生成再次真 spawn Pi：身份 + 历史 + 当前任务 prompt 正确")
+      : bad("regenerate Pi prompt", JSON.stringify(regenLog));
+    const regenReply = await waitUntil(() => {
+      const rows2 = assistantRows().filter((m) => m && m.role === "assistant" && /DM_E2E_OK/.test(String(m.text || "")));
+      return rows2.length >= 2 ? rows2[rows2.length - 1] : null;
+    }, 30000, 300);
+    regenReply && /history=yes/.test(regenReply.text || "") && regenReply.evidence && regenReply.evidence.items && regenReply.evidence.items[0].kind === "fs_write" &&
+      Array.isArray(regenReply.artifacts) && regenReply.artifacts.length === 1 && /dm-e2e-output\.txt$/.test(regenReply.artifacts[0].path) &&
+      regenReply.evidence.items.some((it) => it.kind === "local_agent_step" && /write/.test(String(it.detail || "")))
+      ? ok("重新生成后的消息仍带 evidence(fs_write+工作步骤) 与文件产物")
+      : bad("regenerate stored row", JSON.stringify({ text: regenReply && regenReply.text, ev: regenReply && regenReply.evidence, arts: regenReply && regenReply.artifacts }));
     await win.screenshot({ path: path.join(SHOT_DIR, "pi-dm.png") });
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       bot_id: bot.id,

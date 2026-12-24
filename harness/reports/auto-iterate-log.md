@@ -11435,3 +11435,23 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 
 **下一步**：
 - 真实上游模型端到端（需模型中心可用账号/网络）；`bitbot:msg:regenerate` 也接到外援单聊；外部 Agent 工作过程/审批/文件 diff 完整 UI；需求台分工；`cursor-agent` / 豆包（无本地 headless CLI）。
+
+---
+
+### 第 329 轮：外援单聊重新生成 + 工作步骤依据（regenerate 也真跑本机 CLI）
+
+**三行结论**：`bitbot:msg:regenerate` 命中 `local_agent` 时改走 `localAgentChat.runDmTurn`，不再回退内置 BitBot 内核；重新生成会按该用户消息之前的历史重跑外援并回存 evidence/artifacts。单聊结果把本机 CLI 的 `worklog` 接进「依据」折叠列表（`local_agent_step`），用户能看到它真跑了哪些工具，而不只是最终正文；纯正文无步骤时仍不伪造「没读文件」。
+
+**本轮改动**：
+- `hosts/desktop/main.js`：`bitbot:msg:regenerate` 记录用户消息下标 `promptIdx`；按 `turnBotIdForSession` 判断 `local_agent` 后调用 `runDmTurn`（历史只取该用户消息之前），否则保持 `runner.runTurn`；回存时同步写入 `evidence` 与 `artifacts`。
+- `hosts/shared/local_agent/chat.js`：返回 `local_agent.worklog`（最多 24 条），并让消息 evidence 包含工作步骤。
+- `hosts/shared/turn_evidence.js`：把 `local_agent.worklog` 每步归一为 `kind:"local_agent_step"`（detail = 工具名 · 状态 · 摘要）；外援回合只有在既无 host_results 又无 worklog 时才返回 `null`。
+- `hosts/desktop/app_main.js` + `hosts/desktop/i18n_dict.js`：补 `local_agent_step → evidenceKindStep`（工具步骤 / 工具步驟 / Tool steps）三语。
+- 门禁：`prove_local_agent_chat.js` 增至 24 项（工作日志返回、步骤进入 evidence、仅步骤有依据）；`e2e_desktop_local_agent_dm.mjs` 增至 16 项，新增点击助手气泡「重新生成」→ 再次真 spawn Pi（身份+历史+当前任务 prompt 正确）→ 新消息仍带 fs_write + 工作步骤 evidence 与文件产物。
+
+**验证**：
+- `prove_local_agent_chat.js` 24/0；`prove_local_agent_room.js` 37/0；`prove_local_agent_model_bridge.js` 36/0；`prove_local_agent_bot.js` 32/0；`prove_local_agent_runner.js` 32/0；`prove_m52b_artifact_persist.js` 17/0；`prove_runtime_parity.js` 15/0；`verify_ui.js` 4/4（已知基线红 AH-05）。
+- `e2e_desktop_local_agent_dm.mjs` → PASS=16 FAIL=0：两轮单聊、reload、重新生成、工作步骤依据与文件产物全部通过，真实 `data/desktop` 逐字节未变。
+
+**下一步**：
+- 外援工作过程/审批/文件 diff 完整 UI（群聊与单聊都能展开逐条工具与 diff）；真实上游模型端到端（需可用账号/网络）；需求台分工；`cursor-agent` / 豆包无本地 headless CLI。
