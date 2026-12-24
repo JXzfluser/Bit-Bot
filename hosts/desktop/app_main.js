@@ -20425,6 +20425,14 @@
           "  ·  " + wavegT("caBuiltinPerms") + plainPerms +
           (rsSum ? "  ·  " + wavegT("caRoutineLabel") + rsSum : "");
         info.append(name, meta);
+        if (window.__bitbotPluginTools && typeof window.__bitbotPluginTools.render === "function") {
+          const toolsPanel = window.__bitbotPluginTools.render(p, {
+            t: typeof t === "function" ? t : wavegT,
+            onChanged: () => { refreshLocalPlugins(); },
+            onError: (msg) => { caLocalMsg(msg || wavegT("caToolToggleFailed")); },
+          });
+          if (toolsPanel) info.appendChild(toolsPanel);
+        }
         const actions = document.createElement("div");
         actions.style.display = "flex";
         actions.style.gap = "6px";

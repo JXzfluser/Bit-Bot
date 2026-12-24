@@ -390,6 +390,7 @@ contextBridge.exposeInMainWorld("bitbot", {
       grant: (payload) => invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
       enable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
       disable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
+      setTool: (payload) => invoke("bitbot:plugins", Object.assign({ op: "tool" }, payload || {})),
       uninstall: (payload) => invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
       audit: (limit) => invoke("bitbot:plugins", { op: "audit", limit: limit || 20 }),
       pick: () => invoke("bitbot:plugins:pick"),

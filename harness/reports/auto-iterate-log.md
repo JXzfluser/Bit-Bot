@@ -11256,3 +11256,24 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `prove_agent_loop_product_wire.js` → 52/0。
 
 **下一步**：插件面板展示 tools[] 与按工具开关（P0 插件能力面 UI）；或推进 I5 真实内容端到端。
+
+
+---
+
+### 第 321 轮：插件工具清单与按工具开关（P0.1 插件能力面 UI 闭环）
+
+**三行结论**：本地插件包面板现在直接展示每个插件 `tools[]` 提供的工具（名称、说明、HTTP/MCP 标注或「未绑定执行器」），并支持逐个开关；开关状态持久化到 `install.json.disabled_tools`，关闭后模型 `tools[]` schema 与 `exec_tool` 运行时都立即过滤，且每次切换写 `tool_toggle` 审计。依赖/错误态有禁用原因与失败提示，三语文案齐。
+
+**改动**：
+- 后端：`plugin_manifest.js` 增 `setToolEnabled` 与 `disabled_tools`、`listPlugins` 返回工具 `enabled/executable/transport`；`plugin_tool_runtime.js` 过滤禁用工具；`ipc/plugins.js` 增 `op:"tool"`；`preload.js` 增 `manifest.setTool`。
+- UI：新增 `hosts/desktop/features/plugin_tools_panel.js` + `.css`（Sand token/hairline/胶囊开关）；`features/index.js` import；`index.html` 加 CSS 并升 `?v=`；`app_main.js` 的 `renderLocalPlugins()` 挂载工具面板；`i18n_dict.js` 补 zh-CN/zh-TW/en 文案。
+- 门禁：`prove_plugin_manifest.js` 增 T65–T71；新增 `scripts/prove_plugin_tools_panel.js` P1–P7。
+
+**验证**：
+- `node scripts/prove_plugin_manifest.js` → pass=71 fail=0（T65–T71：列表状态、关闭即不可见且不可执行、重开恢复、未知工具拒绝、`tool_toggle` 审计、MCP 工具同样生效）。
+- `node scripts/prove_plugin_tools_panel.js` → pass=7 fail=0（渲染两行、开关态、未绑定执行器禁用、点击落库、失败提示）。
+- `node scripts/prove_plugin_tool_e2e.mjs` → 10/0；`node scripts/prove_agent_loop_product_wire.js` → 52/0；`moon test` → 461/461。
+- `audit_style.js` 新 CSS 0 violation；`verify_ui.js` 4/4（唯一已知红 AH-05 未上调基线）。
+- 未做：本次未起 Electron 真机截图，仅静态 + DOM 桩 + 三语契约门禁；真机面板视觉效果待下次启动复核。
+
+**下一步**：P0.1 插件工具面（模型真实调用 + MCP 映射 + 按工具开关）已闭环；下轮转向 I5「用真实数据跑通一周端到端到待发」或插件 Capability Catalog 统一入口。

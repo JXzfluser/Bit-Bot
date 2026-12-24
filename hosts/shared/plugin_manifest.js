@@ -264,6 +264,7 @@ function installPlugin(dataRoot, sourceDir, opts) {
     installed_at: nowIso(),
     enabled: false,
     granted: [],
+    disabled_tools: [],
     manifest: m,
   };
   writeRecord(dataRoot, record);
@@ -325,6 +326,10 @@ function readRecord(dataRoot, id) {
   return rec;
 }
 
+function disabledToolsOf(rec) {
+  return Array.isArray(rec && rec.disabled_tools) ? rec.disabled_tools.map(String) : [];
+}
+
 function listPlugins(dataRoot) {
   const root = path.join(String(dataRoot || "."), "plugins");
   if (!fs.existsSync(root)) return { ok: true, plugins: [] };
@@ -333,6 +338,9 @@ function listPlugins(dataRoot) {
     if (!ent.isDirectory()) continue;
     const rec = readRecord(dataRoot, ent.name);
     if (rec) {
+      const disabled = new Set(disabledToolsOf(rec));
+      const handlers = Array.isArray(rec.manifest.toolHandlers) ? rec.manifest.toolHandlers : [];
+      const byTool = new Map(handlers.map((h) => [h && h.name, h && h.handler]));
       out.push({
         id: rec.id,
         name: rec.manifest.name,
@@ -341,14 +349,35 @@ function listPlugins(dataRoot) {
         enabled: rec.enabled,
         granted: rec.granted,
         permissions: rec.manifest.permissions,
-        tools: pluginTools.summarizeTools(rec.manifest.tools).map((t) => Object.assign(t, {
-          executable: (rec.manifest.toolHandlers || []).some((h) => h.name === t.name),
-        })),
+        tools: pluginTools.summarizeTools(rec.manifest.tools).map((t) => {
+          const h = byTool.get(t.name);
+          return Object.assign(t, {
+            executable: Boolean(h && (h.type === "http" || h.type === "mcp")),
+            transport: h && (h.type === "http" || h.type === "mcp") ? h.type : "",
+            enabled: !disabled.has(t.name),
+          });
+        }),
         assistant: rec.manifest.assistant || null,
       });
     }
   }
   return { ok: true, plugins: out.sort((a, b) => a.id.localeCompare(b.id)) };
+}
+
+/** 按工具单独开关：只写 install.json 的 disabled_tools，不改插件级 enabled/授权。 */
+function setToolEnabled(dataRoot, id, tool, enabled) {
+  const rec = readRecord(dataRoot, id);
+  const name = String(tool || "").trim();
+  if (!rec) return { ok: false, error: "plugin_not_found" };
+  const tools = pluginTools.summarizeTools(rec.manifest.tools || []);
+  if (!tools.some((t) => t.name === name)) return { ok: false, error: "tool_not_found", tool: name };
+  const disabled = new Set(disabledToolsOf(rec));
+  if (enabled) disabled.delete(name);
+  else disabled.add(name);
+  rec.disabled_tools = Array.from(disabled).sort();
+  writeRecord(dataRoot, rec);
+  writeAudit(dataRoot, { action: "tool_toggle", id: rec.id, name: rec.manifest.name, tool: name, enabled: Boolean(enabled), ok: true });
+  return { ok: true, id: rec.id, tool: name, enabled: Boolean(enabled), disabled_tools: rec.disabled_tools };
 }
 
 function grantPermissions(dataRoot, id, permissions) {
@@ -399,6 +428,7 @@ module.exports = {
   parseManifest,
   installPlugin,
   listPlugins,
+  setToolEnabled,
   grantPermissions,
   setEnabled,
   uninstallPlugin,

@@ -35,3 +35,4 @@ import "./botark_image_lightbox.js";
 import "./space_sync.js";
 import "./session_recent.js";
 import "./platform_chrome.js";
+import "./plugin_tools_panel.js";

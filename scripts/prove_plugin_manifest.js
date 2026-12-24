@@ -213,7 +213,7 @@ async function main() {
   pm.setEnabled(dataRoot3, "com.example.webtool", false);
   const offExec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
   check(rt.listActiveTools(dataRoot3).tools.length === 0 && offExec.handled === false, "T48 禁用后工具立即不可见且不可执行", JSON.stringify(offExec));
-  await new Promise((resolve) => server.close(resolve));
+  // server 保持到文件末尾，供按工具开关测试复用。
 
   // T49-T58: MCP stdio 工具映射（mcpServers + tools[].handler.type=mcp）。
   const mcpx_mcpTool = (name, extra) => Object.assign({ type: "function", function: { name, description: name, parameters: { type: "object", properties: { text: { type: "string" } } } }, handler: { type: "mcp", server: "mock", tool: name, timeout_ms: 5000 } }, extra || {});
@@ -292,6 +292,35 @@ async function main() {
   const mcpx_mcpOff = await rt.execute(mcpx_dataRoot4, "echo_tool", { text: "x" });
   check(rt.listActiveTools(mcpx_dataRoot4).tools.length === 0 && mcpx_mcpOff.handled === false, "T64 禁用后 MCP 工具立即不可见且不可执行", JSON.stringify(mcpx_mcpOff));
 
+  // T65-T70: 按工具单独开关（install.json disabled_tools + active 过滤 + 列表状态 + 审计）。
+  pm.setEnabled(dataRoot3, "com.example.webtool", true);
+  const lt0 = pm.listPlugins(dataRoot3).plugins.find((p) => p.id === "com.example.webtool");
+  check(lt0 && lt0.tools && lt0.tools[0].enabled === true && lt0.tools[0].transport === "http", "T65 listPlugins 返回工具 enabled/transport", JSON.stringify(lt0 && lt0.tools));
+
+  const offTool = pm.setToolEnabled(dataRoot3, "com.example.webtool", "get_weather", false);
+  const lt1 = pm.listPlugins(dataRoot3).plugins.find((p) => p.id === "com.example.webtool");
+  check(offTool.ok && lt1.tools[0].enabled === false && rt.listActiveTools(dataRoot3).tools.length === 0, "T66 关闭单个工具后 active 目录立即排除它", JSON.stringify({ offTool, tools: lt1.tools }));
+  const offToolExec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
+  check(offToolExec.handled === false, "T67 已关闭工具即使模型伪造调用也不执行", JSON.stringify(offToolExec));
+
+  const onTool = pm.setToolEnabled(dataRoot3, "com.example.webtool", "get_weather", true);
+  const onToolExec = await rt.execute(dataRoot3, "get_weather", { city: "深圳" });
+  const onToolJson = JSON.parse(onToolExec.output || "{}");
+  check(onTool.ok && rt.listActiveTools(dataRoot3).tools.length === 1 && onToolJson.ok === true && /sunny/.test(onToolJson.body), "T68 重新打开工具后恢复可见与执行", JSON.stringify({ onTool, onToolExec }));
+
+  const unknownTool = pm.setToolEnabled(dataRoot3, "com.example.webtool", "nope", false);
+  check(!unknownTool.ok && unknownTool.error === "tool_not_found", "T69 不存在的工具名拒绝切换", JSON.stringify(unknownTool));
+
+  const toggleAudit = pm.readAudit(dataRoot3, 30);
+  const toggleEvents = (toggleAudit.events || []).filter((e) => e.action === "tool_toggle" && e.id === "com.example.webtool");
+  check(toggleEvents.length >= 2 && toggleEvents.some((e) => e.tool === "get_weather" && e.enabled === false) && toggleEvents.some((e) => e.tool === "get_weather" && e.enabled === true), "T70 工具开关写 tool_toggle 审计", JSON.stringify(toggleEvents.slice(0, 4)));
+
+  pm.setEnabled(mcpx_dataRoot4, "com.example.mcptool", true);
+  pm.setToolEnabled(mcpx_dataRoot4, "com.example.mcptool", "echo_tool", false);
+  const mcpDisabled = rt.listActiveTools(mcpx_dataRoot4).tools.map((r) => r.name);
+  check(!mcpDisabled.includes("echo_tool") && mcpDisabled.includes("fail_tool"), "T71 按工具开关同样作用于 MCP 映射工具", JSON.stringify(mcpDisabled));
+
+  await new Promise((resolve) => server.close(resolve));
   console.log("prove_plugin_manifest pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

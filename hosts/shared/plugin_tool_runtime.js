@@ -50,9 +50,11 @@ function listActiveTools(dataRoot) {
     const handlers = Array.isArray(m.toolHandlers) ? m.toolHandlers : [];
     const servers = Array.isArray(m.mcpServers) ? m.mcpServers : [];
     const byName = new Map(handlers.map((h) => [h && h.name, h && h.handler]));
+    const disabled = new Set(Array.isArray(rec.disabled_tools) ? rec.disabled_tools.map(String) : []);
     for (const tool of tools) {
       const fn = tool && tool.function;
       if (!fn || tool.type !== "function") continue;
+      if (disabled.has(fn.name)) continue;
       const handler = byName.get(fn.name);
       if (!handler) continue;
       let mcpServer = null;

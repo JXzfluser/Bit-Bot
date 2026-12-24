@@ -40,6 +40,7 @@ ipcMain.handle("bitbot:plugins", async (_e, payload) => {
     if (op === "grant") return pluginManifest.grantPermissions(DATA_ROOT, p.id, p.permissions || []);
     if (op === "enable") return pluginManifest.setEnabled(DATA_ROOT, p.id, true);
     if (op === "disable") return pluginManifest.setEnabled(DATA_ROOT, p.id, false);
+    if (op === "tool") return pluginManifest.setToolEnabled(DATA_ROOT, p.id, p.tool, p.enabled !== false);
     if (op === "uninstall") return pluginManifest.uninstallPlugin(DATA_ROOT, p.id);
     if (op === "audit") return pluginManifest.readAudit(DATA_ROOT, Number(p.limit) || 20);
     return { ok: false, error: "unknown_plugin_op", op };

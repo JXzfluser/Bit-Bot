@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="./features/botark_chat_row.css?v=20261223b"/>
   <link rel="stylesheet" href="./features/space_sync.css?v=20261227b"/>
 <link rel="stylesheet" href="./features/platform_chrome.css?v=20261221a"/>
+<link rel="stylesheet" href="./features/plugin_tools_panel.css?v=20261224a"/>
 </head>
 <body class="grok-ui">
   <!-- 【批次 14】域导航栏（最左一条窄栏）。
@@ -2468,7 +2469,7 @@
   </script>
   <!-- 第 151 轮（ADR 0016 P1）：原内联在这里的 ~25,900 行主脚本已外移到 app_main.js。
        同位置同步经典脚本，求值顺序 / 全局作用域 / DOM 可见性与内联一致。 -->
-  <script src="./app_main.js?v=20261222c"></script>
+  <script src="./app_main.js?v=20261224a"></script>
   <!-- G-28 #12：命令回执。控制命令不进消息流，但「生效了」必须看得见 ——
        回执落在这里，一行胶囊，2.6s 自己走（失败 4.6s）。 -->
   <div id="cmd-toast" class="cmd-toast" role="status" aria-live="polite" hidden></div>
@@ -2482,7 +2483,7 @@
   <!-- 第 152 轮（模块化）：原内联在页面里的三个功能块 —— 需求台视图 / 对话需求卡 / 恢复提示条 ——
        拆成 features/ 下的原生 ESM 模块，统一由 features/index.js import。
        以后新增界面功能：加一个 features/<name>.js + 在 index.js 里加一行 import，不再改 index.html。 -->
-  <script type="module" src="./features/index.js?v=20261223b"></script>
+  <script type="module" src="./features/index.js?v=20261224a"></script>
   <script src="./ui_v16.js?v=20261205c"></script>
 
 <!-- ── 需求台面板 ────────────────────────────────────────────────
