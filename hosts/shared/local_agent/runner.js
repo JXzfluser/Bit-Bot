@@ -92,7 +92,12 @@ async function runLocalAgent({ record, prompt, ctx, adapter, timeoutMs, spec: sp
   const liveEvents = [];
   const baseCtx = Object.assign({}, ctx || {}, {
     timeoutMs: deadline,
-    onEvent: (ev) => { if (ev && liveEvents.length < 2000) liveEvents.push(ev); },
+    onEvent: (ev) => {
+      if (ev && liveEvents.length < 2000) liveEvents.push(ev);
+      /* 第 339 轮：调用方也可以实时收事件（渲染层「跑着就能看见步骤」）。
+         推送失败一律吞掉 —— 展示链路不能反过来打断执行。 */
+      if (typeof (ctx && ctx.onEvent) === "function") { try { ctx.onEvent(ev); } catch (_) { /* ignore */ } }
+    },
   });
   let adapterResult;
   try {

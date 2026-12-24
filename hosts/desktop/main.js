@@ -3341,7 +3341,7 @@ ipcMain.handle("bitbot:turn", async (_event, text, opts = {}) => {
     } catch (_) { /* 前缀失败不拦回合 */ }
     let result;
     try {
-      result = await (localAgentChat.isLocalAgent(surface, botId) ? localAgentChat.runDmTurn({ surface, botId, sessionId, text: String(text || ""), history: (() => { try { const g = sessions.get(sessionId); return (g && g.session && g.session.messages) || []; } catch (_) { return []; } })(), dataRoot: DATA_ROOT, cancelPromise }) : runner.runTurn(turnText, {
+      result = await (localAgentChat.isLocalAgent(surface, botId) ? localAgentChat.runDmTurn({ surface, botId, sessionId, text: String(text || ""), history: (() => { try { const g = sessions.get(sessionId); return (g && g.session && g.session.messages) || []; } catch (_) { return []; } })(), dataRoot: DATA_ROOT, onEvent: localAgentChat.stepSink(broadcast, sessionId), cancelPromise }) : runner.runTurn(turnText, {
       sessionId,
       machineId: resolveMachineId({ kind: "desktop" }),
       machineKind: "desktop",

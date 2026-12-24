@@ -599,7 +599,31 @@ let win = null;
       return Boolean(b && !b.hidden && b.getClientRects().length);
     }), 20000, 200);
     stopBtn ? ok("慢任务跑起来时输入条出现停止按钮（回合可被打断）") : bad("turn-cancel not visible", "停止按钮没出现");
-    await new Promise((r) => setTimeout(r, 1200)); // 等它先做完第一步再按停止
+    /* 第 339 轮：回合还在跑的时候就要看得见步骤（主流 Agent 的体验）。
+       这里刻意在「按停止之前」取样 —— 回合结束后才有面板不算数。 */
+    const liveView = await waitUntil(() => win.evaluate(() => {
+      const el = document.querySelector("#log .la-live") || document.getElementById("la-live");
+      if (!el) return null;
+      const steps = el.querySelectorAll(".la-step");
+      if (!steps.length) return null;
+      el.scrollIntoView({ block: "nearest" });
+      const r = el.getBoundingClientRect();
+      return {
+        steps: steps.length,
+        first: (steps[0].querySelector(".la-step-name") || steps[0]).textContent || "",
+        x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8),
+        w: Math.min(r.width + 16, 1000), h: Math.min(r.height + 16, 420),
+      };
+    }), 15000, 200);
+    if (!liveView) {
+      bad("回合还在跑时看不到步骤", "没有 #la-live 或里面没有步骤");
+    } else {
+      ok("回合还在跑时就能看见步骤（" + liveView.steps + " 步，首步 " + String(liveView.first).trim() + "）");
+      try {
+        await win.screenshot({ path: path.join(SHOT_DIR, "live-steps.png"), clip: { x: liveView.x, y: liveView.y, width: liveView.w, height: liveView.h } });
+      } catch (_) { /* 截图失败不影响判定 */ }
+    }
+    await new Promise((r) => setTimeout(r, 800)); // 让第一步落稳再按停止
     await win.click("#turn-cancel");
     const stoppedRow = await waitUntil(() => assistantRows().find((m) => m && m.role === "assistant" && String(m.error_code || "") === "cancelled"), 20000, 250);
     if (!stoppedRow) {
@@ -621,6 +645,8 @@ let win = null;
       return Boolean(b && !b.disabled);
     }), 20000, 200);
     stopReady ? ok("停止之后输入条恢复可发送（不用重开窗口）") : bad("composer not ready after stop", "");
+    const liveGone = await waitUntil(() => win.evaluate(() => !document.querySelector("#log .la-live") && !document.getElementById("la-live")), 8000, 200);
+    liveGone ? ok("回合收束后实时块退场（正式面板接手，不留两份步骤）") : bad("live block still mounted", "#la-live 还在");
     const stopShot = await win.evaluate(() => {
       const rows7 = [...document.querySelectorAll("#log .msg.assistant")];
       for (let i = rows7.length - 1; i >= 0; i--) {

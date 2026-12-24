@@ -170,6 +170,7 @@
     var body = el.querySelector(":scope > .body");
     if (!body) return el;
     if (el.dataset) el.dataset.laRun = "1";
+    dropLive(); /* 第 339 轮：正式面板出现了，实时块就该退场（同一轮不要两份步骤） */
 
     var box = node("details", "la-run");
     var sum = node("summary", "la-run-sum");
@@ -309,5 +310,100 @@
     return el;
   }
 
-  window.__localAgentRun = { mount: mount, mountPermission: mountPermission };
+  /* ---------- 第 339 轮：跑着的时候就看得见步骤 ---------- */
+
+  /* 实时块只在「回合还在跑」时存在：Host 每次推一条步骤就刷新它，
+     正式结果一落库（mount 被调用）或回合结束（turn-busy=false）就撤掉。
+     它刻意不是一条对话行：这一轮还没有正文，先造一行假的会污染 transcript。 */
+  var live = { el: null, n: 0, sid: "", steps: [], capped: false };
+
+  function logHost() {
+    return document.getElementById("log") || document.querySelector(".chat-scroll") || null;
+  }
+
+  function dropLive() {
+    if (live.el && live.el.parentNode) live.el.parentNode.removeChild(live.el);
+    live.el = null; live.n = 0; live.sid = ""; live.steps = []; live.capped = false;
+  }
+
+  function renderLive(payload) {
+    var p = payload || {};
+    var sid = String(p.sessionId || "");
+    if (sid && live.sid && sid !== live.sid) dropLive(); /* 换会话了，旧的不能留在新会话里 */
+    if (sid) live.sid = sid;
+    var step = p.step || null;
+    if (!step) return;
+    var n = Number(p.n || 0) || (live.steps.length + 1);
+    live.n = n;
+    step.summary = humanSummary(step.summary);
+    /* 同一个工具「先 pending 后 ok」是**一步**的两端，收在同一行里 ——
+       否则一次 write 会显示成两行，看着像它写了两遍。 */
+    var tail = live.steps[live.steps.length - 1];
+    if (tail && tail.name === step.name && tail.status === step.status && tail.summary === step.summary) return;
+    if (tail && tail.name === step.name && tail.status === "pending" && step.status !== "pending") {
+      tail.status = step.status;
+      if (step.summary) tail.summary = step.summary;
+      renderLiveSteps();
+      return;
+    }
+    live.steps.push(step);
+    if (live.steps.length > 24) live.steps = live.steps.slice(-24);
+
+    live.capped = !!(live.capped || p.capped);
+    renderLiveSteps();
+  }
+
+  /* 摘要给的是「用户看得懂的一句」，不是引擎的原始参数 JSON：
+     write 的 {"path":"a.txt"} 直接摆出来，等于让用户自己解析。 */
+  function humanSummary(raw) {
+    var s = String(raw || "").trim();
+    if (!s || s.charAt(0) !== "{") return s.slice(0, 120);
+    try {
+      var o = JSON.parse(s);
+      var pick = o.path || o.file_path || o.filePath || o.command || o.pattern || o.query || o.url || "";
+      if (pick) return String(pick).slice(0, 120);
+      var keys = Object.keys(o);
+      return keys.length ? String(keys[0]) + "…" : "";
+    } catch (_) {
+      return s.slice(0, 120);
+    }
+  }
+
+  function renderLiveSteps() {
+    var host = logHost();
+    if (!host) return;
+    if (!live.el || !live.el.parentNode) {
+      live.el = node("div", "la-live");
+      host.appendChild(live.el);
+    }
+    var el = live.el;
+    el.textContent = "";
+    var head = node("div", "la-live-head");
+    var ic = node("span", "la-live-ic");
+    ic.innerHTML = icon("code", 14);
+    head.appendChild(ic);
+    head.appendChild(node("span", "la-live-kicker", T("laLiveKicker")));
+    head.appendChild(node("span", "la-live-meta", T("laRunSteps", { n: String(live.steps.length) })));
+    if (live.capped) head.appendChild(node("span", "la-live-more", T("laLiveCapped")));
+    el.appendChild(head);
+    var ol = node("ol", "la-steps");
+    for (var i = 0; i < live.steps.length; i++) ol.appendChild(stepRow(live.steps[i]));
+    el.appendChild(ol);
+    try { el.scrollIntoView({ block: "nearest" }); } catch (_) { /* 老内核不支持就算了 */ }
+  }
+
+  /* 回合结束（含失败/被停）就把实时块撤掉：正式面板或失败卡已经接手说明发生了什么。 */
+  function watchTurnBusy() {
+    if (!window.bitbot || typeof window.bitbot.onTurnBusy !== "function") return;
+    window.bitbot.onTurnBusy(function (p) { if (!(p && p.busy)) dropLive(); });
+  }
+
+  function startLive() {
+    if (!window.bitbot || typeof window.bitbot.onLocalAgentStep !== "function") return;
+    window.bitbot.onLocalAgentStep(renderLive);
+    watchTurnBusy();
+  }
+  startLive();
+
+  window.__localAgentRun = { mount: mount, mountPermission: mountPermission, dropLive: dropLive };
 })();

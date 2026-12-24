@@ -117,7 +117,12 @@ async function runDmTurn(input) {
       dataRoot: i.dataRoot,
       env: process.env,
       cancelPromise: i.cancelPromise,
-      extraCtx: { botId: bot.id, sessionId: String(i.sessionId || "") },
+      extraCtx: {
+        botId: bot.id,
+        sessionId: String(i.sessionId || ""),
+        /* 第 339 轮：调用方传入的实时步骤接收器（main.js 用 stepSink 接到广播）。 */
+        ...(typeof i.onEvent === "function" ? { onEvent: i.onEvent } : {}),
+      },
     });
   } catch (err) {
     execution = {
@@ -213,4 +218,7 @@ module.exports = {
   isLocalAgent,
   buildDmPrompt,
   runDmTurn,
+  /* 第 339 轮：Host 只在这里取一次「步骤 → 广播」的接收器，
+     main.js 不必为此新增一行 require（AH-05 基线）。 */
+  stepSink: require("./live_step").sink,
 };

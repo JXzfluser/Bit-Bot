@@ -674,6 +674,15 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   // KP-02：回合开始/结束的忙闲信号。停止按钮显不显示由它决定 —— 不让渲染层
   // 自己从流式片段里猜（群里根本不走 llm-stream，猜出来的必然是错的）。
+  // 第 339 轮：外援跑着的时候就把步骤推过来（主流 Agent 是边跑边看得见）。
+  // 只推「步骤摘要」（工具名/状态/一行输入输出），不推原始事件、不推文件内容。
+  onLocalAgentStep: (cb) => {
+    const handler = (_e, payload) => {
+      try { cb(payload); } catch (_) { /* ignore */ }
+    };
+    ipcRenderer.on("bitbot:localAgent:step", handler);
+    return () => ipcRenderer.removeListener("bitbot:localAgent:step", handler);
+  },
   onTurnBusy: (cb) => {
     const handler = (_e, payload) => {
       try {

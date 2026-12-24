@@ -11639,3 +11639,11 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **改法**：`room_runtime.js` 的 local agent 失败分支带回 `partialRun`（同一套 `buildRunView`+`fillDiffs` 再 `compactRunView` 收档）与 `partialPerm`，返回 `cancelled`/`local_agent_run`/`local_agent_permission`；`app_main.js` 的 `renderRoomBotReply` 在 `isError` 分支补 `window.__localAgentRun.mount(el, e)`，`why` 文案改用 `error_code`，`roomFailReason` 加 `/cancel|user_stop/ → roomFailStopped`；i18n 三语各 +`roomFailStopped`（现各 3079 键）。
 - **门禁**：`prove_local_agent_room` 加 `fakeClaudeSlow` 与 LR-08 六项 → **43/0**；群 e2e 加停止场景（点 `#turn-cancel` → 等 transcript `bot_reply_error` 且 `error_code==="cancelled"` → 等 DOM `.la-run-stopped`）→ **32/0**，证据 `artifacts/e2e-local-agent-group/room-stop.png`；回归 room 43/0、architecture PASS=22（只剩既有 `runtime_server.js`）、`verify_ui` 4/4。
 - **踩坑**：① transcript 落盘比 DOM 快，直接查「最后一块 `.la-run`」会拿到上一轮成功行 —— 必须等标识元素（`.la-run-stopped`）出现再取行；② `app_main.js` 基线 25700 是硬线（健康检查按 wc+1 计），本轮两次压回 25699。
+
+## 第 339 轮（2026-12-25）：外援「跑着的时候就能看见步骤」
+
+- **问题**（用户原话：「为什么总感觉这个项目跟主流的 agent 体验不一样呢？」）：主流 Agent 一边跑一边把工具步骤刷出来；我们只在这一轮**结束**后才有工作过程面板 —— 跑三分钟，界面三分钟只有一个转圈，看起来像卡死。
+- **改法**：① 新增 `hosts/shared/local_agent/live_step.js`（单条事件 → 一条步骤摘要，复用 `events.aggregate` 的投影，硬上限 `MAX_PUSH=40`，broadcast 失败吞掉）；② `runner.js` 把每个事件同时交给调用方的 `ctx.onEvent`；③ `chat.js` 把 `input.onEvent` 透进 `extraCtx` 并导出 `stepSink`（main.js 因此**零新增行**，AH-05 不动）；④ `main.js` 的 DM 回合接 `localAgentChat.stepSink(broadcast, sessionId)`；⑤ `preload.js` 加 `onLocalAgentStep`；⑥ `features/local_agent_run.js` 画 `#la-live` 实时块（`pending→ok` 收成同一行、摘要里 `{"path":…}` 换成人类可读的文件名、`turn-busy=false` 或正式面板挂上就退场）；⑦ i18n 三语各 +2 键（`laLiveKicker`/`laLiveCapped`，现各 3081 键）；⑧ 新门禁 `prove_local_agent_live.js`（LV-01…LV-06，9/0）登记进 `gate.js`。
+- **门禁**：DM e2e **35/0**（新增两条：回合还没停时 `#la-live` 里已有 2 步、收束后实时块退场），证据 `artifacts/e2e-local-agent-dm/live-steps.png`；chat 24/0、runner 32/0、room 43/0、run_view 31/0、revert 19/0、cancel 16/0、live 9/0、permission 14/0、bot 42/0、model_bridge 36/0、gp143 40/0；`verify_ui` 4/4；架构健康 PASS=22（只剩既有 `runtime_server.js`）。
+- **如实记录的既有红**：群 e2e 的「停止」场景现在 **28/2**（`群回合停止后没有落一条 cancelled 转录` + `room stopped DOM`）。用 `git stash` 把本轮改动全撤掉、在 HEAD 上重跑同样红 —— 说明**不是本轮引入**，是「停止落在路由阶段、还没进 responder 时整回合不留任何一行」的既有缺口；已列为下一轮目标。
+- **踩坑**：`app_main.js` 基线 25700 是硬线（健康检查按 wc+1 计），所以步骤推送的接线全部避开 app_main（改由 feature 模块自己 `onLocalAgentStep`）。
