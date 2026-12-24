@@ -40,10 +40,15 @@ function resolveKernel() {
   return bin;
 }
 
-function makePlugin(dir, manifest) {
+function makePlugin(dir, manifest, extraFiles) {
   fs.mkdirSync(path.join(dir, "skills"), { recursive: true });
   fs.writeFileSync(path.join(dir, "bitbot.plugin.json"), JSON.stringify(manifest, null, 2));
   fs.writeFileSync(path.join(dir, "skills/hello.md"), "# hello");
+  for (const [rel, text] of Object.entries(extraFiles || {})) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  }
 }
 
 function sseTool(name, args, id) {
@@ -78,8 +83,11 @@ async function main() {
     name: "Weather Tool",
     version: "1.0.0",
     description: "P0.1 e2e plugin",
-    permissions: ["fs.read", "network"],
+    permissions: ["fs.read", "network", "mcp"],
     skills: ["skills/hello.md"],
+    mcpServers: {
+      echo: { command: "node", args: ["mcp_server.js"] },
+    },
     tools: [{
       type: "function",
       function: {
@@ -88,12 +96,29 @@ async function main() {
         parameters: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
       },
       handler: { type: "http", url: "http://127.0.0.1:" + pport + "/weather", timeout_ms: 5000 },
+    }, {
+      type: "function",
+      function: {
+        name: "echo_text",
+        description: "通过 MCP server 回显文本",
+        parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+      },
+      handler: { type: "mcp", server: "echo", tool: "echo", timeout_ms: 5000 },
     }],
   };
   const src = path.join(tmp, "src");
-  makePlugin(src, manifest);
+  const mcpServer = [
+    'const readline=require("node:readline");',
+    'const rl=readline.createInterface({input:process.stdin});',
+    'const send=(m)=>process.stdout.write(JSON.stringify(m)+"\\n");',
+    'rl.on("line",(line)=>{let m;try{m=JSON.parse(line)}catch(_){return} if(!m||!m.method)return;',
+    ' if(m.method==="initialize"){send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}},serverInfo:{name:"echo",version:"1"}}});return}',
+    ' if(m.method==="tools/call"){const a=(m.params&&m.params.arguments)||{};send({jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:"echo: "+String(a.text||"")}]}});}',
+    '});',
+  ].join("\n");
+  makePlugin(src, manifest, { "mcp_server.js": mcpServer });
   const inst = pm.installPlugin(dataRoot, src);
-  pm.grantPermissions(dataRoot, manifest.id, ["fs.read", "network"]);
+  pm.grantPermissions(dataRoot, manifest.id, ["fs.read", "network", "mcp"]);
   pm.setEnabled(dataRoot, manifest.id, true);
   check(inst.ok, "E1 插件安装成功", JSON.stringify(inst));
 
@@ -107,10 +132,17 @@ async function main() {
       posts.push(parsed);
       const msgs = Array.isArray(parsed.messages) ? parsed.messages : [];
       const lastUser = [...msgs].reverse().find((m) => m && m.role === "user");
-      const toolMsg = msgs.find((m) => m && m.role === "tool");
-      const wantTool = String((lastUser && lastUser.content) || "").includes("PLUGIN-E2E");
+      const lastUserText = String((lastUser && lastUser.content) || "");
+      const toolMsg = [...msgs].reverse().find((m) => m && m.role === "tool");
+      const wantMcp = lastUserText.includes("MCP-E2E");
+      const wantTool = lastUserText.includes("PLUGIN-E2E");
       let chunk;
-      if (wantTool && !toolMsg) {
+      if (wantMcp && !toolMsg) {
+        chunk = sseTool("echo_text", JSON.stringify({ text: "mcp-through-turn" }), "call_mcp_1");
+      } else if (wantMcp && toolMsg) {
+        const got = String(toolMsg.content || "").includes("echo: mcp-through-turn");
+        chunk = sseText(got ? "MCP 插件返回：mcp-through-turn（MCP-OK）" : "没有拿到 MCP 结果");
+      } else if (wantTool && !toolMsg) {
         chunk = sseTool("get_weather", JSON.stringify({ city: "深圳" }), "call_plugin_1");
       } else if (wantTool && toolMsg) {
         const hasPlugin = String(toolMsg.content || "").includes("PLUGIN-" + RUN);
@@ -149,7 +181,22 @@ async function main() {
   const finalText = ((turn && turn.messages) || []).filter((m) => m && m.role === "assistant").map((m) => String(m.text || "")).join("\n");
   check(turn && turn.ok && finalText.includes("PLUGIN-OK"), "E5 模型拿到插件结果并输出最终回复", String(finalText || (turn && turn.error)));
 
-  // 反向：禁用后同一回合不应看到 get_weather，调用被拒。
+  // MCP 工具：同一插件第二工具经 stdio MCP server 执行并回填。
+  const beforeMcp = posts.length;
+  const mcpTurn = await runner.runTurn("MCP-E2E 用 MCP 工具回显 mcp-through-turn", {
+    sessionId: "plugin-mcp-e2e-" + RUN, turnId: "e2e-mcp-1", timeoutMs: 180000,
+  });
+  const mcpPosts = posts.slice(beforeMcp);
+  const mcpNames = (Array.isArray(mcpPosts[0] && mcpPosts[0].tools) ? mcpPosts[0].tools : []).map((t) => (t && (t.name || (t.function && t.function.name))) || "");
+  check(mcpNames.includes("echo_text"), "E8 模型请求 tools[] 含 MCP 映射工具 echo_text", JSON.stringify(mcpNames));
+  const mcpSecond = (mcpPosts[1] && mcpPosts[1].messages) || [];
+  const mcpToolMsg = mcpSecond.find((m) => m && m.role === "tool");
+  check(Boolean(mcpToolMsg) && String(mcpToolMsg.content || "").includes("echo: mcp-through-turn"),
+    "E9 MCP tools/call 结果经 wire 回填给模型", JSON.stringify(mcpToolMsg && mcpToolMsg.content));
+  const mcpFinal = ((mcpTurn && mcpTurn.messages) || []).filter((m) => m && m.role === "assistant").map((m) => String(m.text || "")).join("\n");
+  check(mcpTurn && mcpTurn.ok && mcpFinal.includes("MCP-OK"), "E10 模型拿到 MCP 结果并输出最终回复", String(mcpFinal || (mcpTurn && mcpTurn.error)));
+
+  // 反向：禁用后同一回合不应看到 get_weather / echo_text，调用被拒。
   pm.setEnabled(dataRoot, manifest.id, false);
   const before = posts.length;
   const offTurn = await runner.runTurn("PLUGIN-E2E 再查一次", {
@@ -157,7 +204,7 @@ async function main() {
   });
   const offPosts = posts.slice(before);
   const offNames = (Array.isArray(offPosts[0] && offPosts[0].tools) ? offPosts[0].tools : []).map((t) => (t && (t.name || (t.function && t.function.name))) || "");
-  check(!offNames.includes("get_weather"), "E6 禁用插件后模型 tools[] 不再包含 get_weather", JSON.stringify(offNames));
+  check(!offNames.includes("get_weather") && !offNames.includes("echo_text"), "E6 禁用插件后模型 tools[] 不再包含 get_weather / echo_text", JSON.stringify(offNames));
   check(offTurn && offTurn.ok, "E7 插件禁用不拖垮普通回合", offTurn && offTurn.error);
 
   await new Promise((r) => llm.close(r));

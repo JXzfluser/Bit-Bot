@@ -61,11 +61,26 @@ function normalizeTool(raw) {
   return { ok: true, tool: out };
 }
 
-/** 校验插件工具的 HTTP 执行器；只允许 POST，URL 必须 https 或本机回环 http。 */
+/**
+ * 校验插件工具执行器：
+ *   - http：只允许 POST，URL 必须 https 或本机回环 http；
+ *   - mcp：映射到插件 mcpServers 里的一台 stdio MCP server 的一个工具。
+ */
 function normalizeHandler(raw, name) {
   if (raw == null) return { ok: true, handler: null };
   if (!isPlainObject(raw)) return { ok: false, error: "bad_tool_handler", name };
   const type = String(raw.type || "").trim().toLowerCase();
+  if (type === "mcp") {
+    const server = String(raw.server || "").trim();
+    if (!/^[A-Za-z0-9._-]{1,60}$/.test(server)) return { ok: false, error: "bad_mcp_handler_server", name };
+    const remoteTool = String(raw.tool == null ? name : raw.tool).trim();
+    if (!/^[A-Za-z0-9_.:/-]{1,128}$/.test(remoteTool)) return { ok: false, error: "bad_mcp_handler_tool", name };
+    const timeoutMs = raw.timeout_ms == null ? 20000 : Number(raw.timeout_ms);
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) {
+      return { ok: false, error: "bad_tool_handler_timeout", name };
+    }
+    return { ok: true, handler: { type: "mcp", server, tool: remoteTool, timeout_ms: Math.round(timeoutMs) } };
+  }
   if (type !== "http") return { ok: false, error: "unsupported_tool_handler_type", name, type };
   const url = String(raw.url || "").trim();
   let parsed;

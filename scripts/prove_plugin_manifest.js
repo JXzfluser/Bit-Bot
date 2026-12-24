@@ -215,6 +215,83 @@ async function main() {
   check(rt.listActiveTools(dataRoot3).tools.length === 0 && offExec.handled === false, "T48 禁用后工具立即不可见且不可执行", JSON.stringify(offExec));
   await new Promise((resolve) => server.close(resolve));
 
+  // T49-T58: MCP stdio 工具映射（mcpServers + tools[].handler.type=mcp）。
+  const mcpx_mcpTool = (name, extra) => Object.assign({ type: "function", function: { name, description: name, parameters: { type: "object", properties: { text: { type: "string" } } } }, handler: { type: "mcp", server: "mock", tool: name, timeout_ms: 5000 } }, extra || {});
+  const mcpx_mcpBase = (extra) => base(Object.assign({ id: "com.example.mcptool", permissions: ["fs.read", "mcp"], mcpServers: { mock: { command: "node", args: ["server.js"] } }, tools: [mcpx_mcpTool("echo_tool")] }, extra || {}));
+
+  const mcpx_mcpNoPerm = pm.parseManifest(base({ id: "com.example.mcptool", mcpServers: { mock: { command: "node", args: ["server.js"] } } }), { root });
+  check(!mcpx_mcpNoPerm.ok && mcpx_mcpNoPerm.error === "mcp_requires_permission", "T49 声明 mcpServers 必须申请 mcp 权限", JSON.stringify(mcpx_mcpNoPerm));
+
+  const mcpx_mcpToolNoPerm = pm.parseManifest(base({ id: "com.example.mcptool", tools: [mcpx_mcpTool("echo_tool")] }), { root });
+  check(!mcpx_mcpToolNoPerm.ok && (mcpx_mcpToolNoPerm.error === "tool_requires_mcp" || mcpx_mcpToolNoPerm.error === "mcp_requires_permission"), "T50 mcp handler 未授权被拒绝", JSON.stringify(mcpx_mcpToolNoPerm));
+
+  const mcpx_mcpServerMissing = pm.parseManifest(base({ id: "com.example.mcptool", permissions: ["fs.read", "mcp"], tools: [mcpx_mcpTool("echo_tool")] }), { root });
+  check(!mcpx_mcpServerMissing.ok && mcpx_mcpServerMissing.error === "unknown_mcp_server", "T51 mcp handler 指向未声明 server 被拒绝", JSON.stringify(mcpx_mcpServerMissing));
+
+  const mcpx_mcpWrongServer = pm.parseManifest(mcpx_mcpBase({ tools: [mcpx_mcpTool("echo_tool", { handler: { type: "mcp", server: "nope", tool: "echo" } })] }), { root });
+  check(!mcpx_mcpWrongServer.ok && mcpx_mcpWrongServer.error === "unknown_mcp_server", "T52 mcp handler server 必须在 mcpServers 中声明", JSON.stringify(mcpx_mcpWrongServer));
+
+  const mcpx_mcpOk = pm.parseManifest(mcpx_mcpBase(), { root });
+  check(mcpx_mcpOk.ok && mcpx_mcpOk.manifest.mcpServers[0].name === "mock" && mcpx_mcpOk.manifest.toolHandlers[0].handler.type === "mcp" && mcpx_mcpOk.manifest.toolHandlers[0].handler.server === "mock", "T53 合法 mcp handler 归一化并保留 server 映射", JSON.stringify(mcpx_mcpOk).slice(0, 300));
+
+  const mcpx_dataRoot4 = path.join(root, "data4");
+  const mcpx_src5 = path.join(root, "mcpx_src5");
+  const mcpx_mockMcp = [
+    'const readline=require("node:readline");',
+    'const rl=readline.createInterface({input:process.stdin});',
+    'const send=(m)=>process.stdout.write(JSON.stringify(m)+"\\n");',
+    'rl.on("line",(line)=>{let m;try{m=JSON.parse(line)}catch(_){return} if(!m||!m.method)return;',
+    ' if(m.method==="initialize"){send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}},serverInfo:{name:"mock",version:"1"}}});return}',
+    ' if(m.method==="tools/call"){const name=m.params&&m.params.name;const a=(m.params&&m.params.arguments)||{};',
+    '  if(name==="echo_tool"){send({jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:"mcp-echo:"+String(a.text||"")}]}});return}',
+    '  if(name==="fail_tool"){send({jsonrpc:"2.0",id:m.id,result:{isError:true,content:[{type:"text",text:"boom"}]}});return}',
+    '  if(name==="slow_tool"){setTimeout(()=>send({jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:"late"}]}}),1500);return}',
+    '  if(name==="crash_tool"){process.exit(2)}',
+    ' }});',
+  ].join("\n");
+  const mcpx_tools5 = [
+    mcpx_mcpTool("echo_tool"),
+    mcpx_mcpTool("fail_tool"),
+    mcpx_mcpTool("slow_tool", { handler: { type: "mcp", server: "mock", tool: "slow_tool", timeout_ms: 1000 } }),
+    mcpx_mcpTool("crash_tool"),
+  ];
+  makePlugin(mcpx_src5, mcpx_mcpBase({ tools: mcpx_tools5 }), { "skills/hello.md": "# hello", "server.js": mcpx_mockMcp });
+  const mcpx_inst5 = pm.installPlugin(mcpx_dataRoot4, mcpx_src5);
+  check(mcpx_inst5.ok, "T54 MCP 工具插件可安装", JSON.stringify(mcpx_inst5).slice(0, 200));
+  check(rt.listActiveTools(mcpx_dataRoot4).tools.length === 0, "T55 MCP 插件未授权启用时工具不可见", JSON.stringify(rt.listActiveTools(mcpx_dataRoot4)));
+  pm.grantPermissions(mcpx_dataRoot4, "com.example.mcptool", ["fs.read", "mcp"]);
+  pm.setEnabled(mcpx_dataRoot4, "com.example.mcptool", true);
+  const mcpx_active4 = rt.listActiveTools(mcpx_dataRoot4);
+  check(mcpx_active4.tools.length === 4 && mcpx_active4.tools.every((r) => r.handler.type === "mcp" && r.mcpServer && r.mcpServer.command === "node"), "T56 授权启用后 MCP 映射工具进入 active 目录", JSON.stringify(mcpx_active4.tools.map((r) => r.name)));
+
+  const mcpx_mcpSeed = rt.seedArgs(mcpx_dataRoot4);
+  check(mcpx_mcpSeed[0] === "--seed-tool" && mcpx_mcpSeed.join(" ").includes("echo_tool::echo_tool::"), "T57 MCP 工具生成 --seed-tool 参数", JSON.stringify(mcpx_mcpSeed).slice(0, 200));
+
+  const mcpx_mcpExec = await rt.execute(mcpx_dataRoot4, "echo_tool", { text: "你好MCP" });
+  const mcpx_mcpJson = JSON.parse(mcpx_mcpExec.output || "{}");
+  check(mcpx_mcpExec.handled && mcpx_mcpJson.ok === true && mcpx_mcpJson.transport === "mcp" && mcpx_mcpJson.status === 200 && mcpx_mcpJson.body === "mcp-echo:你好MCP", "T58 Host 启动 stdio MCP server 并回填 tools/call 结果", JSON.stringify(mcpx_mcpExec));
+
+  const mcpx_mcpWire = await wire.execProductTool({ name: "echo_tool", arguments: JSON.stringify({ text: "经过wire" }) }, { dataRoot: mcpx_dataRoot4 });
+  const mcpx_mcpWireJson = JSON.parse(mcpx_mcpWire.output || "{}");
+  check(mcpx_mcpWireJson.ok === true && mcpx_mcpWireJson.body === "mcp-echo:经过wire", "T59 sub-agent 工具调用经 execProductTool 路由到 MCP server", JSON.stringify(mcpx_mcpWire));
+
+  const mcpx_mcpFail = JSON.parse((await rt.execute(mcpx_dataRoot4, "fail_tool", {})).output || "{}");
+  check(mcpx_mcpFail.ok === false && /boom/.test(mcpx_mcpFail.body || ""), "T60 MCP 工具 isError 如实回给模型", JSON.stringify(mcpx_mcpFail));
+
+  const mcpx_mcpSlow = JSON.parse((await rt.execute(mcpx_dataRoot4, "slow_tool", {})).output || "{}");
+  check(mcpx_mcpSlow.ok === false && mcpx_mcpSlow.error === "mcp_timeout", "T61 MCP 超时被中止并报 mcp_timeout", JSON.stringify(mcpx_mcpSlow));
+
+  const mcpx_mcpCrash = JSON.parse((await rt.execute(mcpx_dataRoot4, "crash_tool", {})).output || "{}");
+  check(mcpx_mcpCrash.ok === false && (mcpx_mcpCrash.error === "mcp_exited" || mcpx_mcpCrash.error === "mcp_protocol_error"), "T62 MCP server 提前退出不挂死回合", JSON.stringify(mcpx_mcpCrash));
+
+  const mcpx_audit4 = pm.readAudit(mcpx_dataRoot4, 50);
+  const mcpx_mcpAudit = (mcpx_audit4.events || []).filter((e) => e.action === "tool_call" && e.id === "com.example.mcptool");
+  check(mcpx_mcpAudit.length >= 5 && mcpx_mcpAudit.some((e) => e.tool === "echo_tool" && e.ok === true) && mcpx_mcpAudit.some((e) => e.tool === "slow_tool" && e.ok === false), "T63 每次 MCP 调用（含失败/超时）写 tool_call 审计", JSON.stringify(mcpx_mcpAudit.slice(0, 6)));
+
+  pm.setEnabled(mcpx_dataRoot4, "com.example.mcptool", false);
+  const mcpx_mcpOff = await rt.execute(mcpx_dataRoot4, "echo_tool", { text: "x" });
+  check(rt.listActiveTools(mcpx_dataRoot4).tools.length === 0 && mcpx_mcpOff.handled === false, "T64 禁用后 MCP 工具立即不可见且不可执行", JSON.stringify(mcpx_mcpOff));
+
   console.log("prove_plugin_manifest pass=" + pass + " fail=" + fail);
   try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}
   process.exit(fail ? 1 : 0);

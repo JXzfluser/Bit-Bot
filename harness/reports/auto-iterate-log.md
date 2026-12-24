@@ -11234,3 +11234,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 门禁：`moon test` 461/0；`prove_plugin_manifest` 48/0；`prove_plugin_tool_e2e` 7/0；`prove_plugin_tool_e2e` 离线 stub 验证禁用即从 schema 消失。
 
 **下一步**：转向 P0 插件能力面剩余项（MCP server 工具映射、插件面板展示工具与按工具开关）；或推进 I5「用真实数据跑通一周端到端并到待发」。
+
+
+---
+
+### 第 320 轮：插件 tools[] 映射 stdio MCP server
+
+**三行结论**：新增 MCP 执行器映射：插件 `tools[].handler = {type:"mcp", server, tool}` 指向自身 `mcpServers` 里的工具；Host 按需起 stdio 子进程完成 `initialize → notifications/initialized → tools/call`，带超时、提前退出、`isError` 与审计处理。`examples/plugins/mcp-echo` 在真实 `workbuddy-cloud` 回合中调用 `echo_text` 成功。
+
+**改动**：
+- `hosts/shared/plugin_tools.js`：`normalizeHandler` 支持 `type:"mcp"`（server 名、远程 tool 名、timeout 1–60s 校验）。
+- `hosts/shared/plugin_manifest.js`：mcp handler 必须申请 `mcp` 权限且 server 必须在 `mcpServers` 声明（`tool_requires_mcp` / `unknown_mcp_server`）。
+- `hosts/shared/plugin_mcp_client.js`（新）：最小 stdio MCP JSON-RPC 客户端（每次调用短进程，关进程/超时/错误兜底）。
+- `hosts/shared/plugin_tool_runtime.js`：active 目录接收 mcp handler；按插件目录为 cwd 启动 server 并回填 `{ok,status,body,transport:"mcp"}`，写 `tool_call` 审计。
+- `examples/plugins/mcp-echo/`：可运行 MCP 示例（manifest + server.js + README）。
+
+**验证**：
+- `node scripts/prove_plugin_manifest.js` → pass=64 fail=0（T49–T64：权限、server 声明、安装/授权/启用、执行、isError、超时、崩溃、审计、禁用）。
+- `node scripts/prove_plugin_tool_e2e.mjs` → pass=10 fail=0（stub 模型两跳：MCP 工具进 schema → wire 执行 → 结果回模型；禁用即消失）。
+- 真实回合：`kernel_ops=[load_policy, load_context, llm_chat, exec_tool, llm_chat, deliver, save_context]`，审计 `tool_call` id=`com.example.mcp-echo` tool=`echo_text` ok=true status=200 ms=34；模型回复工具结果 `echo: MCP真机跑通`。
+- `prove_agent_loop_product_wire.js` → 52/0。
+
+**下一步**：插件面板展示 tools[] 与按工具开关（P0 插件能力面 UI）；或推进 I5 真实内容端到端。

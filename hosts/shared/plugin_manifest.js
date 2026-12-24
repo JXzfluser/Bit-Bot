@@ -130,7 +130,19 @@ function parseManifest(raw, opts) {
   }
   if (hooks.length && !permissions.includes("shell")) return { ok: false, error: "hook_requires_shell" };
   if (mcpServers.length && !permissions.includes("mcp")) return { ok: false, error: "mcp_requires_permission" };
-  if (toolHandlers.length && !permissions.includes("network")) return { ok: false, error: "tool_requires_network" };
+  for (const th of toolHandlers) {
+    const h = th && th.handler;
+    if (!h) continue;
+    if (h.type === "http" && !permissions.includes("network")) {
+      return { ok: false, error: "tool_requires_network", name: th.name };
+    }
+    if (h.type === "mcp") {
+      if (!permissions.includes("mcp")) return { ok: false, error: "tool_requires_mcp", name: th.name };
+      if (!mcpServers.some((s) => s.name === h.server)) {
+        return { ok: false, error: "unknown_mcp_server", name: th.name, server: h.server };
+      }
+    }
+  }
   if ((skills.length || agents.length) && !permissions.includes("fs.read")) {
     return { ok: false, error: "skill_requires_fs_read" };
   }
