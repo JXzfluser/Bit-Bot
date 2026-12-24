@@ -11219,3 +11219,18 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 定时任务：`com.bitbot.goal-tick` 已卸载；本轮全部为手动执行。
 
 **阻塞 / 下一步**：本机 active 模型 `workbuddy-cloud` 返回 429，真实浏览器/桌面对话尚未完成；切到可用 DeepSeek key（或额度恢复）后安装 `examples/plugins/weather-tool` 做一次真机对话，再把 P0.1 收成 done。下一步候选：MCP server 工具映射、插件工具在桌面 UI 的安装/授权/审计展示。
+
+
+---
+
+### 第 319 轮：P0.1 真机闭环（真实模型调用插件并把结果写回）
+
+**三行结论**：`workbuddy-cloud/hy4flash-free` 429 已恢复；把 `examples/plugins/weather-tool` 安装到真实 `data/` 并授权启用后，真实回合跑通 `llm_chat → exec_tool(get_weather) → llm_chat → deliver`，模型复述插件返回「晴（示例数据）」。目标 `g-my1kn0fr-xhxv` 已标记 done。
+
+**证据**：
+- 审计：`tool_call` id=`com.example.weather-tool` tool=`get_weather` ok=true status=200 ms=27。
+- 回合：`agent_loop=true`、`agent_exec=1`、`kernel_ops=[load_policy, load_context, llm_chat, exec_tool, llm_chat, deliver, save_context]`；回复「晴（示例数据）」。
+- 服务：本地示例 handler `127.0.0.1:17891/weather`；插件状态 enabled + granted `fs.read`,`network`。
+- 门禁：`moon test` 461/0；`prove_plugin_manifest` 48/0；`prove_plugin_tool_e2e` 7/0；`prove_plugin_tool_e2e` 离线 stub 验证禁用即从 schema 消失。
+
+**下一步**：转向 P0 插件能力面剩余项（MCP server 工具映射、插件面板展示工具与按工具开关）；或推进 I5「用真实数据跑通一周端到端并到待发」。
