@@ -11170,3 +11170,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `node scripts/prove_llm_provider_catalog.js` → PASS=19 FAIL=0；`prove_llm_model_picker.js` → 10/0；`prove_llm_thinking.js` → 38/0。
 
 **遗留 / 边界**：插件 tools 目前只完成声明与目录可见，尚未接入 Agent 回合 tool catalog 与执行适配器；`docs/ITERATION_DIRECTION.md` 已把它列为 P0.1 验收项。
+
+---
+
+### 第 317 轮：产品迭代目标入 Goal v1（3 条可自动领取的目标）
+
+**三行结论**：新增 `scripts/product_goal_seed.js`，把迭代方向落成 3 条带成功标准、指标、截止日、预算与下一步的目标并写入真实 `data/goals/goals.json`；目标归 `agent-bit` 所有，launchd 每日 09:00 的 `goal_tick --local` 会自动领取；`north_star --write` 已生成含目标区的新周账本。
+
+**目标**：
+- `P0.1：插件 tools 接入 Agent 回合并跑通一次真实调用`（due 2026-12-31，12 轮 / 240 分钟）：从声明校验推进到执行适配器 + tool catalog 注入 + 授权/拒绝门禁。
+- `I5：用真实数据跑通一周端到端并到待发`（due 2027-01-07，20 轮 / 300 分钟）：先补真实选题，再按 Goal 每日推进。
+- `I6：建立 4 周价值基线（待发/已发/人工分钟/返工）`（due 2027-01-21，8 轮 / 120 分钟）：周账本 + 5 条真任务评测场景。
+
+**改动**：
+- `scripts/product_goal_seed.js`（新）：幂等种子（同名跳过），支持 `--dry-run` / `--json`；只种产品工程目标，内容漏斗仍归 `self_drive_day.js`。
+- `scripts/prove_self_drive_seed.js`：新增 B8（临时 data 种 3 条、字段完整、二次执行幂等）。
+- 真实 `data/goals/goals.json`：已写入 3 条 open 目标；`goal_tick --dry-run` 显示 3 条派发 prompt；本机 launchd `com.bitbot.goal-tick` 每日 09:00 自动领取。
+- `harness/reports/north-star-latest.md/.json`：已用 `north_star.js --write` 刷新（含目标区；未提交生成物）。
+
+**验证**：
+- `node scripts/product_goal_seed.js` → 新建 3 条；再次执行全部跳过。
+- `node scripts/prove_self_drive_seed.js` → pass=10 fail=0。
+- `node scripts/goal_tick.js --dry-run` → 3 条目标均有完整推进 prompt；`本次派发 0 条目标`（dry-run 不发）。

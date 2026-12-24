@@ -179,5 +179,22 @@ console.log("Self-drive seed proof");
   try { fs.rmSync(schedTmp, { recursive: true, force: true }); } catch (_) {}
 }
 
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-product-goals-"));
+  const env = Object.assign({}, process.env, { BITBOT_DATA_ROOT: tmp });
+  const script = path.join(REPO, "scripts/product_goal_seed.js");
+  const r1 = spawnSync(process.execPath, [script], { encoding: "utf8", cwd: REPO, env });
+  const r2 = spawnSync(process.execPath, [script], { encoding: "utf8", cwd: REPO, env });
+  const file = path.join(tmp, "goals", "goals.json");
+  const rows = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")).goals || []) : [];
+  const okFields = rows.length === 3 && rows.every((g) => g.owner_bot && g.success && g.due && g.budget && g.budget.turns > 0 && g.next_action);
+  if (r1.status === 0 && r2.status === 0 && okFields && /跳过| = /.test(String(r2.stdout || ""))) {
+    ok("B8 product_goal_seed 种下 3 条产品迭代目标且重复执行幂等");
+  } else {
+    bad("B8", JSON.stringify({ s1: r1.status, s2: r2.status, rows: rows.length, okFields, out: String(r2.stdout || "").slice(0, 300) }));
+  }
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+}
+
 console.log(`prove_self_drive_seed pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);
