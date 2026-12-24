@@ -149,6 +149,7 @@ async function runDmTurn(input) {
   const evidence = turnEvidenceFromResult({ host_results: hostResults });
   const runView = buildRunView({
     engine: spec.engine,
+    cwd: execution.cwd || spec.cwd || "",
     worklog: execution.worklog || [],
     changedFiles: await fillDiffs(execution.cwd || spec.cwd, execution.changedFiles || []),
   });

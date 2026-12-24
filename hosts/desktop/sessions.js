@@ -765,6 +765,8 @@ function createSessionStore(repoRoot, opts = {}) {
         if (steps.length || files.length) {
           row.local_agent_run = {
             engine: String(m.local_agent_run.engine || "").slice(0, 24),
+            /* 第 333 轮：刷新后「撤销这个文件」还得知道在哪个工作目录里撤。 */
+            cwd: String(m.local_agent_run.cwd || "").slice(0, 300),
             steps,
             files,
             stepCount: steps.length,

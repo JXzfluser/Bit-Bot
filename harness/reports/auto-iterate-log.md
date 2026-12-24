@@ -11525,3 +11525,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 证据：`artifacts/e2e-local-agent-dm/perm-card.png`（`有操作被权限挡住了 claude · 当前档位 plan`、`Write perm-0.txt` ×2、`允许并重试`）。
 
 **下一步**：群聊侧也挂这张卡（`room_runtime` 目前只带 `local_agent_run`）；真正的「事前审批」（需要引擎能吐 `permission.request` 并等宿主回执，Claude headless 做不到，得看 Codex/OpenCode 的 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 333 轮：看完 diff 能退 —— 撤销单个文件的改动
+
+**三行结论**：工作过程面板里每个文件现在带一个「撤销」：点一次变「确认撤销？」，再点就**真的回到改动前**（已跟踪的回退到 git HEAD，新文件移走），撤完这一行标成「已撤销」、diff 收起、按钮消失。动手之前一定先备份到 `data/agent-reverts/<时间戳>/`，撤错了还能拿回那一版。三条边界写死在模块里，不交给调用方：只能动这一轮工作目录里的文件（`../`、绝对路径、软链一律拒）、必须先备份成功、只回退到 HEAD（不 reset、不 clean）。
+
+**本轮改动**：
+- `hosts/shared/local_agent/revert.js`（新建）：`revertFile({cwd, path, kind, backupRoot})` + `insideRoot`。按真实路径判定在不在工作区（macOS `/var`↔`/private/var`、软链都过一遍）；备份失败就不撤；`git checkout HEAD -- <rel>` 回退已跟踪文件，HEAD 里没有的按新文件移走；错误码 `outside_cwd / not_a_repo / file_missing / backup_missing / cwd_missing / backup_failed / checkout_failed / remove_failed`。
+- `hosts/desktop/ipc/local_agents.js`：新增 `bitbot:localAgents:revertFile`（备份根固定为 `<dataRoot>/agent-reverts`，不让渲染层指定）。`preload.js` 暴露 `localAgentRevertFile`。
+- `hosts/shared/local_agent/run_view.js` / `chat.js` / `room_runtime.js` / `hosts/desktop/sessions.js`：run view 带 `cwd`（300 字上限），单聊、群聊、落库三处都保留 —— 刷新之后仍能撤。
+- `hosts/desktop/features/local_agent_run.js`：文件行加两段式确认按钮，成功后行内加「已撤销」、去按钮与 diff。**踩坑**：一开始按钮压根没渲染，查下来是 `sessions.appendMessages` 的落库白名单只挑 `engine/steps/files`，`cwd` 在刷新路径上被丢掉；补进白名单后才通。`.css` 配同一套 token（确认态用 `--ark-bad`），版本号升到 `?v=20261224d`。
+- `i18n_dict.js`：三语各 +4 键（`laFileRevert / laFileRevertConfirm / laFileReverted / laFileRevertFail`），现各 3074 键。
+- 门禁：新增 `scripts/prove_local_agent_revert.js`（19 项）并登记 gate；`e2e_desktop_local_agent_dm.mjs` 的工位改成真 git 仓库，末尾新增 5 项真实点击（确认态 → 文件真的消失 → 行标已撤销且不留空壳 → 备份落盘）。
+
+**验证**：
+- `prove_local_agent_revert.js` 19/0（回退 tracked + 备份可取回；新文件移除 + 内容可从备份取；绝对路径/`../`/软链越界全拒且外面文件一字节没动；非 git 目录、文件已不在、无备份目录、目录不存在一律明确报错且不动手）。
+- `e2e_desktop_local_agent_dm.mjs` → PASS=27 FAIL=0；`e2e_desktop_local_agent_group.mjs` → PASS=17 FAIL=0。
+- `prove_local_agent_run_view` 23/0；`chat` 24/0；`room` 37/0；`bot` 32/0；`model_bridge` 36/0；`permission` 14/0；`verify_ui` 4/4；`audit_style` 0 违规；`prove_architecture_health` PASS=22 FAIL=1（唯一红仍是既有 `runtime_server.js 4479 > 4437`，本轮未碰）。AH-12 通道数 193 → 194（新增的 revert 通道）。
+- 证据：`artifacts/e2e-local-agent-dm/revert-row.png`（`新增 dm-e2e-output.txt` 划掉 + 「已撤销」）。
+
+**下一步**：群聊侧同款撤销按钮（数据已带 cwd，只差 UI 权限判断）；真正的事前审批（需引擎 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

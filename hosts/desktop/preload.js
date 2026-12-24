@@ -846,6 +846,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */
   localAgentsProbe: () => invoke("bitbot:localAgents:probe"),
   localAgentsCreate: (payload) => invoke("bitbot:localAgents:createBot", payload || {}),
+  localAgentRevertFile: (payload) => invoke("bitbot:localAgents:revertFile", payload || {}),
   /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
   cockpitRead: () => invoke("bitbot:cockpit:read"),
   cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),

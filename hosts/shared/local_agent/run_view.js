@@ -91,6 +91,8 @@ function buildRunView(input) {
   if (!steps.length && !files.length) return null;
   return {
     engine: str(i.engine, 24),
+    /* 第 333 轮：带上这一轮的工作目录 —— 面板上「撤销这个文件」要知道在哪里撤。 */
+    cwd: str(i.cwd, 300),
     steps,
     files,
     stepCount: steps.length,

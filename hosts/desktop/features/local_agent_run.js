@@ -94,7 +94,55 @@
     return row;
   }
 
-  function fileRow(f) {
+  /* 撤销一个文件（第 333 轮）：看完 diff 能退回去，是主流 Agent 的基本动作。
+     两段式确认（先点「撤销」变「确认撤销」），撤完把这一行标成已撤销、diff 收起。
+     真正动手的是 Host（revert.js 先备份再回退到 HEAD），这里不碰文件系统。 */
+  function revertAction(wrap, f, cwd) {
+    var bar = node("div", "la-file-acts");
+    var btn = node("button", "la-file-revert", T("laFileRevert"));
+    btn.type = "button";
+    var armed = false;
+    var reset = function () { armed = false; btn.textContent = T("laFileRevert"); btn.classList.remove("is-armed"); };
+    btn.addEventListener("click", function (ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      if (btn.disabled) return;
+      if (!armed) {
+        armed = true;
+        btn.textContent = T("laFileRevertConfirm");
+        btn.classList.add("is-armed");
+        setTimeout(function () { if (armed) reset(); }, 4000);
+        return;
+      }
+      reset();
+      btn.disabled = true;
+      var api = window.bitbot && window.bitbot.localAgentRevertFile;
+      if (typeof api !== "function") { btn.disabled = false; return; }
+      api({ cwd: cwd, path: String((f && f.path) || ""), kind: String((f && f.kind) || "edit") }).then(function (r) {
+        if (r && r.ok) {
+          wrap.classList.add("is-reverted");
+          var badge = node("span", "la-file-reverted", T("laFileReverted"));
+          var sum = wrap.querySelector(".la-file-sum") || wrap;
+          sum.appendChild(badge);
+          btn.remove();
+          var diff = wrap.querySelector(".la-diff");
+          if (diff) diff.remove();
+          var more = wrap.querySelector(".la-file-more");
+          if (more) more.remove();
+          return;
+        }
+        btn.disabled = false;
+        var tip = node("span", "la-file-err", String((r && r.message) || T("laFileRevertFail")));
+        bar.appendChild(tip);
+      }).catch(function () {
+        btn.disabled = false;
+        bar.appendChild(node("span", "la-file-err", T("laFileRevertFail")));
+      });
+    });
+    bar.appendChild(btn);
+    return bar;
+  }
+
+  function fileRow(f, cwd) {
     var wrap = node("details", "la-file");
     var sum = node("summary", "la-file-sum");
     var kind = node("span", "la-file-kind", kindLabel(f && f.kind));
@@ -107,6 +155,7 @@
     if (f && f.diff) sum.appendChild(node("span", "la-file-more", T("laRunDiffOpen")));
     wrap.appendChild(sum);
     if (f && f.diff) wrap.appendChild(diffBlock(f.diff));
+    if (cwd) wrap.appendChild(revertAction(wrap, f, cwd));
     return wrap;
   }
 
@@ -143,7 +192,8 @@
     }
     if (files.length) {
       var fl = node("div", "la-files");
-      for (var j = 0; j < files.length; j++) fl.appendChild(fileRow(files[j]));
+      var runCwd = String(run.cwd || "");
+      for (var j = 0; j < files.length; j++) fl.appendChild(fileRow(files[j], runCwd));
       inner.appendChild(fl);
     }
     box.appendChild(inner);

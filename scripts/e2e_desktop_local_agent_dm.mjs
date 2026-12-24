@@ -67,6 +67,16 @@ const GATE = gateIsolatedDataRoot(REPO, "local-agent-dm", {
 const BOTS_PATH = path.join(GATE.filesDir, "bots.json");
 const SESSIONS_PATH = path.join(GATE.filesDir, "sessions.json");
 const WORK_CWD = fs.mkdtempSync(path.join(GATE.root, "local-agent-dm-cwd-"));
+/* 第 333 轮：撤销改动要回退到 git HEAD，所以工位是真仓库。 */
+{
+  const g = (args) => execSync("git " + args, { cwd: WORK_CWD, stdio: "pipe" });
+  g("init -q");
+  g("config user.email e2e@bitbot.local");
+  g("config user.name bitbot-e2e");
+  fs.writeFileSync(path.join(WORK_CWD, "README.md"), "e2e worktree\n", "utf8");
+  g("add -A");
+  g('commit -q -m "e2e init"');
+}
 const FAKE_LOG = path.join(GATE.root, "fake-pi-dm.log");
 const NODE = process.execPath;
 
@@ -500,6 +510,77 @@ let win = null;
     if (panelRect && panelRect.width > 40 && panelRect.height > 40) {
       await win.screenshot({ path: path.join(SHOT_DIR, "pi-dm-run-panel.png"), clip: panelRect });
     }
+    /* 第 333 轮：看完 diff 能退 —— 点两次「撤销」，这一轮新写的文件真的回到改动前。
+       先把界面切回 Pi 外援那个会话（前面为了权限场景切去了 Claude 的 DM）。 */
+    await win.evaluate(async (target) => {
+      try {
+        if (typeof activateSessionById === "function") return await activateSessionById(target);
+        await window.bitbot.sessions.setActive(target);
+        if (typeof loadActiveSessionTranscript === "function") await loadActiveSessionTranscript();
+      } catch (_) { /* 切不动就让下面的断言去暴露 */ }
+    }, sid);
+    await waitUntil(() => win.evaluate(() => (document.getElementById("log") || {}).innerText || "").then((t) => (/dm-e2e-output\.txt/.test(t) ? t : null)), 20000, 300);
+    const outFile = path.join(WORK_CWD, "dm-e2e-output.txt");
+    const hadFile = fs.existsSync(outFile);
+    const dbg = await win.evaluate(() => ({
+      panels: document.querySelectorAll("#log .la-run").length,
+      files: document.querySelectorAll("#log .la-file").length,
+      btns: document.querySelectorAll("#log .la-file-revert").length,
+      fam: typeof activateSessionById,
+      active: (typeof activeSessionId !== "undefined" ? String(activeSessionId) : "?"),
+      text: ((document.getElementById("log") || {}).innerText || "").slice(0, 120),
+    }));
+    if (process.env.E2E_DEBUG === "1") console.log("DBG " + JSON.stringify(dbg));
+    const revertShot = await win.evaluate(() => {
+      const rows5 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows5.length - 1; i >= 0; i--) {
+        const box = rows5[i].querySelector(".body > .la-run");
+        if (!box) continue;
+        box.open = true;
+        const f = box.querySelector(".la-file");
+        if (f) f.open = true;
+        const btn = box.querySelector(".la-file-revert");
+        if (!btn) continue;
+        btn.click();
+        const armed = btn.textContent;
+        btn.click();
+        const r = (f || box).getBoundingClientRect();
+        return { armed, x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 1000), height: Math.min(r.height + 16, 420) };
+      }
+      return null;
+    });
+    revertShot && /确认/.test(revertShot.armed)
+      ? ok("第一次点「撤销」先变成确认态（不会一点就删）")
+      : bad("revert confirm state", JSON.stringify(revertShot && revertShot.armed));
+    const reverted = await waitUntil(() => (!fs.existsSync(outFile) ? true : null), 20000, 200);
+    hadFile && reverted ? ok("撤销后工作区里的新文件真的没了（" + path.basename(outFile) + "）")
+      : bad("file still there after revert", String(fs.existsSync(outFile)));
+    const revertDom = await win.evaluate(() => {
+      const rows6 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows6.length - 1; i >= 0; i--) {
+        const row = rows6[i].querySelector(".body > .la-run .la-file.is-reverted");
+        if (!row) continue;
+        return {
+          badge: (row.querySelector(".la-file-reverted") || {}).textContent || "",
+          hasBtn: Boolean(row.querySelector(".la-file-revert")),
+          hasDiff: Boolean(row.querySelector(".la-diff")),
+        };
+      }
+      return null;
+    });
+    revertDom && /撤销/.test(revertDom.badge) && revertDom.hasBtn === false && revertDom.hasDiff === false
+      ? ok("撤销后这一行标成「已撤销」、按钮与 diff 都收起（不留能再点的空壳）")
+      : bad("reverted row DOM", JSON.stringify(revertDom));
+    if (revertShot && revertShot.width > 40) {
+      await win.screenshot({ path: path.join(SHOT_DIR, "revert-row.png"), clip: revertShot });
+    }
+    const backups = path.join(GATE.dataRoot, "agent-reverts");
+    const backed = fs.existsSync(backups)
+      ? fs.readdirSync(backups).some((d) => fs.existsSync(path.join(backups, d, "dm-e2e-output.txt")))
+      : false;
+    backed ? ok("撤销前的版本进了 data/agent-reverts（撤错了还能拿回）")
+      : bad("revert backup missing", backups);
+
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       bot_id: bot.id,
       session_id: sid,

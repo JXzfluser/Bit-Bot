@@ -48,7 +48,8 @@ function compactRunView(view) {
     diff: String((f && f.diff) || "").slice(0, ROOM_RUN_MAX_DIFF),
   }));
   if (!steps.length && !files.length) return null;
-  return { engine: String(view.engine || ""), steps, files };
+  /* rooms.json 是全群共享的：cwd 也截短，够面板「撤销」定位即可。 */
+  return { engine: String(view.engine || ""), cwd: String(view.cwd || "").slice(0, 300), steps, files };
 }
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
@@ -248,6 +249,7 @@ function createRoomRuntime(o) {
       localAgentRun = compactRunView(
         buildRunView({
           engine: spec.engine,
+          cwd: out.cwd || cwd,
           worklog: out.worklog || [],
           changedFiles: await fillDiffs(out.cwd || cwd, out.changedFiles || []),
         }),

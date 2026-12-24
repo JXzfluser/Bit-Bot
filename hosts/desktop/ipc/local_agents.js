@@ -10,12 +10,32 @@
  * 不执行任务、不读凭据、不联网。执行 / 审批 / 模型注入留到 Phase 1。
  */
 
+const path = require("path");
+
 const localAgentsProbe = require("../../shared/local_agents_probe");
+const localAgentRevert = require("../../shared/local_agent/revert");
 const localAgentBotStore = require("../../shared/local_agent/bot_store");
 const os = require("os");
 
 function register(ctx) {
   const ipcMain = ctx.ipcMain;
+
+  /* 第 333 轮：撤销外援某一轮改动里的一个文件（看完能退）。
+     只管单文件回退到 git HEAD：先备份当前内容，只能动该轮工作目录里的文件。
+     备份落在 data 根下 agent-reverts/<时间戳>/，撤错了还能拿回那一版。 */
+  ipcMain.handle("bitbot:localAgents:revertFile", async (_e, payload) => {
+    const p = payload && typeof payload === "object" ? payload : {};
+    try {
+      return localAgentRevert.revertFile({
+        cwd: p.cwd,
+        path: p.path,
+        kind: p.kind,
+        backupRoot: path.join(String(ctx.dataRoot || ""), "agent-reverts"),
+      });
+    } catch (err) {
+      return { ok: false, error: "revert_failed", message: String((err && err.message) || err) };
+    }
+  });
 
   ipcMain.handle("bitbot:localAgents:probe", async () => {
     try {
