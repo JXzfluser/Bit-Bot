@@ -124,7 +124,7 @@
 - [x] **I4 内核：Goal v1 + 日推进**——目标对象、`goals.*` 读写、`goal` 工具、
   `--agent-loop=1` 强制入口、`scripts/goal_tick.js` 全部落地。真实回合已验证：
   Bot 自己调 `goal list`，发现选题池为空后调 `goal block` 写下证据与卡点，
-  `turns_used` 从 0 → 1。**仍未做**：系统定时未装（需手动/cron 触发）。
+  `turns_used` 从 0 → 1。**已补**：预算硬闸（`turns`/`minutes` 用尽即停派，`goal_tick` 按墙钟记 `minutes_used`）、`goal_tick --local`（免 token 直接拉内核）、`goal_schedule.js`（生成/安装 launchd 或 cron）；**仍未做**：本机计划任务尚未实际启用（未执行 `--load`）。
 - [ ] **I5 应用：一周端到端**——一个 Bot 连续 7 天只靠 `wechat_mp` 与目标状态推进：
   选题 → 稿 → 自审 → 送审 → 排版/封面 → 草稿箱 → 回填 → 周报；人只做发布审批。
 - [ ] **I6 价值：评测与取舍**——4 周基线四列；AE 场景至少 5 条是这类真任务；

@@ -11129,3 +11129,24 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - `node scripts/prove_architecture_health.js` → host_ffi 29465 ≤ 基线 29466；唯一既有红 AH-05 `runtime_server.js 4479>4437`。
 
 **遗留 / 边界**：系统定时（cron/launchd）仍未安装；分钟计量只覆盖 `goal_tick` 自动回合，直接对话里的手动 `goal step` 只计轮次；未做真实 HTTP 回环验证（由 `markTick/recordElapsed` 单测 + dry-run 覆盖）。
+
+---
+
+### 第 315 轮：Goal v1 自动唤醒 — `--local` 免 token 推进 + launchd/cron 计划脚本 + 本机已启用每日 09:00
+
+**三行结论**：把「系统定时未装」从文档缺口变成可运行能力：`goal_tick.js --local` 直接拉起本机内核（不依赖 runtime server / token），`goal_schedule.js` 生成/安装 launchd plist（非 macOS 打印 cron 行）；已在本机写入并 `launchctl bootstrap` 了 `com.bitbot.goal-tick`（每天 09:00，`RunAtLoad=false`），并 `kickstart` 实跑一次得到退出码 0 / 日志「今天没有要推进的目标」。
+
+**改动**：
+- `scripts/goal_tick.js`：新增 `--local`：懒加载 `createTurnRunner`、默认解析 `~/.moon/bin/moon`、`runTurn({sessionId:"goal-<id>", botId, machineKind:"desktop", approved:false})`，`finally` 记分钟、结束 `stopKernel`；无 token 不再阻断本地模式；dry-run / 无目标不加载内核。
+- `scripts/goal_schedule.js`（新）：`--print`（macOS plist / `--format cron`）、`--install`（写 `~/Library/LaunchAgents/com.bitbot.goal-tick.plist`，不主动 load）、`--install --load`（bootstrap）、`--uninstall`；环境变量带 `BITBOT_DATA_ROOT` / `BITBOT_KERNEL_BIN` / `MOON_BIN` / `PATH`，默认每天 09:00（`BITBOT_GOAL_HOUR/MINUTE` 可改）。
+- `scripts/prove_self_drive_seed.js`：新增 B6（`goal_schedule --print` 含 `goal_tick.js --local`）、B7（临时目录 `--install` 写出含 `StartCalendarInterval` 的 plist）。
+- `docs/goal-loop.md` / `docs/ROADMAP.md`：补 `--local` 与计划安装用法；I4 未做项改为「本机计划尚未实际启用」。
+- 本机计划：写入 `~/Library/LaunchAgents/com.bitbot.goal-tick.plist` 并 `bootstrap` 到 `gui/501`；`kickstart` 实跑后 `last exit code=0`。
+
+**验证**：
+- `node scripts/prove_self_drive_seed.js` → pass=9 fail=0。
+- `node scripts/goal_tick.js --local --dry-run` / `node scripts/goal_tick.js --local` → 无目标直接返回。
+- `launchctl print gui/501/com.bitbot.goal-tick` → state exited / runs=1 / last exit code 0；`data/goals/goal-tick.log` → 「今天没有要推进的目标。」
+- `node scripts/prove_architecture_health.js` → 22/1，唯一既有红 AH-05 `runtime_server.js`。
+
+**遗留 / 边界**：本机计划绑定当前沙箱 Node 绝对路径与 `/Users/zfl/Downloads/bitbot/data`；打包态需用 `BITBOT_KERNEL_BIN` 重新 `--install --load`。`--local` 真实回合尚未在带目标的数据上验证。

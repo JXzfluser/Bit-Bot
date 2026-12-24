@@ -151,5 +151,33 @@ console.log("Self-drive seed proof");
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
 }
 
+
+{
+  const schedTmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-goal-schedule-"));
+  const envBase = Object.assign({}, process.env, { BITBOT_DATA_ROOT: schedTmp });
+  const printed = spawnSync(process.execPath, [path.join(REPO, "scripts/goal_schedule.js"), "--print"], {
+    encoding: "utf8", cwd: REPO, env: envBase,
+  });
+  const printedOut = String(printed.stdout || "");
+  const printOk = printed.status === 0 && /goal_tick\.js/.test(printedOut) && /--local/.test(printedOut)
+    && (process.platform !== "darwin" || /com\.bitbot\.goal-tick/.test(printedOut));
+  if (printOk) ok("B6 goal_schedule --print 生成免 token 的每日唤醒计划");
+  else bad("B6", JSON.stringify({ status: printed.status, out: printedOut.slice(0, 400) }));
+
+  if (process.platform === "darwin") {
+    const agentDir = path.join(schedTmp, "agents");
+    const inst = spawnSync(process.execPath, [path.join(REPO, "scripts/goal_schedule.js"), "--install"], {
+      encoding: "utf8", cwd: REPO,
+      env: Object.assign({}, envBase, { BITBOT_GOAL_AGENT_DIR: agentDir }),
+    });
+    const plistFile = path.join(agentDir, "com.bitbot.goal-tick.plist");
+    const plistOut = fs.existsSync(plistFile) ? fs.readFileSync(plistFile, "utf8") : "";
+    if (inst.status === 0 && /StartCalendarInterval/.test(plistOut) && /--local/.test(plistOut) && /goal_tick\.js/.test(plistOut)) {
+      ok("B7 goal_schedule --install 写出 launchd plist（不主动 load）");
+    } else bad("B7", JSON.stringify({ status: inst.status, out: String(inst.stdout || "").slice(0, 300) }));
+  }
+  try { fs.rmSync(schedTmp, { recursive: true, force: true }); } catch (_) {}
+}
+
 console.log(`prove_self_drive_seed pass=${pass} fail=${fail}`);
 process.exit(fail ? 1 : 0);
