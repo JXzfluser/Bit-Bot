@@ -214,10 +214,19 @@ function createWechatPipeline(opts = {}) {
           + "）；换个角度重写请传 allow_dup:true");
       }
     }
+    /* Bot 建稿时常常只传标题 + topic_id，忘了带 kind；体裁落在选题上，
+       这里从选题兜底继承，别让封面和内容视图把「实测」稿当成无体裁。 */
+    let effKind = String(kind || "").trim();
+    let topicHit = null;
+    if (topicId) {
+      const topics = readJson(topicsFile, []);
+      topicHit = topics.find((x) => x && x.id === topicId) || null;
+      if (!effKind && topicHit) effKind = String(topicHit.kind || "").trim();
+    }
     const state = {
       id,
       title: String(title || "").trim(),
-      kind: kind || "",
+      kind: effKind,
       /* form = essay（长文，默认）| card（图卡体：一张结构图 + 极短引导） */
       form: String(form || "essay") === "card" ? "card" : "essay",
       topic_id: topicId || "",
@@ -230,7 +239,7 @@ function createWechatPipeline(opts = {}) {
     };
     fs.mkdirSync(dir, { recursive: true });
     saveArticle(state);
-    if (topicId) {
+    if (topicHit) {
       const topics = readJson(topicsFile, []);
       const hit = topics.find((x) => x && x.id === topicId);
       if (hit) {

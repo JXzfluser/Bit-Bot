@@ -124,8 +124,10 @@ function wrapByWidth(text, cap) {
     if (!l1 || !l2) continue;
     const w1 = widthOf(l1);
     const w2 = widthOf(l2);
-    if (w1 > cap) continue;
-    const score = rank * 100 + (w2 <= cap ? Math.abs(w1 - w2) : 1000 + w2);
+    /* 两截都必须收得进一行；以前只查第一截，第二截溢出的方案也入选，
+       浏览器实际一折就变成三行，把页脚压住。 */
+    if (w1 > cap || w2 > cap) continue;
+    const score = rank * 100 + Math.abs(w1 - w2);
     if (!best || score < best.score) best = { score, lines: [l1, l2] };
   }
   if (best) return best.lines;
@@ -348,6 +350,7 @@ module.exports = {
   findChrome,
   layoutTitle,
   wrapByWidth,
+  widthOf,
   deriveMark,
   coverTheme,
   coverLayout,

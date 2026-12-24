@@ -488,7 +488,7 @@ function cdpUp() {
   const draft = "# t\n\n摘要：这一行只为摘要框准备。\n\n正文里 \`node scripts/x.js\` 是个命令。\n";
   fs.writeFileSync(path.join(art, "draft.md"), draft);
   fs.writeFileSync(path.join(art, "article.html"),
-    '<p><img data-local="' + png + '" /></p>\n<p>摘要：这一行只为摘要框准备。</p>\n<p>正文里 \`node scripts/x.js\` 是个命令。</p>');
+    '<h1>甲稿</h1>\n<p><img data-local="' + png + '" /></p>\n<p>摘要：这一行只为摘要框准备。</p>\n<p>正文里 \`node scripts/x.js\` 是个命令。</p>');
   fs.writeFileSync(path.join(art, "review.json"), JSON.stringify({ ok: true, draft_sha1: sha1(draft) }));
   fs.writeFileSync(path.join(art, "meta.json"), JSON.stringify({ digest: "一句摘要。" }));
   fs.writeFileSync(path.join(art, "state.json"), JSON.stringify({ id: "a1", title: "甲稿", stage: "design" }));
@@ -504,6 +504,10 @@ function cdpUp() {
   if (!/摘要：这一行/.test(paste) && /font-family:Menlo/.test(paste)) {
     ok("B27 摘要行不重复进正文、反引号换成等宽块（粘进后台不露 Markdown 记号）");
   } else bad("B27", paste.slice(0, 400));
+  const pgPart = paste.slice(paste.indexOf('<div id="pg">'));
+  if ((paste.match(/<h1[\s>]/gi) || []).length === 1 && !/<h1[\s>]/i.test(pgPart)) {
+    ok("B27b 排版稿正文开头的 h1 被剥掉，粘贴页只剩不可选的标题块");
+  } else bad("B27b", (pgPart.match(/<h1[\s>][\s\S]*?<\/h1>/gi) || []).join(" | "));
 
   fs.writeFileSync(path.join(art, "review.json"), JSON.stringify({ ok: true, draft_sha1: "stale" }));
   const stale = buildPackage({ dir: art, id: "a1" });
@@ -650,6 +654,17 @@ function cdpUp() {
   });
   if (fit) ok("B64 三版标题都在两行内收口，不压页脚（511 − 起排 − 页脚）");
   else bad("B64", JSON.stringify(["判断复盘", "实测", "结果拆解"].map((k) => { const p = cover.coverLayout({ title: T, kind: k }); return [p.theme.key, p.top, p.lay.fontSize, p.lay.lines.length]; })));
+
+  /* 第 323 轮真稿：排版器说第二行放得下，实际字符宽度超过行宽，浏览器折成三行，
+     最后一个「坑」压住页脚。每一行都必须在行宽内，不能只看行数。 */
+  const T2 = "给本地 Agent 接插件工具，我踩了 3 个坑";
+  const badFit = ["", "实测"].filter((k) => {
+    const p = cover.coverLayout({ title: T2, kind: k });
+    const cap = Math.floor((1200 - 88 * 2) / p.lay.fontSize);
+    return p.lay.lines.length > 2 || p.lay.lines.some((l) => cover.widthOf(l) > cap);
+  });
+  if (!badFit.length) ok("B64b 真稿标题（含英文/数字）每一行都不超行宽，浏览器不会再折出第三行");
+  else bad("B64b", JSON.stringify(badFit.map((k) => cover.coverLayout({ title: T2, kind: k }).lay)));
 }
 
 {

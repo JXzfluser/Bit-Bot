@@ -11302,3 +11302,24 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 **阻塞/下一步**：
 - 外部阻塞：WorkBuddy 登录态失效（401），需在 BitBot 里重登或切 active 模型；公众号推草稿箱另需把出口 IP `113.80.10.28` 加入后台白名单（`wx.js doctor` 报 40164）。
 - 下一步：恢复模型后重跑 `goal_tick --local`，按现有审稿意见修订该稿（补 ≥4 条清单/表格、文末 A/B 选择题、缩短句长、补 digest 与边界）→ 重审 → design/cover → 本机待发；再用 `north_star --write` 核对 machine_ready。
+
+---
+
+### 第 323 轮：真稿走到「本机待发」并出接力包，修 handoff h1 与封面折行两个真缺陷
+
+**三行结论**：Bot 第二轮撞到 WorkBuddy 401 后，本机确定性流水线接手该稿：生成 `article.html` 与 2400×1022 首图，`handoff` 自检没过暴露第一个真缺陷——排版稿正文自带的 `<h1>` 与粘贴页不可选标题块重复（h1=2）；修掉后出包又发现首图把「坑」折到第三行压住页脚，定位到封面断行函数只校验第一行宽度、第二行溢出仍入选。两处修复后重出封面与接力包，`paste_ok=true`，北极星显示本周待发 1、machine_ready 1、orphan 0。
+
+**本轮改动**：
+- `hosts/shared/wechat_handoff.js`：新增 `stripTitleH1`，粘贴页正文剥掉 Markdown 一级标题对应的第一个 `<h1>`，避免与不可选标题块重复；`verifyPaste` 的 h1=1 自检恢复通过。
+- `hosts/shared/wechat_cover.js`：`wrapByWidth` 只在两截都收得进行宽时采用标点断点，否则退回 greedyWrap；导出 `widthOf` 供门禁校验每一行实际字宽。
+- `hosts/shared/wechat_pipeline.js`：`newArticle` 在模型只传 `topic_id` 时从选题兜底继承 `kind`（封面体裁/主题不再落空）。
+- 门禁：`scripts/prove_content_workbench.js` 新增 B27b（正文 h1 被剥、粘贴页只剩标题块）与 B64b（真稿标题每行不超行宽）。
+
+**验证**：
+- `prove_content_workbench.js` 158/0；`prove_wechat_pipeline.js` 122/0。
+- 真实稿件：`wx.js review` 通过（humanness=82，blockers/warns 空）→ `wx.js design` 产出 article.html + cover-01.png → `wx.js cover --auto --force` 重出实测版封面（字号 68、两行：给本地 Agent 接插件工具，/ 我踩了 3 个坑）→ `wx.js handoff` 返回 `ok:true`、`paste_ok:true`、h1=1、内联图 1 张、封面 75KB。
+- `north_star --write`：本周待发 1、已发 0、machine_ready 1、选题挂稿 1/1、orphan 0；主 CTA「发这一篇」。
+
+**阻塞/下一步**：
+- 外部阻塞未变：WorkBuddy refresh token 401；公众号 API 40164（出口 IP 不在白名单）。当前路线：双击 `handoff/paste.html` 全选复制 → 公众号后台新建图文粘正文 → 传 `cards/cover-01.png` → 发表；发表后 `wx.js track --id ... --read <n>` 回填。
+- I5 还差：进草稿箱/发表 + 连续 7 天同一 Bot 的证据；恢复模型登录后继续 `goal_tick --local`。

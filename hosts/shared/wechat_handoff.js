@@ -133,6 +133,14 @@ function pageHtml({ title, bodyHtml }) {
   ].join("\n");
 }
 
+/* 排版稿的 article.html 会把 Markdown 的 `# 标题` 渲成正文里的 <h1>（封面图
+   之后、摘要之后都可能出现）。粘贴页自己已经有一个不可选的标题块；正文里
+   再留一个 h1，⌘A 就会把标题复制进正文区，自检也会报“h1 应当正好 1 个”。
+   这里剥掉正文里的第一个 h1（Markdown 的一级标题就是文章标题）。 */
+function stripTitleH1(html) {
+  return String(html || "").replace(/<h1[^>]*>[\s\S]*?<\/h1>\s*/i, "");
+}
+
 function escapeHtml(s) {
   return String(s == null ? "" : s)
     .replace(/&/g, "&amp;")
@@ -247,7 +255,7 @@ function buildPackage(opts) {
   const digest = String(meta.digest || "").trim();
   const cover = pickCover(dir);
   const inlined = inlineLocalImages(html);
-  const bodyHtml = tidyInlineCode(dropDigestParagraph(inlined.html));
+  const bodyHtml = tidyInlineCode(dropDigestParagraph(stripTitleH1(inlined.html)));
   const outDir = path.join(dir, "handoff");
   fs.mkdirSync(outDir, { recursive: true });
 
