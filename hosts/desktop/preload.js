@@ -847,6 +847,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   localAgentsProbe: () => invoke("bitbot:localAgents:probe"),
   localAgentsCreate: (payload) => invoke("bitbot:localAgents:createBot", payload || {}),
   localAgentRevertFile: (payload) => invoke("bitbot:localAgents:revertFile", payload || {}),
+  localAgentSetPermission: (payload) => invoke("bitbot:localAgents:setPermission", payload || {}),
   /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
   cockpitRead: () => invoke("bitbot:cockpit:read"),
   cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),

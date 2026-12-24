@@ -11570,3 +11570,25 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - 说明：群面板建群后才刷新成员列表，且没有「给已有群加人」的入口，所以这一轮用 `window.bitbot.rooms.create`（同一 Host 校验：成员存在性与 2–6 人）建群；建群入口本身不是本轮验的东西。
 
 **下一步**：群成员权限一键改档（现在只能去 Bot 编辑里改）；真正的事前审批（需引擎 hook）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。
+
+---
+
+### 第 335 轮：群里就地提档 —— 点一下，这个成员真的能动手了
+
+**三行结论**：群里被权限挡住之后，卡片上那个「把它调到可改文件」是真动作：点一下就把**这一位**成员的 permission 改成 `workspace`（Host 写 bots.json，只动这一个字段），卡片当场改口「已调到可改文件档，再 @ 它说一次就行」，按钮收起。e2e 走完了整条回路：plan 档被挡 → 点提档 → bots.json 真的变 workspace → 再 @ 一次 → Claude 真的干成了（`CL_E2E_OK`），这一行不再挂权限卡。
+
+**本轮改动**：
+- `hosts/shared/local_agent/bot_store.js`：新增 `updateLocalAgentPermission({dataRoot, botId, permission})`。档位走 `PERMISSION_IDS` 白名单；Bot 不存在 / 不是外援 / 列表损坏 / 缺数据目录各有拒绝码；只改 `permission` 与 `updated_at`，**不碰** cwd、engine、名字、模型来源、职责；已是这一档返回 `unchanged` 且不重复写盘。
+- `hosts/desktop/ipc/local_agents.js`：新通道 `bitbot:localAgents:setPermission`（写完广播 bots 表面）；`preload.js` 暴露 `localAgentSetPermission`。
+- `hosts/desktop/features/local_agent_run.js`：群聊卡（无 mid）在原来只有说明行的位置上多一个真按钮；成功后按钮移除、说明改写、meta 里的档位同步改成 `workspace`；失败只说人话并把按钮恢复可点（不留死按钮）。单聊（有 mid）逻辑一字未改。
+- `i18n_dict.js`：三语各 +2 键（`laPermRoomUpgrade / laPermRoomUpgraded`），现各 3077 键。
+
+**验证**：
+- `prove_local_agent_bot` 42/0：新增 LAB-08 九项（提档成功并回传前后档位、落盘真是 workspace、cwd/engine/名字/模型来源/职责一个没变、内置 Bot 与人数不受影响、同档不重复写、非白名单拒绝、Bot 不存在拒绝、内置 Bot 拒绝、缺数据目录拒绝，且被拒调用一个字段都没写坏）。
+- `e2e_desktop_local_agent_group` 25/0：plan 档卡只给「提档」一个真动作（`retry=0 / upgrade=1`）→ 点击后 bots.json `plan → workspace` 且其它字段未变 → 卡片改口 `workspace` + 「再 @ 它说一次」→ 再 @ 一次拿到 `CL_E2E_OK` 且不带权限卡。
+- 回归：DM e2e 27/0；`prove_local_agent_room` 37/0；`chat` 24/0；`run_view` 31/0；`verify_ui` 4/4；`audit_style` 0；`prove_architecture_health` PASS=22 FAIL=1（仍只有既有 `runtime_server.js` AH-05；AH-12 通道 194 → 195）。
+- 证据：`artifacts/e2e-local-agent-group/room-perm-card.png`（plan 档 + 提档按钮）与 `room-perm-upgraded.png`（`当前档位 workspace` + `已调到「可改文件」档，再 @ 它说一次就行。`）。
+
+**已知小瑕疵（如实记）**：群转录里那条历史回复存的是当时的档位（plan），新消息到达后重渲染会再挂一次提档按钮；再点一次只会得到 `unchanged` 并立刻改口，不会写坏数据。要根治得把「成员当前档位」在渲染时带进卡片，留到下一轮。
+
+**下一步**：卡片按成员当前档位渲染（消除上面的小瑕疵）；真正的事前审批（引擎 hook 停半路等回执）；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包无本地 headless CLI。

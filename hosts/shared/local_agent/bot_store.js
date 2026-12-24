@@ -93,4 +93,45 @@ function createLocalAgentBot(input) {
   return { ok: true, mode: "local_agent_bot_create", bot: record };
 }
 
-module.exports = { createLocalAgentBot, readBots, writeBots };
+/* 第 335 轮：把某个外援成员的可信档位改掉（群里被挡住之后要能就地提档）。
+   只改这一个字段，别的规格一个都不碰：不动 cwd / engine / 名字 / 模型来源，
+   也不顺手「修」用户填过的值。档位取值仍由 local_agent_bot 的白名单校验。 */
+function updateLocalAgentPermission(input) {
+  const i = input || {};
+  const dataRoot = clean(i.dataRoot);
+  if (!dataRoot) return { ok: false, error: "missing_data_root", message: "缺少数据目录，无法修改档位" };
+  const botId = clean(i.botId);
+  if (!botId) return { ok: false, error: "missing_bot_id", message: "缺少 Bot 标识" };
+  const permission = clean(i.permission).toLowerCase();
+  if (!specModule.PERMISSION_IDS.includes(permission)) {
+    return { ok: false, error: "invalid_permission", message: "不支持的档位" };
+  }
+  const botsPath = path.join(dataRoot, "desktop", "bots.json");
+  let loaded;
+  try {
+    loaded = readBots(botsPath);
+  } catch (_) {
+    return { ok: false, error: "bots_store_unreadable", message: "Bot 列表读取失败，本次没有写入" };
+  }
+  const list = Array.isArray(loaded) ? loaded : loaded.bots;
+  const target = (list || []).find((b) => b && clean(b.id) === botId);
+  if (!target) return { ok: false, error: "bot_not_found", message: "没有这个 Bot" };
+  if (clean(target.kind) !== specModule.KIND_LOCAL_AGENT) {
+    return { ok: false, error: "not_local_agent", message: "只有外援 Bot 有可调档位" };
+  }
+  const before = clean(target.permission) || "workspace";
+  if (before === permission) {
+    return { ok: true, mode: "local_agent_permission_unchanged", before, after: permission, bot: target };
+  }
+  target.permission = permission;
+  target.updated_at = clean(i.now) || new Date().toISOString();
+  try {
+    if (Array.isArray(loaded)) writeBots(botsPath, list);
+    else { loaded.bots = list; writeBots(botsPath, loaded); }
+  } catch (err) {
+    return { ok: false, error: "write_failed", message: String((err && err.message) || err) };
+  }
+  return { ok: true, mode: "local_agent_permission_update", before, after: permission, bot: target };
+}
+
+module.exports = { createLocalAgentBot, readBots, writeBots, updateLocalAgentPermission };

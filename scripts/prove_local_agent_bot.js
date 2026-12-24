@@ -103,5 +103,54 @@ check(!/writeFile|readFileSync|readdirSync|fetch\(|https?\.request|spawnSync|exe
   "LAB-07 纯模块不写盘、不联网、不 spawn、不依赖 Electron", sharedSrc.slice(0, 160));
 check(sharedSrc.includes('require("./local_agents_probe")'), "LAB-07 仅依赖探测共享模块");
 
+/* LAB-08 群里就地提档（第 335 轮）：只改这一个成员的 permission，别的规格一个不动 */
+{
+  const os = require("os");
+  const fs = require("fs");
+  const path = require("path");
+  const store = require("../hosts/shared/local_agent/bot_store");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-lab08-"));
+  const dataRoot = path.join(tmp, "data");
+  fs.mkdirSync(path.join(dataRoot, "desktop"), { recursive: true });
+  fs.writeFileSync(path.join(dataRoot, "desktop", "bots.json"), JSON.stringify({ bots: [
+    { id: "host-1", name: "内置助手", job: "协作" },
+  ] }, null, 2));
+  const made = store.createLocalAgentBot({
+    dataRoot, name: "Claude 群里", job: "改代码", description: "公认", engine: "claude",
+    cwd: tmp, permission: "plan", modelSource: "follow",
+  });
+  const botId = made.bot.id;
+  const before = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "bots.json"), "utf8"));
+  const beforeRow = before.bots.find((b) => b.id === botId);
+
+  const up = store.updateLocalAgentPermission({ dataRoot, botId, permission: "workspace" });
+  const after = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "bots.json"), "utf8"));
+  const afterRow = after.bots.find((b) => b.id === botId);
+  check(up.ok === true && up.before === "plan" && up.after === "workspace", "LAB-08 提档成功并回传前后档位", JSON.stringify({ b: up.before, a: up.after }));
+  check(afterRow.permission === "workspace", "LAB-08 落盘后档位真的是 workspace", afterRow.permission);
+  check(
+    afterRow.cwd === beforeRow.cwd && afterRow.engine === beforeRow.engine &&
+    afterRow.name === beforeRow.name && afterRow.modelSource === beforeRow.modelSource &&
+    afterRow.job === beforeRow.job && afterRow.description === beforeRow.description,
+    "LAB-08 只动档位：cwd/engine/名字/模型来源/职责一个都没变",
+    JSON.stringify({ c: afterRow.cwd === beforeRow.cwd, e: afterRow.engine === beforeRow.engine, n: afterRow.name === beforeRow.name })
+  );
+  check(after.bots.length === before.bots.length && after.bots[0].name === "内置助手", "LAB-08 内置 Bot 与成员数量不受影响", after.bots.length);
+
+  const same = store.updateLocalAgentPermission({ dataRoot, botId, permission: "workspace" });
+  check(same.ok === true && same.mode === "local_agent_permission_unchanged", "LAB-08 已经是这一档就不重复写", same.mode);
+  const badPerm = store.updateLocalAgentPermission({ dataRoot, botId, permission: "root" });
+  check(badPerm.ok === false && badPerm.error === "invalid_permission", "LAB-08 非白名单档位拒绝", badPerm.error);
+  const noBot = store.updateLocalAgentPermission({ dataRoot, botId: "bot-nope", permission: "workspace" });
+  check(noBot.ok === false && noBot.error === "bot_not_found", "LAB-08 不存在的 Bot 拒绝", noBot.error);
+  const hostBot = store.updateLocalAgentPermission({ dataRoot, botId: "host-1", permission: "workspace" });
+  check(hostBot.ok === false && hostBot.error === "not_local_agent", "LAB-08 内置 Bot 没有可调档位", hostBot.error);
+  const noRoot = store.updateLocalAgentPermission({ dataRoot: "", botId, permission: "workspace" });
+  check(noRoot.ok === false && noRoot.error === "missing_data_root", "LAB-08 缺数据目录拒绝", noRoot.error);
+  const after2 = JSON.parse(fs.readFileSync(path.join(dataRoot, "desktop", "bots.json"), "utf8"));
+  check(after2.bots.find((b) => b.id === botId).permission === "workspace", "LAB-08 被拒的调用一个字段都没写坏", after2.bots.find((b) => b.id === botId).permission);
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 console.log(`\nprove_local_agent_bot: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

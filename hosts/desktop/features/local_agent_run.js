@@ -243,7 +243,36 @@
        不给一个点了没反应的按钮，也不说「允许后重跑」，直接说清楚该怎么办。 */
     var mid0 = String((el.dataset && el.dataset.mid) || "");
     if (!mid0) {
-      card.appendChild(node("div", "la-perm-note la-perm-roomnote", T("laPermRoomNote")));
+      var roomNote = node("div", "la-perm-note la-perm-roomnote", T("laPermRoomNote"));
+      card.appendChild(roomNote);
+      /* 群里能做的不是「重跑这一轮」，而是把这个成员的档位真的提上去。
+         只改这一位成员的 permission（Host 改 bots.json），改完让用户再 @ 一次。 */
+      var botId = String((el.dataset && el.dataset.botId) || "");
+      var setPerm = window.bitbot && window.bitbot.localAgentSetPermission;
+      if (botId && typeof setPerm === "function") {
+        var up = node("button", "la-perm-act la-perm-upgrade", T("laPermRoomUpgrade"));
+        up.type = "button";
+        up.addEventListener("click", function (ev) {
+          if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+          if (up.disabled) return;
+          up.disabled = true;
+          setPerm({ botId: botId, permission: "workspace" }).then(function (r) {
+            if (!r || !r.ok) {
+              up.disabled = false;
+              card.appendChild(node("div", "la-file-err", String((r && r.message) || T("laFileRevertFail"))));
+              return;
+            }
+            up.remove();
+            roomNote.textContent = T("laPermRoomUpgraded");
+            var m = card.querySelector(".la-perm-meta");
+            if (m) m.textContent = String(m.textContent || "").replace(/\bplan\b/, "workspace");
+          }).catch(function () {
+            up.disabled = false;
+            card.appendChild(node("div", "la-file-err", T("laFileRevertFail")));
+          });
+        });
+        card.appendChild(up);
+      }
       body.appendChild(card);
       return el;
     }

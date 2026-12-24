@@ -524,13 +524,14 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
         meta: (card.querySelector(".la-perm-meta") || {}).textContent || "",
         note: (card.querySelector(".la-perm-roomnote") || {}).textContent || "",
         dmNote: Boolean(card.querySelector(".la-perm-note:not(.la-perm-roomnote)")),
-        actions: card.querySelectorAll(".la-perm-act").length,
+        retry: card.querySelectorAll(".la-perm-act:not(.la-perm-upgrade)").length,
+        upgrade: card.querySelectorAll(".la-perm-upgrade").length,
         items: card.querySelectorAll(".la-perm-row").length,
       };
     }), 25000, 250);
     permDom && /权限/.test(permDom.kicker) && /claude/.test(permDom.meta) && permDom.items === 2 &&
-      permDom.actions === 0 && permDom.note.length > 0 && !permDom.dmNote
-      ? ok("群聊屏幕里的权限卡说人话：不挂假重试按钮，改说「调到可改文件档再说一次」")
+      permDom.retry === 0 && permDom.upgrade === 1 && permDom.note.length > 0 && !permDom.dmNote
+      ? ok("群聊屏幕里的权限卡说人话：不挂假重试按钮，只给「调到可改文件档」这一个真动作」")
       : bad("room permission card DOM", JSON.stringify(permDom));
     try {
       const box2 = await win.evaluate(() => {
@@ -544,6 +545,63 @@ fs.mkdirSync(SHOT_DIR, { recursive: true });
         await win.screenshot({ path: path.join(SHOT_DIR, "room-perm-card.png"), clip: box2 });
       }
     } catch (_) { /* 截图不是判据 */ }
+
+    /* 第 335 轮：群里能做的不是「重跑这一轮」，而是把这位成员的档位真的提上去。
+       点一次卡上的提档按钮 ⇒ bots.json 真的变 workspace ⇒ 卡片改口 ⇒ 再 @ 一次就干成了。 */
+    const beforePerm = (botList().find((b) => b && b.id === clId) || {}).permission;
+    await win.click("#log .room-reply .la-perm .la-perm-upgrade", { timeout: 15000 });
+    const upgraded = await waitUntil(() => {
+      const b = botList().find((x) => x && x.id === clId);
+      return b && b.permission === "workspace" ? b : null;
+    }, 20000, 200);
+    upgraded ? ok("卡片上「把它的档位调到可改文件」真的改了 bots.json（" + beforePerm + " → workspace）")
+      : bad("permission upgrade persisted", JSON.stringify(botList().find((b) => b && b.id === clId)));
+    const upgradedRow = (botList().find((b) => b && b.id === clId)) || {};
+    upgradedRow.cwd === WORK_CWD && upgradedRow.engine === "claude" && upgradedRow.modelSource === "follow"
+      ? ok("提档只动档位：cwd / engine / 模型来源一个没变")
+      : bad("permission upgrade touched other fields", JSON.stringify(upgradedRow));
+
+    const afterUpgrade = await waitUntil(() => win.evaluate(() => {
+      const card = document.querySelector("#log .room-reply .la-perm");
+      if (!card) return null;
+      const note = (card.querySelector(".la-perm-roomnote") || {}).textContent || "";
+      return {
+        note,
+        meta: (card.querySelector(".la-perm-meta") || {}).textContent || "",
+        actions: card.querySelectorAll(".la-perm-act").length,
+      };
+    }), 15000, 200);
+    afterUpgrade && afterUpgrade.actions === 0 && /workspace/.test(afterUpgrade.meta) && /再 @ 它说一次/.test(afterUpgrade.note)
+      ? ok("卡片就地改口：档位显示 workspace、按钮收起、改说「再 @ 它说一次」")
+      : bad("permission card after upgrade", JSON.stringify(afterUpgrade));
+
+    try {
+      const box3 = await win.evaluate(() => {
+        const card = document.querySelector("#log .room-reply .la-perm");
+        if (!card) return null;
+        card.scrollIntoView({ block: "center" });
+        const r = card.getBoundingClientRect();
+        return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 980), height: Math.min(r.height + 16, 520) };
+      });
+      if (box3 && box3.width > 40 && box3.height > 40) {
+        await win.screenshot({ path: path.join(SHOT_DIR, "room-perm-upgraded.png"), clip: box3 });
+      }
+    } catch (_) { /* 截图不是判据 */ }
+
+    // 再 @ 一次：这次引擎拿到 acceptEdits，真的动手了
+    await waitUntil(() => win.evaluate(() => {
+      const b = document.getElementById("send");
+      return Boolean(b && !b.disabled);
+    }), 45000, 250);
+    await sendGroup("@" + CL_NAME + " " + TASK_CL + " 再来一次");
+    const clRowsAll = (r) => ((r && Array.isArray(r.transcript)) ? r.transcript : []).filter((e) => e && e.kind === "bot_reply" && (e.speaker === clId || e.bot_id === clId));
+    const clOkRow = await waitUntil(() => clRowsAll(roomList().find((x) => x && x.id === room2.id)).find((e) => /CL_E2E_OK/.test(String(e.text || ""))), 45000, 300);
+    clOkRow && !clOkRow.local_agent_permission
+      ? ok("提档后再 @ 一次，Claude 真的干成了（CL_E2E_OK），这一行不再挂权限卡")
+      : bad("claude retry after upgrade", JSON.stringify({ text: clOkRow && String(clOkRow.text || "").slice(0, 80), perm: clOkRow && clOkRow.local_agent_permission }));
+    evidence.permission_upgrade = { before: beforePerm, after: (botList().find((b) => b && b.id === clId) || {}).permission, retry_ok: Boolean(clOkRow) };
+
+
     fs.writeFileSync(path.join(SHOT_DIR, "evidence.json"), JSON.stringify({
       ...evidence,
       pi_reply: piTail,

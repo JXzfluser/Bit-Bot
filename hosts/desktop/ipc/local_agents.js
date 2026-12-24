@@ -37,6 +37,25 @@ function register(ctx) {
     }
   });
 
+  /* 第 335 轮：群里被挡住之后就地提档。只改这一个成员的 permission，
+     别的规格一个都不碰；档位是否合法、Bot 存不存在都由 bot_store 验。 */
+  ipcMain.handle("bitbot:localAgents:setPermission", async (_e, payload) => {
+    const p = payload && typeof payload === "object" ? payload : {};
+    try {
+      const res = localAgentBotStore.updateLocalAgentPermission({
+        dataRoot: ctx.dataRoot,
+        botId: p.botId,
+        permission: p.permission,
+      });
+      if (res.ok && ctx.surface && typeof ctx.broadcastSurface === "function") {
+        try { ctx.broadcastSurface("bots", ctx.surface.listViews()); } catch (_) { /* 广播失败不改结论 */ }
+      }
+      return res;
+    } catch (err) {
+      return { ok: false, error: "set_permission_failed", message: "修改档位失败" };
+    }
+  });
+
   ipcMain.handle("bitbot:localAgents:probe", async () => {
     try {
       const agents = localAgentsProbe.probeAll({
