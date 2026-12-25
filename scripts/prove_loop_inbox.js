@@ -140,7 +140,7 @@ async function main() {
     const fakeIpc = { handle: (ch, fn) => { if (handlers[ch]) throw new Error("dup " + ch); handlers[ch] = fn; } };
     const ipcIndex = require("../hosts/desktop/ipc/index.js");
     const reg = ipcIndex.registerAll({ ipcMain: fakeIpc, dataRoot, repoRoot: REPO }, { only: ["loop_inbox.js"] });
-    check(reg.includes("loop_inbox.js") && Object.keys(handlers).sort().join(",") === "bitbot:loop-inbox:answer,bitbot:loop-inbox:list,bitbot:loop-inbox:start", "LI-07 装配器只装 loop_inbox，注册 3 个通道", Object.keys(handlers).join(","));
+    check(reg.includes("loop_inbox.js") && Object.keys(handlers).sort().join(",") === "bitbot:loop-inbox:answer,bitbot:loop-inbox:list,bitbot:loop-inbox:promote,bitbot:loop-inbox:start", "LI-07 装配器只装 loop_inbox，注册 4 个通道", Object.keys(handlers).join(","));
     const started2 = await handlers["bitbot:loop-inbox:start"](null, { loopId: "platform-check", title: "IPC 起一条" });
     check(started2.ok && started2.run.status === "waiting", "LI-07 IPC start → 停在 gate");
     const listed = await handlers["bitbot:loop-inbox:list"](null, {});

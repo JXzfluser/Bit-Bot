@@ -25,6 +25,7 @@ const path = require("path");
 
 const runner = require("./runner");
 const templates = require("./templates");
+const library = require("./library");
 const { createRunStore } = require("./run_store");
 const requirements = require("./requirements");
 const { decideToday } = require("./decisions");
@@ -52,11 +53,13 @@ function resolveExecutors(opts) {
   const def = o.definition || {};
   const run = o.run || { input: {} };
   const dataRoot = o.dataRoot;
-  if (def.id === "platform-check") {
+  /* 第 346 轮：执行者按「家族」认（def.base），库里固化出来的 LOOP 可以换 id / 标题，但还用原来那套执行者 */
+  const family = String(def.base || def.id || "");
+  if (family === "platform-check") {
     const wd = workdirOf(dataRoot, run, o);
     return { ok: true, executors: { scripts: templates.platformScripts(wd), agents: {}, workdir: wd } };
   }
-  if (def.id === "wechat-content") {
+  if (family === "wechat-content") {
     if (typeof o.modelTurn !== "function") {
       return { ok: false, error: "model_turn_unavailable", hint: "这条流程要模型写稿，当前入口还没接上模型回合" };
     }
@@ -112,8 +115,8 @@ async function startLoopRun(opts) {
   const o = opts || {};
   const dataRoot = o.dataRoot;
   const loopId = String(o.loopId || "platform-check");
-  const def = templates.getTemplate(loopId);
-  if (!def) return errResult("unknown_loop", { hint: "没有这个内置流程：" + loopId });
+  const def = library.resolveDefinition(dataRoot, loopId);
+  if (!def) return errResult("unknown_loop", { hint: "没有这个流程（库里和内置列表里都没找到）：" + loopId });
   const reqRes = requirements.createRequirement({
     dataRoot,
     title: String(o.title || def.title || loopId).slice(0, 160),
@@ -150,8 +153,8 @@ async function answerGate(opts) {
   const store = createRunStore(dataRoot);
   const run = store.load(runId);
   if (!run) return errResult("run_not_found");
-  const def = templates.getTemplate(run.loopId);
-  if (!def) return errResult("loop_not_found", { hint: "这个 run 的流程不在内置列表里：" + String(run.loopId || "") });
+  const def = library.resolveDefinition(dataRoot, run.loopId);
+  if (!def) return errResult("loop_not_found", { hint: "这个 run 的流程不在库里也不在内置列表里：" + String(run.loopId || "") });
 
   const gateNodeId = run.cursor || Object.keys(run.nodes || {}).find((k) => run.nodes[k] && run.nodes[k].status === "waiting") || "";
   const nodeIds = def.nodes.map((n) => n.id);
@@ -191,4 +194,18 @@ async function answerGate(opts) {
   };
 }
 
-module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors };
+/**
+ * 把一条跑成功的 run 固化成一个版本化 LOOP（第 346 轮）。只认 run.status==="done"。
+ */
+function promoteRun(opts) {
+  const o = opts || {};
+  const res = library.promoteRunToLoop({ dataRoot: o.dataRoot, runId: o.runId, id: o.id, title: o.title, now: o.now });
+  if (!res.ok) return res;
+  return { ok: true, definition: res.definition, loops: library.listLoopDefs(o.dataRoot) };
+}
+
+function listLoops(opts) {
+  return { ok: true, loops: library.listLoopDefs((opts || {}).dataRoot), templates: templates.listTemplates() };
+}
+
+module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops };

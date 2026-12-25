@@ -75,7 +75,17 @@ function normalizeDefinition(def) {
     if (Number.isInteger(n.max_attempts)) out.max_attempts = n.max_attempts;
     return out;
   });
-  return { id: def.id, title: def.title, version: Number.isInteger(def.version) ? def.version : 1, nodes };
+  const out = { id: def.id, title: def.title, version: Number.isInteger(def.version) ? def.version : 1, nodes };
+  /* 第 346 轮（LOOP 库）：base = 用哪套执行者跑（内置流程被固化成库版本后，id 可能变、执行者仍是原来那套）；
+     source = 从哪条成功 run 固化来的（溯源用，不参与执行）。 */
+  if (isNonEmptyString(def.base)) out.base = String(def.base).trim();
+  if (def.source && typeof def.source === "object" && !Array.isArray(def.source)) {
+    const src = {};
+    if (isNonEmptyString(def.source.fromRunId)) src.fromRunId = String(def.source.fromRunId);
+    if (isNonEmptyString(def.source.savedAt)) src.savedAt = String(def.source.savedAt);
+    if (Object.keys(src).length) out.source = src;
+  }
+  return out;
 }
 
 module.exports = { NODE_TYPES, MAX_NODES, validateDefinition, normalizeDefinition };

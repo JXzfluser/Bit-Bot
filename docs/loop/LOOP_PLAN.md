@@ -38,8 +38,8 @@ scripts/prove_loop_engine.js  门禁（已登记 scripts/gate.js）
 | **344（已落）** | **需求对象**：goal 升级为 requirement（id、来源、指向的 LOOP、run、产物、成本）；run 状态写 `data/loops/runs/`；「今天需要你决定什么」读模型 `hosts/shared/loop/decisions.js` + `scripts/loop_decisions.js` | `prove_loop_requirements` 44/0 |
 | **345（桌面已落）** | **收件箱 / 审批卡（桌面）**：`hosts/shared/loop/inbox_service.js`（list / start / answer：批准、打回后停回门口、从某步重跑）+ IPC 域 `ipc/loop_inbox.js` + preload `loopInbox` + 运行时方法 `loop.inbox.*` + 桌面铃铛角标与 Sand 面板 `features/loop_inbox.{js,css}` | `prove_loop_inbox` 49/0；`verify_ui` 4/4；**手机端与真机点击 e2e 未做**（见 345b） |
 | 345b（下一步） | **手机点批准**：把 `loop.inbox.list/answer` 接到手机页（`cloud_control_server.js` 的 `/m` 页 + JSON 接口，需走它自己的登录态）；真机 CDP e2e：run 停在 gate → 点批准 → done；打回 → 重跑后停回门口 | 手机侧接口测试 + 桌面真机截图/点击 e2e |
-| 346 | **从一次成功的 run/对话固化成一个 LOOP（版本化）**：存为 `data/loops/<id>.json`，可复制、可编辑、带版本 | 存出来的 LOOP 能被 `startRun` 跑第二条 |
-| 347 | **角色 = 外援 Bot**：`agent` 节点可指定 engine/model/permission（复用 `local_agent` adapter），角色不再是群成员而是执行器 | 一条 LOOP 里两个节点分别用 Claude / Codex 跑通（需可用模型） |
+| **346（已落）** | **从一次成功的 run 固化成一个版本化 LOOP**：`hosts/shared/loop/library.js` —— 存 `<dataRoot>/loops/definitions/<id>.json`（`{id, versions:[{version, savedAt, definition}], updatedAt}`，先校验后存、每次 +1 版本、旧版本可查）；`promoteRunToLoop` 只认 `status:"done"` 的 run（停在审批/失败一律 `run_not_done`），固化时记 `base`（执行者家族）与 `source.fromRunId`，版本接在源版本后面（内置 v1 → 固化 v2），可换 `id` / `title`；`resolveDefinition` 先库后内置模板，`inbox_service` 的 start/answer 都走它、执行者按 `base` 认。入口：`scripts/loop_library.js`（`--list/--show/--promote/--run [--gate approve]`）+ `bitbot:loop-inbox:promote` ↔ `loop.promote`（preload `loopInbox.promote`）。**目录偏差**：规划原写 `data/loops/<id>.json`，因 `loops/` 已放 `runs/` 与 `requirements.json`，改用 `loops/definitions/<id>.json` | `prove_loop_library` 43/0（LL-01…LL-08：存取版本、只认 done、固化版能跑第二条、换 id 仍按 base 认执行者、库优先解析、坏定义被校验拦住、IPC/preload/运行时方法、CLI 全通）；`prove_loop_inbox` 49/0 回归 |
+| 347（下一步） | **角色 = 外援 Bot**：`agent` 节点可指定 engine/model/permission（复用 `local_agent` adapter），角色不再是群成员而是执行器 | 一条 LOOP 里两个节点分别用 Claude / Codex 跑通（需可用模型） |
 | 348 | 条件路由 / 分支汇合、sub_loop（LoopForge 已有；我们 v1 明确拒绝） | 定义校验与跑通门禁 |
 
 ## 非目标（这轮不做）

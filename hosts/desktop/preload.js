@@ -237,6 +237,7 @@ const CHANNEL_TO_METHOD = {
   "bitbot:loop-inbox:list": "loop.inbox.list",
   "bitbot:loop-inbox:answer": "loop.inbox.answer",
   "bitbot:loop-inbox:start": "loop.inbox.start",
+  "bitbot:loop-inbox:promote": "loop.promote",
   "bitbot:product:status": "product.status",
   "bitbot:bot:abilities:get": "botAbilities.get",
   "bitbot:privacy:status": "privacy.status",
@@ -624,6 +625,7 @@ contextBridge.exposeInMainWorld("bitbot", {
     list: (payload) => invoke("bitbot:loop-inbox:list", payload || {}),
     answer: (payload) => invoke("bitbot:loop-inbox:answer", payload || {}),
     start: (payload) => invoke("bitbot:loop-inbox:start", payload || {}),
+    promote: (payload) => invoke("bitbot:loop-inbox:promote", payload || {}),
   },
   voice: {
     ingest: (payload) => invoke("bitbot:voice:ingest", payload),
