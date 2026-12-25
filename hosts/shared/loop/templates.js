@@ -8,6 +8,8 @@
  * 2) wechat-content —— 把仓库现有的公众号内容流水线写成一条显式 LOOP 的声明：
  *    选题(agent) → 写稿(agent) → 格式校验(script) → 审稿(agent) → 人工审批(gate) → 交付(script)。
  *    本轮只落「声明 + 可被假执行者驱动」，真实执行者在下一轮挂上现有流水线函数。
+ * 3) ext-bot-handoff（第 347 轮）—— 外援 Bot 当执行器：Claude 只读（plan 档）出方案 → 人看 → Codex 动手（workspace 档）。
+ *    节点声明 engine / permission / modelSource，由 loop/local_agent_executors.js 走 direct_run.executeLocalAgent。
  */
 
 const fs = require("fs");
@@ -38,7 +40,36 @@ const WECHAT_CONTENT = {
   ],
 };
 
-const BUILTINS = Object.freeze({ "platform-check": PLATFORM_CHECK, "wechat-content": WECHAT_CONTENT });
+const EXT_BOT_HANDOFF = {
+  id: "ext-bot-handoff",
+  title: "外援接力 · Claude 只读出方案 → 人看 → Codex 动手",
+  version: 1,
+  nodes: [
+    {
+      id: "plan",
+      type: "agent",
+      title: "Claude 只读出方案",
+      role: "方案",
+      engine: "claude",
+      permission: "plan",
+      modelSource: "project",
+      prompt: "先读一下这个项目，给出你要改动的最小方案（改哪些文件、为什么），这一步只读，不要改任何文件。",
+    },
+    { id: "accept", type: "human_gate", title: "人看方案：批准还是打回", send_back: "plan", max_rounds: 2 },
+    {
+      id: "build",
+      type: "agent",
+      title: "Codex 按方案动手",
+      role: "动手",
+      engine: "codex",
+      permission: "workspace",
+      modelSource: "project",
+      prompt: "按前面批准的方案动手改（小步、只改方案里列的文件），改完用三句话说明改了哪些文件、怎么验证。",
+    },
+  ],
+};
+
+const BUILTINS = Object.freeze({ "platform-check": PLATFORM_CHECK, "wechat-content": WECHAT_CONTENT, "ext-bot-handoff": EXT_BOT_HANDOFF });
 
 function listTemplates() {
   return Object.keys(BUILTINS);
@@ -81,4 +112,4 @@ function platformScripts(workdir) {
   };
 }
 
-module.exports = { PLATFORM_CHECK, WECHAT_CONTENT, BUILTINS, listTemplates, getTemplate, platformScripts };
+module.exports = { PLATFORM_CHECK, WECHAT_CONTENT, EXT_BOT_HANDOFF, BUILTINS, listTemplates, getTemplate, platformScripts };

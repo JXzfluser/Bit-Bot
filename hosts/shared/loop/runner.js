@@ -78,6 +78,18 @@ function prevOf(nodes, id) {
 async function execNode(node, state, executors) {
   const ex = executors || {};
   if (node.type === "agent") {
+    /* 第 347 轮（角色 = 外援 Bot）：节点声明了 engine 就交给外援执行者 ex.localAgent，
+       不再按 role 找内置执行者；没声明 engine 的老流程照旧按 role。 */
+    if (node.engine) {
+      if (typeof ex.localAgent !== "function") {
+        return { ok: false, error: "没有接外援执行者（localAgent），跑不了 engine=" + node.engine + " 的节点：" + node.id };
+      }
+      try {
+        return await ex.localAgent({ node, role: node.role, prompt: node.prompt || "", input: state.input, state: cloneState(state), workdir: String(ex.workdir || "") });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err || "外援执行失败") };
+      }
+    }
     const fn = ex.agents && ex.agents[node.role];
     if (typeof fn !== "function") return { ok: false, error: "没有注册角色执行者：" + node.role };
     try {

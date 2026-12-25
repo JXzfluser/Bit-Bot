@@ -10,8 +10,16 @@
  * （遇到 sub_loop 明确报「还不支持」，不装作能跑）。
  */
 
+const localAgentBot = require("../local_agent_bot");
+
 const NODE_TYPES = Object.freeze(["agent", "script", "human_gate"]);
 const MAX_NODES = 40;
+
+/* 第 347 轮（角色 = 外援 Bot）：agent 节点可选声明用哪个本机外援执行（engine / permission / modelSource / model / cwd），
+   枚举与 local_agent_bot 同源，避免两处漂移。 */
+const AGENT_ENGINES = localAgentBot.ENGINE_IDS;
+const AGENT_PERMISSIONS = localAgentBot.PERMISSION_IDS;
+const AGENT_MODEL_SOURCES = localAgentBot.MODEL_SOURCE_IDS;
 
 function isNonEmptyString(v) {
   return typeof v === "string" && v.trim().length > 0;
@@ -40,7 +48,22 @@ function validateDefinition(def) {
     ids.add(n.id);
     if (n.type === "sub_loop") { errors.push(at + " 是 sub_loop：v1 还不支持子流程"); continue; }
     if (!NODE_TYPES.includes(n.type)) { errors.push(at + " 类型不认识：" + String(n.type || "")); continue; }
-    if (n.type === "agent" && !isNonEmptyString(n.role)) errors.push(at + " 是 agent，缺少 role");
+    if (n.type === "agent") {
+      /* 有 engine 就走外援执行（role 可省，默认用节点 id 当角色名）；没 engine 就必须给 role 找内置执行者 */
+      if (!isNonEmptyString(n.engine) && !isNonEmptyString(n.role)) errors.push(at + " 是 agent，缺少 role（或声明 engine 用外援执行）");
+      if (n.engine !== undefined) {
+        const eng = String(n.engine || "").trim().toLowerCase();
+        if (!AGENT_ENGINES.includes(eng)) errors.push(at + " 的 engine 不认识：" + String(n.engine || "") + "（支持 " + AGENT_ENGINES.join(" / ") + "）");
+      }
+      if (n.permission !== undefined && !AGENT_PERMISSIONS.includes(String(n.permission || "").trim())) {
+        errors.push(at + " 的 permission 非法：" + String(n.permission || "") + "（支持 " + AGENT_PERMISSIONS.join(" / ") + "）");
+      }
+      if (n.modelSource !== undefined && !AGENT_MODEL_SOURCES.includes(String(n.modelSource || "").trim())) {
+        errors.push(at + " 的 modelSource 非法：" + String(n.modelSource || "") + "（支持 " + AGENT_MODEL_SOURCES.join(" / ") + "）");
+      }
+      if (String(n.modelSource || "").trim() === "model" && !isNonEmptyString(n.model)) errors.push(at + " 声明了 modelSource=model，缺少 model");
+      if (n.cwd !== undefined && typeof n.cwd !== "string") errors.push(at + " 的 cwd 必须是字符串");
+    }
     if (n.type === "script" && !isNonEmptyString(n.run)) errors.push(at + " 是 script，缺少 run（脚本名）");
     const fail = n.on_fail || n.onFail;
     if (fail && (!isNonEmptyString(fail.goto))) errors.push(at + " 的 on_fail 缺少 goto");
@@ -67,7 +90,17 @@ function validateDefinition(def) {
 function normalizeDefinition(def) {
   const nodes = (Array.isArray(def && def.nodes) ? def.nodes : []).map((n) => {
     const out = { id: n.id, type: n.type, title: isNonEmptyString(n.title) ? n.title : n.id };
-    if (n.type === "agent") { out.role = n.role; out.prompt = typeof n.prompt === "string" ? n.prompt : ""; }
+    if (n.type === "agent") {
+      out.role = isNonEmptyString(n.role) ? n.role : (isNonEmptyString(n.engine) ? String(n.id) : n.role);
+      out.prompt = typeof n.prompt === "string" ? n.prompt : "";
+      /* 第 347 轮：外援 Bot 执行（同 local_agent_bot 规格）。engine 小写归一，其余枚举原样只留合法值（非法值校验阶段已拦）。 */
+      if (isNonEmptyString(n.engine)) out.engine = String(n.engine).trim().toLowerCase();
+      if (n.permission !== undefined) out.permission = String(n.permission).trim();
+      if (n.modelSource !== undefined) out.modelSource = String(n.modelSource).trim();
+      /* model 只在 modelSource:"model" 时有意义（同 local_agent_bot 规格：其余来源一律清掉，免得误以为指定了模型） */
+      if (String(n.modelSource || "").trim() === "model" && isNonEmptyString(n.model)) out.model = String(n.model).trim();
+      if (isNonEmptyString(n.cwd)) out.cwd = String(n.cwd).trim();
+    }
     if (n.type === "script") out.run = n.run;
     if (n.type === "human_gate") { out.send_back = isNonEmptyString(n.send_back) ? n.send_back : ""; out.max_rounds = Number.isInteger(n.max_rounds) ? n.max_rounds : 3; }
     const fail = n.on_fail || n.onFail;
@@ -88,4 +121,4 @@ function normalizeDefinition(def) {
   return out;
 }
 
-module.exports = { NODE_TYPES, MAX_NODES, validateDefinition, normalizeDefinition };
+module.exports = { NODE_TYPES, MAX_NODES, AGENT_ENGINES, AGENT_PERMISSIONS, AGENT_MODEL_SOURCES, validateDefinition, normalizeDefinition };

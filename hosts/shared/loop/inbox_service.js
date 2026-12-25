@@ -18,6 +18,8 @@
  *   - platform-check：确定性脚本（templates.platformScripts），不需要模型；
  *   - wechat-content：wechat_executors，需要调用方注入 modelTurn(prompt)（桌面端的模型回合还没接上时
  *     如实回 model_turn_unavailable，不假装写成）；
+ *   - 声明了 engine 的 agent 节点（如内置 ext-bot-handoff：Claude 出方案 → 人看 → Codex 动手）：外援 Bot 执行者
+ *     local_agent_executors（走 direct_run.executeLocalAgent；门禁/测试可用 runLocalAgent 注入替身，不联网）；
  *   - 调用方也可以直接传 executors 覆盖。
  */
 
@@ -26,6 +28,7 @@ const path = require("path");
 const runner = require("./runner");
 const templates = require("./templates");
 const library = require("./library");
+const localAgentExecutors = require("./local_agent_executors");
 const { createRunStore } = require("./run_store");
 const requirements = require("./requirements");
 const { decideToday } = require("./decisions");
@@ -55,22 +58,42 @@ function resolveExecutors(opts) {
   const dataRoot = o.dataRoot;
   /* 第 346 轮：执行者按「家族」认（def.base），库里固化出来的 LOOP 可以换 id / 标题，但还用原来那套执行者 */
   const family = String(def.base || def.id || "");
+  const wd = workdirOf(dataRoot, run, o);
+  let base = null;
   if (family === "platform-check") {
-    const wd = workdirOf(dataRoot, run, o);
-    return { ok: true, executors: { scripts: templates.platformScripts(wd), agents: {}, workdir: wd } };
-  }
-  if (family === "wechat-content") {
+    base = { scripts: templates.platformScripts(wd), agents: {}, workdir: wd };
+  } else if (family === "wechat-content") {
     if (typeof o.modelTurn !== "function") {
       return { ok: false, error: "model_turn_unavailable", hint: "这条流程要模型写稿，当前入口还没接上模型回合" };
     }
     try {
       const { wechatContentExecutors } = require("./wechat_executors");
-      return { ok: true, executors: wechatContentExecutors({ dataRoot, modelTurn: o.modelTurn, now: o.now }) };
+      base = wechatContentExecutors({ dataRoot, modelTurn: o.modelTurn, now: o.now });
     } catch (err) {
       return { ok: false, error: "executors_unavailable", hint: String((err && err.message) || err) };
     }
   }
+  /* 第 347 轮：定义里有声明 engine 的 agent 节点就挂外援执行者（与家族无关，任何流程都能夹外援节点） */
+  const ext = localAgentExecutors.definitionHasExternalBot(def);
+  if (base) return { ok: true, executors: ext ? withLocalAgent(base, o, wd) : base };
+  if (ext) return { ok: true, executors: withLocalAgent({ agents: {}, scripts: {}, workdir: wd }, o, wd) };
   return { ok: false, error: "loop_not_runnable", hint: "这条流程还没有可用的执行者：" + String(def.id || "") };
+}
+
+/** 给已有执行者补上外援执行器（localAgent）：默认走真 executeLocalAgent，可传 runLocalAgent 替身。 */
+function withLocalAgent(base, o, wd) {
+  return Object.assign({ agents: {}, scripts: {}, workdir: wd }, base, {
+    workdir: (base && base.workdir) || wd,
+    localAgent: localAgentExecutors.localAgentExecutor({
+      runLocalAgent: o.runLocalAgent,
+      dataRoot: o.dataRoot,
+      cwd: (base && base.workdir) || wd,
+      timeoutMs: o.timeoutMs,
+      askPermission: o.askPermission,
+      cancelPromise: o.cancelPromise,
+      env: o.env,
+    }),
+  });
 }
 
 /** 只批一次：第一次到 gate 用给定决定，后面再到 gate 就停住等人（wait）。 */
@@ -130,7 +153,7 @@ async function startLoopRun(opts) {
   const req = reqRes.requirement;
   const wd = String(o.workdir || "").trim() || path.join(String(dataRoot || ""), "loops", "work", req.id);
   const input = Object.assign({}, o.input || {}, { requirementId: req.id, workdir: wd });
-  const ex = resolveExecutors({ dataRoot, definition: def, run: { input }, executors: o.executors, workdir: wd, modelTurn: o.modelTurn, now: o.now });
+  const ex = resolveExecutors({ dataRoot, definition: def, run: { input }, executors: o.executors, workdir: wd, modelTurn: o.modelTurn, now: o.now, runLocalAgent: o.runLocalAgent, timeoutMs: o.timeoutMs, askPermission: o.askPermission });
   if (!ex.ok) return errResult(ex.error, { hint: ex.hint, requirement: req });
   const store = createRunStore(dataRoot);
   const run = await runner.startRun({ definition: def, input, executors: ex.executors, gate: o.gate, store });
@@ -178,7 +201,7 @@ async function answerGate(opts) {
     gate = async () => ({ decision: "wait" });
   }
 
-  const ex = resolveExecutors({ dataRoot, definition: def, run, executors: o.executors, modelTurn: o.modelTurn, now: o.now });
+  const ex = resolveExecutors({ dataRoot, definition: def, run, executors: o.executors, modelTurn: o.modelTurn, now: o.now, runLocalAgent: o.runLocalAgent, timeoutMs: o.timeoutMs, askPermission: o.askPermission });
   if (!ex.ok) return errResult(ex.error, { hint: ex.hint });
 
   const next = await runner.resumeRun({ state: run, definition: def, executors: ex.executors, gate, store, fromNode });
