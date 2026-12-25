@@ -36,7 +36,8 @@ scripts/prove_loop_engine.js  门禁（已登记 scripts/gate.js）
 | **342（本轮）** | LOOP 引擎 v1：定义校验 + runner（顺序 / 失败回退 / gate 暂停-续批 / 从节点重跑 / 落盘）+ 两个内置模板 + CLI demo | `prove_loop_engine` 40/0；`loop_run --template platform-check` 停 gate → `--resume --gate approve` 到 done，报告文件真实写出 |
 | 343 | **挂真实执行者**：把现有内容流水线的函数接成 `wechat-content` 的 5 个执行者（选题/写稿/审稿 agent → 走既有模型回合；格式校验/交付 script → 走既有脚本），用真数据跑通一条 run | 新 `prove_loop_wechat.js`：一条真 run 从选题到交付，产物路径可打开；失败可回到 draft |
 | **344（已落）** | **需求对象**：goal 升级为 requirement（id、来源、指向的 LOOP、run、产物、成本）；run 状态写 `data/loops/runs/`；「今天需要你决定什么」读模型 `hosts/shared/loop/decisions.js` + `scripts/loop_decisions.js` | `prove_loop_requirements` 44/0 |
-| 345 | **收件箱 / 审批卡**：human gate 接到桌面与手机（复用到第 341 轮的 `askPermission` 与现有权限卡样式），支持「批准 / 打回某步 / 从某步重跑」 | e2e：run 停在 gate → 手机点批准 → run 到 done；打回 → draft 重跑 |
+| **345（桌面已落）** | **收件箱 / 审批卡（桌面）**：`hosts/shared/loop/inbox_service.js`（list / start / answer：批准、打回后停回门口、从某步重跑）+ IPC 域 `ipc/loop_inbox.js` + preload `loopInbox` + 运行时方法 `loop.inbox.*` + 桌面铃铛角标与 Sand 面板 `features/loop_inbox.{js,css}` | `prove_loop_inbox` 49/0；`verify_ui` 4/4；**手机端与真机点击 e2e 未做**（见 345b） |
+| 345b（下一步） | **手机点批准**：把 `loop.inbox.list/answer` 接到手机页（`cloud_control_server.js` 的 `/m` 页 + JSON 接口，需走它自己的登录态）；真机 CDP e2e：run 停在 gate → 点批准 → done；打回 → 重跑后停回门口 | 手机侧接口测试 + 桌面真机截图/点击 e2e |
 | 346 | **从一次成功的 run/对话固化成一个 LOOP（版本化）**：存为 `data/loops/<id>.json`，可复制、可编辑、带版本 | 存出来的 LOOP 能被 `startRun` 跑第二条 |
 | 347 | **角色 = 外援 Bot**：`agent` 节点可指定 engine/model/permission（复用 `local_agent` adapter），角色不再是群成员而是执行器 | 一条 LOOP 里两个节点分别用 Claude / Codex 跑通（需可用模型） |
 | 348 | 条件路由 / 分支汇合、sub_loop（LoopForge 已有；我们 v1 明确拒绝） | 定义校验与跑通门禁 |

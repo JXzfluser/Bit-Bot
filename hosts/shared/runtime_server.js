@@ -1056,7 +1056,7 @@ const { createDeviceStore } = require("./runtime_devices");
     run: async () => ({ ok: false, sources: [], residual: "desktop_local_sources_only", error: "desktop_local_sources_only" }),
   });
 
-  require("./cockpit_methods").register(methods, DATA_ROOT); require("./wechat_remote_methods").register(methods, DATA_ROOT);
+  require("./cockpit_methods").register(methods, DATA_ROOT); require("./wechat_remote_methods").register(methods, DATA_ROOT); require("./loop_methods").register(methods, DATA_ROOT);
 
   methods.set("cn.status", {
     write: false,

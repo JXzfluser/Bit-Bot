@@ -37,3 +37,4 @@ import "./space_sync.js";
 import "./session_recent.js";
 import "./platform_chrome.js";
 import "./plugin_tools_panel.js";
+import "./loop_inbox.js";

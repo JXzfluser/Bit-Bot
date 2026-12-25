@@ -50,6 +50,8 @@ function gateItems(run, req) {
     nodeTitle: String(node.title || waitingId || ""),
     requirementId: req ? req.id : "",
     since: String(node.startedAt || run.updatedAt || ""),
+    /* 第 345 轮：给「从某步重跑」用 —— 整条流程的步骤与状态，UI 让用户选从哪步重跑 */
+    steps: Object.keys(nodes).map((id) => ({ id, title: String((nodes[id] && nodes[id].title) || id), status: String((nodes[id] && nodes[id].status) || "pending") })),
     /* gate 节点自己没产物，带上前序步骤累出来的产物，让人不用再翻 run 文件 */
     artifacts: Array.isArray(node.artifacts) && node.artifacts.length ? node.artifacts : (Array.isArray(run.artifacts) ? run.artifacts : []),
     actions: ["approve", "send_back", "rerun_from"],

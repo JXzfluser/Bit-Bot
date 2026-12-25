@@ -124,6 +124,8 @@ const GATES = {
   prove_loop_wechat: "prove_loop_wechat.js",
   /* 第 344 轮：需求对象（requirements）+ run 落盘（run_store）+ 「今天需要你决定什么」（decisions）。 */
   prove_loop_requirements: "prove_loop_requirements.js",
+  /* 第 345 轮：LOOP 收件箱 / 人审审批（服务 + IPC 域 + preload + 运行时方法）。 */
+  prove_loop_inbox: "prove_loop_inbox.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

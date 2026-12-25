@@ -1,0 +1,194 @@
+"use strict";
+
+/**
+ * LOOP 收件箱服务（第 345 轮）—— 桌面 IPC / 运行时方法共用的那一个入口。
+ *
+ * 做三件事，都只读 / 写 <dataRoot>/loops 与 <dataRoot>/wechat-mp，不联网、不 spawn：
+ *   listInbox({dataRoot})        → 「今天需要你决定什么」读模型（decisions.decideToday）
+ *   startLoopRun({...})          → 起一条 run（建需求 → 用 run_store 跑 → attachRun 回需求）
+ *   answerGate({...})            → 人对 human gate 的一个决定：
+ *        approve    批准，流程继续往前走（再到别的 gate 会继续停）
+ *        send_back  打回（默认回该节点的 send_back 或上一步），重跑完**停回门口**等人再看
+ *        rerun_from 从指定步骤重跑（不传就是上一步），同样跑到门口停住
+ *
+ * 为什么 send_back / rerun_from 需要 runner 的 {decision:"wait"}：一次打回之后流程会重新
+ * 跑到 human gate —— 那时不能再自动批准或再打回，只能停着（waiting），等人看新结果。
+ *
+ * 执行者从哪来：
+ *   - platform-check：确定性脚本（templates.platformScripts），不需要模型；
+ *   - wechat-content：wechat_executors，需要调用方注入 modelTurn(prompt)（桌面端的模型回合还没接上时
+ *     如实回 model_turn_unavailable，不假装写成）；
+ *   - 调用方也可以直接传 executors 覆盖。
+ */
+
+const path = require("path");
+
+const runner = require("./runner");
+const templates = require("./templates");
+const { createRunStore } = require("./run_store");
+const requirements = require("./requirements");
+const { decideToday } = require("./decisions");
+
+function nowIso(now) {
+  return new Date(typeof now === "function" ? now() : Date.now()).toISOString();
+}
+
+function errResult(error, extra) {
+  return Object.assign({ ok: false, error }, extra || {});
+}
+
+function workdirOf(dataRoot, run, opts) {
+  const w = (run && run.input && run.input.workdir) || (opts && opts.workdir) || "";
+  return String(w || path.join(String(dataRoot || ""), "loops", "work", String((run && run.id) || "run")));
+}
+
+/**
+ * 按 LOOP 定义解析执行者。
+ * @returns {{ok:true, executors:object} | {ok:false, error:string, hint?:string}}
+ */
+function resolveExecutors(opts) {
+  const o = opts || {};
+  if (o.executors) return { ok: true, executors: o.executors };
+  const def = o.definition || {};
+  const run = o.run || { input: {} };
+  const dataRoot = o.dataRoot;
+  if (def.id === "platform-check") {
+    const wd = workdirOf(dataRoot, run, o);
+    return { ok: true, executors: { scripts: templates.platformScripts(wd), agents: {}, workdir: wd } };
+  }
+  if (def.id === "wechat-content") {
+    if (typeof o.modelTurn !== "function") {
+      return { ok: false, error: "model_turn_unavailable", hint: "这条流程要模型写稿，当前入口还没接上模型回合" };
+    }
+    try {
+      const { wechatContentExecutors } = require("./wechat_executors");
+      return { ok: true, executors: wechatContentExecutors({ dataRoot, modelTurn: o.modelTurn, now: o.now }) };
+    } catch (err) {
+      return { ok: false, error: "executors_unavailable", hint: String((err && err.message) || err) };
+    }
+  }
+  return { ok: false, error: "loop_not_runnable", hint: "这条流程还没有可用的执行者：" + String(def.id || "") };
+}
+
+/** 只批一次：第一次到 gate 用给定决定，后面再到 gate 就停住等人（wait）。 */
+function onceGate(decision) {
+  let used = false;
+  return async () => {
+    if (used) return { decision: "wait" };
+    used = true;
+    return decision;
+  };
+}
+
+function requirementForRun(dataRoot, run) {
+  const runId = String((run && run.id) || "");
+  const fromInput = run && run.input && run.input.requirementId ? String(run.input.requirementId) : "";
+  if (fromInput) {
+    const hit = requirements.getRequirement(dataRoot, fromInput);
+    if (hit) return hit;
+  }
+  const all = requirements.listRequirements(dataRoot);
+  return all.find((r) => r.currentRunId === runId || (r.runs || []).some((x) => x.runId === runId)) || null;
+}
+
+function attachIfLinked(dataRoot, run, now) {
+  const req = requirementForRun(dataRoot, run);
+  if (!req) return null;
+  const att = requirements.attachRun({ dataRoot, requirementId: req.id, run, now });
+  return att.ok ? att.requirement : null;
+}
+
+function listInbox(opts) {
+  const o = opts || {};
+  const report = decideToday({ dataRoot: o.dataRoot, now: o.now, limit: o.limit });
+  return Object.assign({ ok: true }, report);
+}
+
+/**
+ * 起一条 run：建需求 → startRun（落 run_store）→ attachRun。
+ * @param {object} opts { dataRoot, loopId, title, input, executors, gate, now, source, workdir, modelTurn }
+ */
+async function startLoopRun(opts) {
+  const o = opts || {};
+  const dataRoot = o.dataRoot;
+  const loopId = String(o.loopId || "platform-check");
+  const def = templates.getTemplate(loopId);
+  if (!def) return errResult("unknown_loop", { hint: "没有这个内置流程：" + loopId });
+  const reqRes = requirements.createRequirement({
+    dataRoot,
+    title: String(o.title || def.title || loopId).slice(0, 160),
+    source: String(o.source || "desktop"),
+    loopId: def.id,
+    loopVersion: def.version || 1,
+    input: o.input || {},
+    now: o.now,
+  });
+  if (!reqRes.ok) return errResult(reqRes.error);
+  const req = reqRes.requirement;
+  const wd = String(o.workdir || "").trim() || path.join(String(dataRoot || ""), "loops", "work", req.id);
+  const input = Object.assign({}, o.input || {}, { requirementId: req.id, workdir: wd });
+  const ex = resolveExecutors({ dataRoot, definition: def, run: { input }, executors: o.executors, workdir: wd, modelTurn: o.modelTurn, now: o.now });
+  if (!ex.ok) return errResult(ex.error, { hint: ex.hint, requirement: req });
+  const store = createRunStore(dataRoot);
+  const run = await runner.startRun({ definition: def, input, executors: ex.executors, gate: o.gate, store });
+  const requirement = attachIfLinked(dataRoot, run, o.now) || req;
+  if (run.status === "failed") return { ok: false, error: String(run.error || "run_failed"), run, requirement };
+  return { ok: true, run, requirement };
+}
+
+/**
+ * 人对一个停在 gate 的 run 做决定：批准 / 打回 / 从某步重跑。
+ * @param {object} opts { dataRoot, runId, action:"approve"|"send_back"|"rerun_from", goto?, node?, note?, executors?, modelTurn?, now }
+ */
+async function answerGate(opts) {
+  const o = opts || {};
+  const dataRoot = o.dataRoot;
+  const runId = String(o.runId || "");
+  const action = String(o.action || "");
+  if (!["approve", "send_back", "rerun_from"].includes(action)) return errResult("bad_action", { hint: "只支持 approve / send_back / rerun_from" });
+  if (!runId) return errResult("runId_required");
+  const store = createRunStore(dataRoot);
+  const run = store.load(runId);
+  if (!run) return errResult("run_not_found");
+  const def = templates.getTemplate(run.loopId);
+  if (!def) return errResult("loop_not_found", { hint: "这个 run 的流程不在内置列表里：" + String(run.loopId || "") });
+
+  const gateNodeId = run.cursor || Object.keys(run.nodes || {}).find((k) => run.nodes[k] && run.nodes[k].status === "waiting") || "";
+  const nodeIds = def.nodes.map((n) => n.id);
+  let fromNode;
+  let gate;
+
+  if (action === "approve") {
+    if (run.status !== "waiting") return errResult("run_not_waiting", { status: run.status });
+    gate = onceGate({ decision: "approve", note: String(o.note || "").slice(0, 200) || "人看过，批准" });
+  } else if (action === "send_back") {
+    if (run.status !== "waiting") return errResult("run_not_waiting", { status: run.status });
+    const node = def.nodes.find((n) => n.id === gateNodeId) || {};
+    const goto = String(o.goto || node.send_back || "").trim() || undefined;
+    if (goto && !nodeIds.includes(goto)) return errResult("bad_goto", { hint: "打回目标不是这条流程里的步骤：" + goto });
+    gate = onceGate({ decision: "send_back", goto, message: String(o.note || "").slice(0, 200) || "人打回，重做这一步" });
+  } else {
+    /* rerun_from：不传 node 就从上一步重跑；流程跑到 human gate 会停住等下一次决定 */
+    const gateIdx = nodeIds.indexOf(gateNodeId);
+    fromNode = String(o.node || o.goto || (gateIdx > 0 ? nodeIds[gateIdx - 1] : nodeIds[0] || "")).trim();
+    if (!fromNode || !nodeIds.includes(fromNode)) return errResult("bad_node", { hint: "要重跑的步骤不存在：" + String(fromNode || "空") });
+    gate = async () => ({ decision: "wait" });
+  }
+
+  const ex = resolveExecutors({ dataRoot, definition: def, run, executors: o.executors, modelTurn: o.modelTurn, now: o.now });
+  if (!ex.ok) return errResult(ex.error, { hint: ex.hint });
+
+  const next = await runner.resumeRun({ state: run, definition: def, executors: ex.executors, gate, store, fromNode });
+  const requirement = attachIfLinked(dataRoot, next, o.now);
+  const report = decideToday({ dataRoot, now: o.now, limit: 20 });
+  return {
+    ok: true,
+    action,
+    run: next,
+    requirement,
+    status: next.status,
+    decisions: report,
+  };
+}
+
+module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors };

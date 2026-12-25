@@ -130,6 +130,13 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
       let decision;
       try { decision = await gate(node, cloneState(state), state.artifacts.slice()); }
       catch (err) { decision = { decision: "send_back", message: String((err && err.message) || err || "审批通道出错") }; }
+      /* 第 345 轮：审批通道可以回 {decision:"wait"} —— 表示「刚才那一下（比如打回 / 从某步重跑）
+         已经做了，重新跑到门口时继续停着等人看」，不自动放行也不当成打回。 */
+      if (decision && decision.decision === "wait") {
+        st.status = "waiting"; st.endedAt = ""; state.status = "waiting"; state.cursor = node.id;
+        record(state, node.id, "waiting", "等人工审批");
+        return persist(store, state);
+      }
       const approve = Boolean(decision && (decision.decision === "approve" || decision.approve === true));
       st.endedAt = nowIso();
       if (approve) {
@@ -141,7 +148,10 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
       }
       const rounds = Number.isInteger(node.max_rounds) && node.max_rounds > 0 ? node.max_rounds : 3;
       const backTo = String((decision && decision.goto) || node.send_back || prevOf(nodes, node.id) || "");
-      if (st.attempts > rounds) {
+      /* 第 345 轮：rounds 按「人做了几个决定」算（approve / send_back），不按「走到门口几次」算 ——
+         打回后重新跑到门口停住（wait）不算新一轮，否则 max_rounds 会被悄悄折半。 */
+      st.decisions = (Number(st.decisions) || 0) + 1;
+      if (st.decisions > rounds) {
         st.status = "failed"; state.status = "failed"; state.error = "gate_rounds_exceeded";
         record(state, node.id, "fail", "打回超过 " + rounds + " 次，停下等人");
         return persist(store, state);

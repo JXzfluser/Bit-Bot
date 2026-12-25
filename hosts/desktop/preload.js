@@ -234,6 +234,9 @@ const CHANNEL_TO_METHOD = {
   "bitbot:account:signOut": "account.signOut",
   "bitbot:account:switch": "account.switch",
   "bitbot:usage:week": "usage.week",
+  "bitbot:loop-inbox:list": "loop.inbox.list",
+  "bitbot:loop-inbox:answer": "loop.inbox.answer",
+  "bitbot:loop-inbox:start": "loop.inbox.start",
   "bitbot:product:status": "product.status",
   "bitbot:bot:abilities:get": "botAbilities.get",
   "bitbot:privacy:status": "privacy.status",
@@ -615,6 +618,12 @@ contextBridge.exposeInMainWorld("bitbot", {
   usage: {
     week: () => invoke("bitbot:usage:week"),
     budget: () => invoke("bitbot:llm:budget"),
+  },
+  /* 第 345 轮：LOOP 收件箱（今天需要你决定什么 + 对人审 gate 的批准 / 打回 / 重跑）。 */
+  loopInbox: {
+    list: (payload) => invoke("bitbot:loop-inbox:list", payload || {}),
+    answer: (payload) => invoke("bitbot:loop-inbox:answer", payload || {}),
+    start: (payload) => invoke("bitbot:loop-inbox:start", payload || {}),
   },
   voice: {
     ingest: (payload) => invoke("bitbot:voice:ingest", payload),
