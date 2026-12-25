@@ -14,7 +14,7 @@
  * RA-03 分岔：短文先补稿、长文直接进审批（同一份定义，两种走法，history 有 route 事件）
  * RA-04 两条分支端到端：draft-route 走到 done，归档文件写明走了哪条
  * RA-05 sub_loop 跑通：stacked-check 把 quiet-check 当一步真跑（子 run 落盘、产物回带、人批后归档）
- * RA-06 sub_loop 边界：不存在 / 自己套自己 / 太深 / 子流程停在人工审批 → 都如实报，不假装跑完
+ * RA-06 sub_loop 边界：不存在 / 自己套自己 / 太深 → 都如实报，不假装跑完；子流程停在人工审批 → 上层停在那一步等（第 350 轮）
  * RA-07 失败不丢证据：节点出了文件再失败，run 里仍留着这份产物
  * RA-08 固化后仍能分岔：把跑过的 draft-route 固化进库，再用库里的 id 跑一条新的
  * RA-09 入口与登记：三条模板在内置列表里、门禁已登记
@@ -273,7 +273,10 @@ async function main() {
 
     library.saveLoopDef({ dataRoot, definition: { id: "parent-of-gate", title: "上层", nodes: [{ id: "inner", type: "sub_loop", loop: "child-gate" }, { id: "z", type: "script", run: "quiet_archive" }] } });
     const r5 = await inbox.startLoopRun({ dataRoot, loopId: "parent-of-gate", input: {} });
-    check(!r5.ok && String(r5.error).includes("sub_loop_needs_approval"), "RA-06 子流程停在人工审批 → 明确报「嵌套审批还没接」并指出子 run", r5.error);
+    /* 第 350 轮：嵌套审批接上了 —— 子流程停在人工审批时上层不再报错，而是停在那一步、记下等哪条子 run（waitFor）。
+       完整的「批子流程 → 自动回上层」链路见 prove_loop_nested.js。 */
+    const wf = r5.ok && r5.run.nodes && r5.run.nodes.inner && r5.run.nodes.inner.waitFor;
+    check(r5.ok && r5.run.status === "waiting" && wf && wf.kind === "sub_loop" && wf.runId, "RA-06 子流程停在人工审批 → 上层停在那一步等它（waitFor 指向子 run，不假装跑完也不报错）", r5.ok ? JSON.stringify(wf) : r5.error);
   }
 
   console.log("== RA-07 失败不丢证据 ==");

@@ -115,10 +115,26 @@ const STACKED_CHECK = {
   ],
 };
 
+/* 第 350 轮（嵌套审批）：子流程 platform-check 自己带一道人工审批。它停在门口时，
+   上层不失败也不假装跑完，而是停在 sub_loop 那一步、把「子流程那张审批卡」冒泡到收件箱；
+   批完子 run 跑完，上层自动从这一步接回来，再到自己的人工审批停下。 */
+const STACKED_GATE = {
+  id: "stacked-gate",
+  title: "子流程要人批 · 批完自动回上层",
+  version: 1,
+  base: "quiet-check",
+  nodes: [
+    { id: "inner", type: "sub_loop", title: "跑子流程 platform-check", loop: "platform-check", input: {} },
+    { id: "accept", type: "human_gate", title: "人看子流程结果", send_back: "inner", max_rounds: 2 },
+    { id: "archive", type: "script", title: "归档", run: "quiet_archive" },
+  ],
+};
+
 const ALL_BUILTINS = Object.freeze(Object.assign({}, BUILTINS, {
   "draft-route": DRAFT_ROUTE,
   "quiet-check": QUIET_CHECK,
   "stacked-check": STACKED_CHECK,
+  "stacked-gate": STACKED_GATE,
 }));
 
 function listTemplates() {
@@ -257,6 +273,7 @@ module.exports = {
   DRAFT_ROUTE,
   QUIET_CHECK,
   STACKED_CHECK,
+  STACKED_GATE,
   BUILTINS: ALL_BUILTINS,
   listTemplates,
   getTemplate,

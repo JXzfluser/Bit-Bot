@@ -60,7 +60,7 @@ async function main() {
     const dataRoot = tmpRoot("loops");
     const rep = inbox.listInbox({ dataRoot });
     const loops = Array.isArray(rep.loops) ? rep.loops : [];
-    check(loops.length === 6, "LP-01 空库时列出 6 条内置模板", JSON.stringify(loops.map((l) => l.id)));
+    check(loops.length === 7, "LP-01 空库时列出 7 条内置模板", JSON.stringify(loops.map((l) => l.id)));
     check(loops.every((l) => l.source === "builtin" && l.title && l.id), "LP-01 每条带 id / 标题 / 来源=内置");
     const byId = new Map(loops.map((l) => [l.id, l]));
     check(byId.get("wechat-content").needs === "model", "LP-01 wechat-content 标成「要模型」", byId.get("wechat-content").needs);
@@ -75,7 +75,7 @@ async function main() {
     const rep2 = inbox.listInbox({ dataRoot });
     const same = rep2.loops.filter((l) => l.id === "platform-check");
     check(same.length === 1 && same[0].source === "library" && same[0].version === 2, "LP-01 固化后同 id 只有一条且是库版本 v2（库盖过内置）", JSON.stringify(same));
-    check(rep2.loops.length === 6, "LP-01 列表没有长出重复项", String(rep2.loops.length));
+    check(rep2.loops.length === 7, "LP-01 列表没有长出重复项", String(rep2.loops.length));
     check(rep2.loops[0].id === "platform-check" && rep2.loops[0].source === "library", "LP-01 库版本留在原来位置（不跑到末尾）", rep2.loops[0].id + "/" + rep2.loops[0].source);
   }
 
@@ -112,7 +112,7 @@ async function main() {
     const dataRoot = tmpRoot("ipc");
     const h = fakeIpc(dataRoot);
     const list1 = await h["bitbot:loop-inbox:list"](null, { limit: 20 });
-    check(list1.ok && Array.isArray(list1.loops) && list1.loops.length === 6 && Array.isArray(list1.promotable), "LP-03 IPC list 带回 loops / promotable");
+    check(list1.ok && Array.isArray(list1.loops) && list1.loops.length === 7 && Array.isArray(list1.promotable), "LP-03 IPC list 带回 loops / promotable");
     const st = await h["bitbot:loop-inbox:start"](null, { loopId: "platform-check" });
     check(st.ok && st.run && st.run.status === "waiting", "LP-03 IPC start 起得来，停在 gate", st.error || (st.run && st.run.status));
     const list2 = await h["bitbot:loop-inbox:list"](null, { limit: 20 });

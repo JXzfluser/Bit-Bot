@@ -92,11 +92,42 @@ function resolveExecutors(opts) {
 /** 子流程最多套几层（防止 A 套 B 套 A 这种无限递归；正常的「主流程 → 一条子流程」远到不了这个数）。 */
 const MAX_SUB_DEPTH = 4;
 
+/** 子流程的「跑完了」回执（子 run 的步数 / 产物回带成这一步的结果）。 */
+function childDoneResult(childDef, child) {
+  return {
+    ok: true,
+    text: "子流程「" + String(childDef.title || childDef.id) + "」跑完（" + child.steps + " 步，子 run " + child.id + "）",
+    artifacts: child.artifacts || [],
+    output: { subRunId: child.id, subLoop: childDef.id, steps: child.steps, artifacts: (child.artifacts || []).length },
+  };
+}
+
+/** 子流程停在人工审批时的回执（第 350 轮）：不是失败，是「这一步在等子 run 的人批」。 */
+function childWaitResult(childDef, child) {
+  const nodes = (child && child.nodes) || {};
+  const waitId = Object.keys(nodes).find((k) => nodes[k] && nodes[k].status === "waiting") || "";
+  const gateTitle = (nodes[waitId] && nodes[waitId].title) || waitId || "人工审批";
+  return {
+    wait: true,
+    waitFor: {
+      kind: "sub_loop",
+      runId: String(child.id || ""),
+      loopId: String(childDef.id || ""),
+      title: String(childDef.title || childDef.id || ""),
+      gate: String(waitId || ""),
+      gateTitle: String(gateTitle || ""),
+    },
+    text: "子流程「" + String(childDef.title || childDef.id) + "」停在「" + gateTitle + "」等人批（子 run " + child.id + "）",
+  };
+}
+
 /**
- * 造一个子流程执行者（第 348 轮）：把 sub_loop 节点指向的 LOOP 当成一条新 run 真跑一遍。
- * 三条硬规则：
+ * 造一个子流程执行者（第 348 轮；第 350 轮接上嵌套审批）：把 sub_loop 节点指向的 LOOP 当成一条新 run 真跑一遍。
+ * 四条硬规则：
  *   1. 子流程用**同一套执行者规则**（同一 dataRoot / 同一 workdir 家族 / 同样能夹外援节点），不另开一套；
- *   2. 子流程停在人工审批时**不再假装跑完** —— 回 `sub_loop_needs_approval` 并指出子 run id（嵌套审批还没接）；
+ *   2. 子流程停在人工审批时**不再假装跑完** —— 上层回 {wait:true, waitFor:{kind:"sub_loop", runId}} 停在这步（waiting），
+ *      审批冒泡到收件箱（子 run 自己是一张审批卡）；子 run 批完（done）后由 answerGate 的续批把上层从这步接回来。
+ *      回来时按节点上记的 waitFor 找回**同一条**子 run（done → 回带结果；还停着 → 继续等；失败 → 如实失败）。
  *   3. 嵌套层数与自引用当场挡掉（`sub_loop_too_deep` / `sub_loop_cycle`），不靠步数上限兜底。
  */
 function makeSubLoop(opts, wd) {
@@ -110,6 +141,26 @@ function makeSubLoop(opts, wd) {
     if (chain.length >= MAX_SUB_DEPTH) return { ok: false, error: "sub_loop_too_deep: 最多套 " + MAX_SUB_DEPTH + " 层（已 " + chain.length + " 层）" };
     const childDef = library.resolveDefinition(o.dataRoot, loopId);
     if (!childDef) return { ok: false, error: "sub_loop_not_found: 没有这条流程：" + loopId };
+    const store = createRunStore(o.dataRoot);
+
+    /* 第 350 轮：上层曾在这步等过一条子 run（waitFor）→ 接着用它，不另起一条重复跑 */
+    const nodeId = String((r.node && r.node.id) || "");
+    const priorState = r.state || {};
+    const priorNode = nodeId && priorState.nodes && priorState.nodes[nodeId];
+    const prior = priorNode && priorNode.waitFor;
+    if (prior && prior.kind === "sub_loop" && prior.runId) {
+      const child = store.load(String(prior.runId));
+      if (child && child.loopId === childDef.id) {
+        if (child.status === "waiting") return childWaitResult(childDef, child);
+        if (child.status === "done") return childDoneResult(childDef, child);
+        return {
+          ok: false,
+          error: "sub_loop_failed: 子流程「" + String(childDef.title || childDef.id) + "」没跑完（" + String(child.error || child.status) + "）",
+          artifacts: child.artifacts || [],
+        };
+      }
+    }
+
     const parentInput = r.runInput && typeof r.runInput === "object" ? r.runInput : {};
     const childInput = Object.assign({}, parentInput, r.input || {}, {
       parentRunId: String((r.state && r.state.id) || ""),
@@ -117,23 +168,12 @@ function makeSubLoop(opts, wd) {
     });
     const ex = resolveExecutors(Object.assign({}, o, { definition: childDef, run: { input: childInput }, workdir: childDef && childDef.base === "wechat-content" ? o.workdir : wd, chain: chain.concat(loopId) }));
     if (!ex.ok) return { ok: false, error: "sub_loop_executors_unavailable: " + ex.error + (ex.hint ? "（" + ex.hint + "）" : "") };
-    const childRun = await runner.startRun({ definition: childDef, input: childInput, executors: ex.executors, store: createRunStore(o.dataRoot) });
-    if (childRun.status === "waiting") {
-      return {
-        ok: false,
-        error: "sub_loop_needs_approval: 子流程「" + childDef.title + "」停在人工审批（子 run " + childRun.id + "），嵌套审批还没接",
-        artifacts: childRun.artifacts || [],
-      };
-    }
+    const childRun = await runner.startRun({ definition: childDef, input: childInput, executors: ex.executors, store });
+    if (childRun.status === "waiting") return childWaitResult(childDef, childRun);
     if (childRun.status !== "done") {
-      return { ok: false, error: "sub_loop_failed: 子流程「" + childDef.title + "」没跑完（" + String(childRun.error || childRun.status) + "）", artifacts: childRun.artifacts || [] };
+      return { ok: false, error: "sub_loop_failed: 子流程「" + String(childDef.title || childDef.id) + "」没跑完（" + String(childRun.error || childRun.status) + "）", artifacts: childRun.artifacts || [] };
     }
-    return {
-      ok: true,
-      text: "子流程「" + childDef.title + "」跑完（" + childRun.steps + " 步，子 run " + childRun.id + "）",
-      artifacts: childRun.artifacts || [],
-      output: { subRunId: childRun.id, subLoop: childDef.id, steps: childRun.steps, artifacts: (childRun.artifacts || []).length },
-    };
+    return childDoneResult(childDef, childRun);
   };
 }
 
@@ -182,12 +222,22 @@ function attachIfLinked(dataRoot, run, now) {
 }
 
 /** 这条流程跑起来还缺什么：""（能直接跑）/ "model"（要模型回合，如 wechat-content）/ "local_agent"（要本机 CLI Agent）。 */
-function needsOf(def) {
+function needsOf(def, dataRoot, depth) {
   const d = def || {};
   const family = String(d.base || d.id || "");
   if (family === "wechat-content") return "model";
   const nodes = Array.isArray(d.nodes) ? d.nodes : [];
   if (nodes.some((n) => n && n.type === "agent" && n.engine)) return "local_agent";
+  /* 第 350 轮：嵌套子流程也要看子流程缺什么（子流程要模型 → 这条上层流程也算要模型） */
+  if (dataRoot && (Number(depth) || 0) <= MAX_SUB_DEPTH) {
+    for (const n of nodes) {
+      if (!n || n.type !== "sub_loop" || !n.loop) continue;
+      const child = library.resolveDefinition(dataRoot, String(n.loop));
+      if (!child) continue;
+      const need = needsOf(child, dataRoot, (Number(depth) || 0) + 1);
+      if (need) return need;
+    }
+  }
   return "";
 }
 
@@ -200,7 +250,7 @@ function loopChoices(dataRoot) {
   for (const id of templates.listTemplates()) {
     const d = templates.getTemplate(id);
     if (!d) continue;
-    byId.set(id, { id, title: String(d.title || id), source: "builtin", version: Number(d.version) || 1, nodes: (d.nodes || []).length, needs: needsOf(d) });
+    byId.set(id, { id, title: String(d.title || id), source: "builtin", version: Number(d.version) || 1, nodes: (d.nodes || []).length, needs: needsOf(d, dataRoot) });
   }
   for (const row of library.listLoopDefs(dataRoot)) {
     const d = library.getLoopDef(dataRoot, row.id);
@@ -210,7 +260,7 @@ function loopChoices(dataRoot) {
       source: "library",
       version: Number(row.version) || 1,
       nodes: Number(row.nodeCount) || ((d && d.nodes && d.nodes.length) || 0),
-      needs: needsOf(d || { base: row.base }),
+      needs: needsOf(d || { base: row.base }, dataRoot),
     });
   }
   return Array.from(byId.values());
@@ -298,6 +348,14 @@ async function answerGate(opts) {
 
   const gateNodeId = run.cursor || Object.keys(run.nodes || {}).find((k) => run.nodes[k] && run.nodes[k].status === "waiting") || "";
   const nodeIds = def.nodes.map((n) => n.id);
+  /* 第 350 轮：这条 run 自己正在等子流程的人批 —— 决定要对子流程那张卡做，不在这里假装批准 */
+  const waitNode = run.nodes && run.nodes[gateNodeId];
+  if (run.status === "waiting" && waitNode && waitNode.waitFor && waitNode.waitFor.kind === "sub_loop" && waitNode.waitFor.runId) {
+    return errResult("waiting_on_sub_loop", {
+      hint: "这条流程在等子流程「" + String(waitNode.waitFor.title || waitNode.waitFor.loopId || "") + "」的人批，请对子流程那张审批卡做决定（子 run " + String(waitNode.waitFor.runId) + "）",
+      childRunId: String(waitNode.waitFor.runId),
+    });
+  }
   let fromNode;
   let gate;
 
@@ -323,6 +381,8 @@ async function answerGate(opts) {
 
   const next = await runner.resumeRun({ state: run, definition: def, executors: ex.executors, gate, store, fromNode });
   const requirement = attachIfLinked(dataRoot, next, o.now);
+  /* 第 350 轮（嵌套审批）：这条 run 是某条上层流程的子流程 —— 它跑完（done）就把在等它的上层接回来 */
+  const resumed = await resumeAncestors(o, next, store);
   const report = decideToday({ dataRoot, now: o.now, limit: 20 });
   return {
     ok: true,
@@ -330,8 +390,37 @@ async function answerGate(opts) {
     run: next,
     requirement,
     status: next.status,
+    resumed,
     decisions: report,
   };
+}
+
+/**
+ * 第 350 轮（嵌套审批）：子 run 跑完后把在等它的上层 run 接回来（一层层往上，最多 MAX_SUB_DEPTH+1 层）。
+ * 规则：只接「子 run 已经 done，且上层确实停在那一步等这条子 run」的；上层自己跑到别的人审 / 又等一条子流程时
+ * 停住，交给收件箱的下一次决定。上层执行者装配不出来时不假装继续，如实记进返回数组。
+ */
+async function resumeAncestors(o, child, store) {
+  const out = [];
+  let cur = child;
+  for (let depth = 0; depth <= MAX_SUB_DEPTH; depth++) {
+    const parentRunId = String((cur && cur.input && cur.input.parentRunId) || "");
+    if (!cur || cur.status !== "done" || !parentRunId) break;
+    const parentRun = store.load(parentRunId);
+    if (!parentRun || parentRun.status !== "waiting") break;
+    const pnode = String((cur.input && cur.input.parentNode) || parentRun.cursor || "");
+    const pst = parentRun.nodes && parentRun.nodes[pnode];
+    if (!pst || !pst.waitFor || pst.waitFor.kind !== "sub_loop" || String(pst.waitFor.runId || "") !== String(cur.id || "")) break;
+    const pdef = library.resolveDefinition(o.dataRoot, parentRun.loopId);
+    if (!pdef) { out.push({ runId: parentRunId, loopId: String(parentRun.loopId || ""), status: "blocked", error: "loop_not_found" }); break; }
+    const pex = resolveExecutors({ dataRoot: o.dataRoot, definition: pdef, run: parentRun, modelTurn: o.modelTurn, now: o.now, runLocalAgent: o.runLocalAgent, timeoutMs: o.timeoutMs, askPermission: o.askPermission });
+    if (!pex.ok) { out.push({ runId: parentRunId, loopId: String(pdef.id || ""), status: "blocked", error: pex.error, hint: String(pex.hint || "") }); break; }
+    const pnext = await runner.resumeRun({ state: parentRun, definition: pdef, executors: pex.executors, gate: async () => ({ decision: "wait" }), store });
+    attachIfLinked(o.dataRoot, pnext, o.now);
+    out.push({ runId: String(pnext.id || ""), loopId: String(pnext.loopId || ""), status: String(pnext.status || ""), error: String(pnext.error || "") });
+    cur = pnext;
+  }
+  return out;
 }
 
 /**

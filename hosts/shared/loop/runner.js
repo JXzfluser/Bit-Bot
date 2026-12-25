@@ -8,7 +8,9 @@
  *      不自动放行、也不假装通过；之后用 resumeRun 再续。
  *   2. 节点失败按 on_fail.goto 回到指定步骤（有 max_attempts 上限）；人工打回按
  *      node.send_back 回指定步骤（有 max_rounds 上限）。都不认识就老实 failed。
- *   3. 每次状态变化都交给注入的 store.save；没 store 也能跑（状态在返回值里）。
+ *   3. 每次状态变化都交给注入的 store.save；没 store 也能跑（状态在返回值里）；
+ *   4. （第 350 轮）执行者可以回 {wait:true, waitFor} —— 「这步在等另一条 run 的人批」（子流程停在 gate），
+ *      上层真停在这步（waiting，waitFor 记在节点上），不记失败也不假装跑完；重做这步（打回 / 从某步重跑）清掉 waitFor。
  *
  * 边界：不 spawn、不联网、不读文件；真正的执行者由调用方通过 executors 注入。
  */
@@ -217,6 +219,8 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
       }
       st.status = "sent_back"; st.note = String((decision && decision.note) || (decision && decision.message) || "").slice(0, 400);
       record(state, node.id, "send_back", "回到 " + backTo);
+      /* 第 350 轮：被打回重做的那一步如果是 sub_loop，清掉上次的 waitFor（打回 = 重做，不沿用上一条子 run 的结论） */
+      if (state.nodes[backTo]) delete state.nodes[backTo].waitFor;
       state.cursor = backTo;
       await persist(store, state);
       continue;
@@ -224,8 +228,24 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
 
     const res = await execNode(node, state, executors);
     st.endedAt = nowIso();
+    /* 第 350 轮（嵌套审批）：执行者可以回 {wait:true, waitFor:{kind:"sub_loop", runId, ...}} ——
+       「这一步还没跑完，在等另一条 run（子流程）的人工审批」。上层照实停住（waiting，cursor 留在这步），
+       不记失败、不假装跑完；等那条子 run 批完，由 inbox_service 的续批把上层从这步接回来。 */
+    if (res && res.wait) {
+      st.status = "waiting"; st.endedAt = "";
+      st.waitFor = res.waitFor && typeof res.waitFor === "object" ? res.waitFor : { kind: "child" };
+      const waitArts = artifactsOf(res);
+      if (waitArts.length) {
+        st.artifacts = waitArts;
+        for (const a of st.artifacts) state.artifacts.push(Object.assign({ node: node.id }, a));
+      }
+      state.status = "waiting"; state.cursor = node.id;
+      record(state, node.id, "waiting", String(res.text || "等子流程审批").slice(0, 200));
+      return persist(store, state);
+    }
     if (res && res.ok) {
       st.status = "done";
+      delete st.waitFor;
       st.text = String(res.text || "").slice(0, 4000);
       const output = sanitizeOutput(res.output);
       if (output) st.output = output; else delete st.output;
@@ -245,6 +265,7 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
       continue;
     }
     st.status = "failed";
+    delete st.waitFor;
     st.error = String((res && res.error) || "执行失败").slice(0, 400);
     /* 第 348 轮：失败时把已经产出的文件也记下来（子流程失败、脚本写了一半失败，证据不能丢） */
     const failedArts = artifactsOf(res);
@@ -316,6 +337,8 @@ async function resumeRun(opts) {
     if (!def.nodes.some((n) => n.id === o.fromNode)) return badState(def, "unknown_node:" + o.fromNode);
     const st = state.nodes[o.fromNode];
     st.status = "pending"; st.error = ""; st.endedAt = "";
+    /* 第 350 轮：从某步重跑 = 重做那步；sub_loop 步骤不沿用上次等的子 run */
+    delete st.waitFor;
     state.cursor = o.fromNode;
     record(state, o.fromNode, "rerun_from", "从这里重跑");
   }

@@ -134,6 +134,8 @@ const GATES = {
   prove_loop_routing: "prove_loop_routing.js",
   /* 第 349 轮：收件箱面板补「起一条流程」「固化为流程」（list 带回 loops / promotable，UI 走已有 start / promote IPC）。 */
   prove_loop_panel: "prove_loop_panel.js",
+  /* 第 350 轮：嵌套审批 —— 子流程停在人工审批时冒泡到收件箱，批完自动把上层从 sub_loop 那步接回来。 */
+  prove_loop_nested: "prove_loop_nested.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

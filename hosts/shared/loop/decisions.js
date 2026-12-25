@@ -34,18 +34,31 @@ function requirementForRun(requirements, run) {
   return null;
 }
 
+/**
+ * 第 350 轮（嵌套审批）：这条 run 停在一步「等子流程的人批」上 —— 它不是给人的审批卡（子 run 自己那张才是），
+ * 所以不进 gate 列表；等它接回子 run 的结果后再跑到下一个真审批时，会照常出现在收件箱里。
+ */
+function waitingOnChild(run) {
+  const nodes = (run && run.nodes) || {};
+  const id = (run && run.cursor) || Object.keys(nodes).find((k) => nodes[k] && nodes[k].status === "waiting") || "";
+  const n = nodes[id];
+  return Boolean(n && n.status === "waiting" && n.waitFor && n.waitFor.kind === "sub_loop" && n.waitFor.runId);
+}
+
 function gateItems(run, req) {
   const nodes = run.nodes || {};
   const waitingId = Object.keys(nodes).find((k) => nodes[k] && nodes[k].status === "waiting") || run.cursor || "";
   const node = nodes[waitingId] || {};
   const loopLabel = req ? req.title : (run.loopId || "一条流程");
+  const parentRunId = String((run.input && run.input.parentRunId) || "");
   return {
     kind: "gate",
     id: "gate:" + run.id + ":" + waitingId,
     title: (req ? req.title : loopLabel) + " · 等你决定「" + (node.title || waitingId || "审批") + "」",
-    detail: "流程 " + String(run.loopId || "") + " 停在第 " + (Object.keys(nodes).indexOf(waitingId) + 1) + " 步「" + (node.title || waitingId) + "」，还没放行。",
+    detail: "流程 " + String(run.loopId || "") + " 停在第 " + (Object.keys(nodes).indexOf(waitingId) + 1) + " 步「" + (node.title || waitingId) + "」，还没放行。" + (parentRunId ? "（这是上层流程的一步子流程，批完会自动接着往上跑）" : ""),
     runId: run.id,
     loopId: String(run.loopId || ""),
+    parentRunId,
     node: waitingId,
     nodeTitle: String(node.title || waitingId || ""),
     requirementId: req ? req.id : "",
@@ -127,7 +140,7 @@ function decideToday(opts) {
   const failed = [];
   for (const run of runs) {
     const req = requirementForRun(requirements, run);
-    if (run.status === "waiting") gates.push(gateItems(run, req));
+    if (run.status === "waiting") { if (!waitingOnChild(run)) gates.push(gateItems(run, req)); }
     else if (run.status === "failed") failed.push(failedItems(run, req));
   }
   gates.sort((a, b) => String(a.since || "").localeCompare(String(b.since || ""))); /* 等最久的排最前 */
@@ -142,4 +155,4 @@ function decideToday(opts) {
   };
 }
 
-module.exports = { decideToday, describeDecision };
+module.exports = { decideToday, describeDecision, waitingOnChild };
