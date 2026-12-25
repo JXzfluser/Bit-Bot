@@ -8,6 +8,12 @@
  *     runner.resumeRun → run_store 落盘 → attachRun 回需求），回来后重新读列表。
  * 空态 / 错误态 / 处理中都有；一点击就禁用按钮，不连点；文案全走三语词典，不拼中文。
  * 不直接碰 main / preload；没有 window.bitbot.loopInbox 时整颗按钮不出现（旧壳也能跑）。
+ *
+ * 第 349 轮：面板从「只看要决定的事」补成「LOOP 中枢」——
+ *   - 头下多一条「起一条流程」：下拉选一条（内置模板 + 库里固化的，list 回的 loops）→ 开始 →
+ *     window.bitbot.loopInbox.start({loopId})；停 gate 的立刻出现在下面，直接跑完的进「跑完了」区；
+ *   - 列表末尾多一段「跑完了，可以固化成流程」（list 回的 promotable）：每张一个「固化为流程」→
+ *     loopInbox.promote({runId})，固化后从这一段消失、进货架上（loops 里有库版本）。
  */
 (function () {
   "use strict";
@@ -146,6 +152,113 @@
     return el("span", "loop-inbox-pill is-" + kind, text);
   }
 
+  /* ---- 第 349 轮：起一条流程 / 固化为流程 -------------------------------- */
+
+  function startLoop(loopId) {
+    if (state.busy || !loopId) return;
+    if (!(window.bitbot && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.start === "function")) return;
+    state.busy = "start";
+    setNote(T("loopInboxWorking"), "");
+    renderBody();
+    window.bitbot.loopInbox.start({ loopId: loopId }).then(function (res) {
+      state.busy = "";
+      if (res && res.ok) setNote(T("loopInboxStarted"), "ok");
+      else if (res && res.error === "model_turn_unavailable") setNote(T("loopInboxStartNeedsModel"), "bad");
+      else setNote(T("loopInboxStartFailed"), "bad");
+      return refresh();
+    }).catch(function () {
+      state.busy = "";
+      setNote(T("loopInboxStartFailed"), "bad");
+      renderBody();
+    });
+  }
+
+  function promoteRun(item) {
+    if (state.busy || !item || !item.runId) return;
+    if (!(window.bitbot && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.promote === "function")) return;
+    state.busy = "promote:" + item.runId;
+    setNote(T("loopInboxWorking"), "");
+    renderBody();
+    window.bitbot.loopInbox.promote({ runId: item.runId }).then(function (res) {
+      state.busy = "";
+      if (res && res.ok) setNote(T("loopInboxPromoted"), "ok");
+      else setNote(T("loopInboxFailed"), "bad");
+      return refresh();
+    }).catch(function () {
+      state.busy = "";
+      setNote(T("loopInboxFailed"), "bad");
+      renderBody();
+    });
+  }
+
+  function needsSuffix(needs) {
+    if (needs === "model") return " · " + T("loopInboxNeedsModel");
+    if (needs === "local_agent") return " · " + T("loopInboxNeedsAgent");
+    return "";
+  }
+
+  /* 头下那条「起一条流程」：标签 + 下拉 + 次按钮（主 CTA 留给卡片里的「批准」）。 */
+  function renderStart() {
+    var wrap = document.getElementById("loop-inbox-start");
+    if (!wrap) return;
+    while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+    var loops = state.report && Array.isArray(state.report.loops) ? state.report.loops : [];
+    var canStart = hasApi() && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.start === "function";
+    if (!loops.length || !canStart) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    wrap.appendChild(el("span", "loop-inbox-start-label", T("loopInboxStartLabel")));
+    var pick = el("select", "loop-inbox-steps loop-inbox-pick");
+    pick.id = "loop-inbox-pick";
+    pick.setAttribute("aria-label", T("loopInboxStartPick"));
+    pick.setAttribute("title", T("loopInboxStartPick"));
+    pick.disabled = state.busy === "start";
+    for (var i = 0; i < loops.length; i++) {
+      var lp = loops[i] || {};
+      if (!lp.id) continue;
+      var opt = document.createElement("option");
+      opt.value = String(lp.id);
+      opt.textContent = String(lp.title || lp.id) + needsSuffix(lp.needs);
+      pick.appendChild(opt);
+    }
+    wrap.appendChild(pick);
+    var go = el("button", "loop-inbox-btn-secondary", T("loopInboxStartBtn"));
+    go.type = "button";
+    go.id = "loop-inbox-start-go";
+    go.disabled = state.busy === "start";
+    go.addEventListener("click", function () { startLoop(String(pick.value || "")); });
+    wrap.appendChild(go);
+  }
+
+  /* 「跑完了」卡：跑成功、还没固化过的 run。点一下固化成版本化流程。 */
+  function doneCard(item) {
+    var card = el("div", "loop-inbox-card");
+    card.setAttribute("data-kind", "done");
+    card.setAttribute("data-run", String(item.runId || ""));
+    var top = el("div", "loop-inbox-card-top");
+    var ic = el("span", "loop-inbox-card-ic");
+    ic.setAttribute("aria-hidden", "true");
+    ic.innerHTML = icon("circle-check", 15);
+    top.appendChild(ic);
+    top.appendChild(el("div", "loop-inbox-card-title", item.title || ""));
+    top.appendChild(pill(T("loopInboxBadgeDone"), "done"));
+    card.appendChild(top);
+    card.appendChild(el("div", "loop-inbox-detail", T("loopInboxDoneDetail")
+      .replace("{id}", String(item.loopId || ""))
+      .replace("{s}", String(Number(item.steps) || 0))
+      .replace("{a}", String(Number(item.artifacts) || 0))));
+    var canPromote = hasApi() && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.promote === "function";
+    if (canPromote) {
+      var acts = el("div", "loop-inbox-acts");
+      var btn = el("button", "loop-inbox-btn-secondary", T("loopInboxPromote"));
+      btn.type = "button";
+      btn.disabled = state.busy === ("promote:" + item.runId);
+      btn.addEventListener("click", function () { promoteRun(item); });
+      acts.appendChild(btn);
+      card.appendChild(acts);
+    }
+    return card;
+  }
+
   function cardFor(item) {
     var card = el("div", "loop-inbox-card");
     card.setAttribute("data-kind", String(item.kind || ""));
@@ -249,14 +362,20 @@
   }
 
   function renderBody() {
+    renderStart();
     var body = document.getElementById("loop-inbox-body");
     if (!body) return;
     while (body.firstChild) body.removeChild(body.firstChild);
     if (state.failed && !state.report) { body.appendChild(emptyCard("error")); return; }
     if (!state.report) { body.appendChild(el("div", "loop-inbox-note", T("loopInboxLoading"))); return; }
     var items = Array.isArray(state.report.items) ? state.report.items : [];
-    if (!items.length) { body.appendChild(emptyCard("empty")); return; }
+    var promotable = Array.isArray(state.report.promotable) ? state.report.promotable : [];
+    if (!items.length && !promotable.length) { body.appendChild(emptyCard("empty")); return; }
     for (var i = 0; i < items.length; i++) body.appendChild(cardFor(items[i]));
+    if (promotable.length) {
+      body.appendChild(el("div", "loop-inbox-sec", T("loopInboxSecDone")));
+      for (var j = 0; j < promotable.length; j++) body.appendChild(doneCard(promotable[j]));
+    }
   }
 
   function open() {
@@ -289,6 +408,12 @@
     closeBtn.addEventListener("click", close);
     head.appendChild(closeBtn);
     panel.appendChild(head);
+
+    /* 第 349 轮：「起一条流程」bar（数据到了才显出内容，没有可起的流程时 hidden） */
+    var startWrap = el("div", "loop-inbox-start");
+    startWrap.id = "loop-inbox-start";
+    startWrap.hidden = true;
+    panel.appendChild(startWrap);
 
     var body = el("div", "loop-inbox-body");
     body.id = "loop-inbox-body";

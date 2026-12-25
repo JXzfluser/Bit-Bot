@@ -49,8 +49,10 @@ body.loop-inbox-open { overflow: hidden; }
 .loop-inbox-panel {
   width: min(560px, calc(100vw - 48px));
   max-height: min(720px, calc(100vh - 64px));
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* 第 349 轮：头下多了一条「起一条流程」bar（有数据才显示），行数会变 —— 改成纵向 flex，
+     头 / bar / 列表（占满、自己滚）/ 脚 的顺序固定，不靠 grid 行号。 */
+  display: flex;
+  flex-direction: column;
   background: var(--ark-surface);
   border: 1px solid var(--ark-hairline-strong);
   border-radius: var(--ark-radius-dialog);
@@ -99,6 +101,7 @@ body.loop-inbox-open { overflow: hidden; }
 .loop-inbox-close:active { transform: scale(.9); }
 
 .loop-inbox-body {
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 14px 16px;
@@ -106,6 +109,20 @@ body.loop-inbox-open { overflow: hidden; }
   flex-direction: column;
   gap: 10px;
 }
+
+/* 第 349 轮：头下「起一条流程」bar —— 标签 + 流程下拉（沿用 .loop-inbox-steps 的输入样式）+ 次按钮 */
+.loop-inbox-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+.loop-inbox-start[hidden] { display: none; }
+.loop-inbox-start-label { flex: 0 0 auto; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+.loop-inbox-start .loop-inbox-steps { flex: 1 1 auto; min-width: 0; max-width: none; }
+.loop-inbox-start .loop-inbox-btn-secondary { flex: 0 0 auto; white-space: nowrap; }
+.loop-inbox-sec { padding-top: 4px; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
 
 /* 每条要你决定的事 */
 .loop-inbox-card {
@@ -149,6 +166,7 @@ body.loop-inbox-open { overflow: hidden; }
 .loop-inbox-pill.is-gate { background: var(--ark-badge-warn-bg); color: var(--ark-badge-warn-ink); }
 .loop-inbox-pill.is-failed { background: var(--ark-badge-bad-bg); color: var(--ark-badge-bad-ink); }
 .loop-inbox-pill.is-goal { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
+.loop-inbox-pill.is-done { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
 
 .loop-inbox-detail { font-size: 12px; line-height: 19px; color: var(--ark-ink-2); word-break: break-word; }
 

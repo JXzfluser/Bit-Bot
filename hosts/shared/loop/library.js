@@ -192,6 +192,24 @@ function promoteRunToLoop(opts) {
   return { ok: true, definition: saved.definition, promotedFrom: runId, base };
 }
 
+/** 第 349 轮：哪些 run 已经固化过 —— 按**所有版本**的 source.fromRunId 算（老版本也算，
+ *  否则同一条流程再固化一次之后，先前固化过的 run 又会冒回「可固化」列表）。 */
+function promotedRunIds(dataRoot) {
+  const dir = defsDir(dataRoot);
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.endsWith(".json")); } catch (_) { names = []; }
+  const set = new Set();
+  for (const n of names) {
+    const doc = readDoc(path.join(dir, n));
+    if (!doc) continue;
+    for (const v of doc.versions || []) {
+      const from = v && v.definition && v.definition.source && v.definition.source.fromRunId;
+      if (from) set.add(String(from));
+    }
+  }
+  return set;
+}
+
 module.exports = {
   listLoopDefs,
   getLoopDef,
@@ -199,6 +217,7 @@ module.exports = {
   saveLoopDef,
   resolveDefinition,
   promoteRunToLoop,
+  promotedRunIds,
   slugify,
   defsDir,
   defFile,

@@ -181,10 +181,70 @@ function attachIfLinked(dataRoot, run, now) {
   return att.ok ? att.requirement : null;
 }
 
+/** 这条流程跑起来还缺什么：""（能直接跑）/ "model"（要模型回合，如 wechat-content）/ "local_agent"（要本机 CLI Agent）。 */
+function needsOf(def) {
+  const d = def || {};
+  const family = String(d.base || d.id || "");
+  if (family === "wechat-content") return "model";
+  const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+  if (nodes.some((n) => n && n.type === "agent" && n.engine)) return "local_agent";
+  return "";
+}
+
+/**
+ * 第 349 轮：可起的流程清单（内置模板在前、库里固化的接在后面；同 id 时库版本盖过内置 ——
+ * 与 resolveDefinition 的「先库后内置」一致）。给界面「起一条流程」用。
+ */
+function loopChoices(dataRoot) {
+  const byId = new Map();
+  for (const id of templates.listTemplates()) {
+    const d = templates.getTemplate(id);
+    if (!d) continue;
+    byId.set(id, { id, title: String(d.title || id), source: "builtin", version: Number(d.version) || 1, nodes: (d.nodes || []).length, needs: needsOf(d) });
+  }
+  for (const row of library.listLoopDefs(dataRoot)) {
+    const d = library.getLoopDef(dataRoot, row.id);
+    byId.set(row.id, {
+      id: row.id,
+      title: String(row.title || row.id),
+      source: "library",
+      version: Number(row.version) || 1,
+      nodes: Number(row.nodeCount) || ((d && d.nodes && d.nodes.length) || 0),
+      needs: needsOf(d || { base: row.base }),
+    });
+  }
+  return Array.from(byId.values());
+}
+
+/** 第 349 轮：跑成功、还没固化过的 run（最近的在前，最多 limit 条）。界面「固化为流程」用。 */
+function promotableRuns(dataRoot, limit) {
+  let done = new Set();
+  try { done = library.promotedRunIds(dataRoot); } catch (_) { done = new Set(); }
+  const max = Number(limit) > 0 ? Number(limit) : 5;
+  const out = [];
+  for (const r of createRunStore(dataRoot).list({ status: "done" })) {
+    if (!r || !r.id || done.has(r.id)) continue;
+    const req = requirementForRun(dataRoot, r);
+    out.push({
+      runId: r.id,
+      loopId: String(r.loopId || ""),
+      title: req ? String(req.title || "") : String(r.loopId || ""),
+      steps: Number(r.steps) || 0,
+      artifacts: Array.isArray(r.artifacts) ? r.artifacts.length : 0,
+      finishedAt: String(r.endedAt || r.updatedAt || ""),
+    });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 function listInbox(opts) {
   const o = opts || {};
   const report = decideToday({ dataRoot: o.dataRoot, now: o.now, limit: o.limit });
-  return Object.assign({ ok: true }, report);
+  return Object.assign({ ok: true }, report, {
+    loops: loopChoices(o.dataRoot),
+    promotable: promotableRuns(o.dataRoot),
+  });
 }
 
 /**
@@ -288,4 +348,4 @@ function listLoops(opts) {
   return { ok: true, loops: library.listLoopDefs((opts || {}).dataRoot), templates: templates.listTemplates() };
 }
 
-module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops };
+module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops, loopChoices, promotableRuns };

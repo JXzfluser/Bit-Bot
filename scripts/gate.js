@@ -132,6 +132,8 @@ const GATES = {
   prove_loop_ext_bot: "prove_loop_ext_bot.js",
   /* 第 348 轮：条件路由 + sub_loop —— 按上一步结果分岔、一条流程把另一条当一步真跑（深度/循环/嵌套审批都如实挡）。 */
   prove_loop_routing: "prove_loop_routing.js",
+  /* 第 349 轮：收件箱面板补「起一条流程」「固化为流程」（list 带回 loops / promotable，UI 走已有 start / promote IPC）。 */
+  prove_loop_panel: "prove_loop_panel.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",
