@@ -11688,3 +11688,16 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`prove_loop_engine` **40/0**；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不碰 `hosts/desktop/`、不动 `data/`。
 - **如实边界**：`wechat-content` 本轮只到「声明 + 被假执行者驱动走通」（LP-10 用假选题/写稿/审稿与假脚本）；真实执行者（挂上现有 `wechat_pipeline` / 模型回合）是下一轮（343）。`loop_run.js` 对 `wechat-content` 会明确说「下一轮才挂执行者」并退出 2。
 - **下一轮（343）**：把现有内容流水线的函数接成 `wechat-content` 的 5 个执行者，用真数据跑一条 run，并加 `prove_loop_wechat.js`。
+
+## 第 343 轮（2026-12-25）：公众号 LOOP 挂上真实执行者（接现有 wechat_pipeline）
+
+- **问题**：第 342 轮 `wechat-content` 只有声明，靠假执行者跑通；它接不上仓库里现成的公众号流水线（选题池 → 立稿 → 落稿 → 审稿 → 排版），等于 LOOP 还只是个空壳。
+- **本轮做的**：新增 `hosts/shared/loop/wechat_executors.js` —— `wechatContentExecutors({dataRoot, modelTurn, mp, now})` 把 LOOP 的 5 个节点接到 `createWechatPipeline`：
+  1. **选题(agent)**：`rankTopics()` 取分最高的未立稿选题（或 `input.topicId`）→ `promoteTopic` 立稿，`articleId` 记进 `input`；池空 / topicId 不存在都如实失败。
+  2. **写稿(agent)**：拼提示（标题 + 切入 + 3 个小标题 / 清单或对照表 / 大白话 / 只输出 markdown）→ 调注入的 `modelTurn(prompt)` → `saveDraft` 落 `draft.md`；**没传 modelTurn 就如实失败**（不假装写成），模型空稿 / 报错也如实失败。
+  3. **格式校验(script，确定性)**：字数 ≥300、`## ` 小标题 ≥2、标题无诱导词；不过按模板 `on_fail.goto` 回写稿。
+  4. **审稿(agent)**：`reviewArticle`（现有审稿规则：人头味分 / 缺清单 / 缺 A/B 等）；不过回写稿（`max_attempts` 2）。
+  5. **交付(script)**：`renderHtml` → 写 `article.html` 并 `stampStage design`。
+- **门禁**：新 `scripts/prove_loop_wechat.js`（LW-01…LW-07，**22/0**，已登记 `scripts/gate.js`）：全链 done 且真实落盘 `data/wechat-mp/articles/<id>/draft.md` / `article.html` / `stage=design`；格式不过回写稿（draft×2）；审稿不过回写稿（review×2）；没模型 / 选题空 / topicId 不存在都如实失败。`prove_loop_engine` 40/0 回归；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不碰 `hosts/desktop/`，测试都在 tmp 的 dataRoot 上，不动用户 `data/`。
+- **如实边界**：`modelTurn` 在门禁里是测试注入的（不联网）；真模型回合的接线（把 main.js 的 `runner.runTurn` / 模型桥接进 `modelTurn`）与「从任务入口起一条 run」留到后面（344/345 轮与收件箱一起接）。命令行 `loop_run.js` 对 `wechat-content` 明确提示执行者位置与「暂不接模型」，退出 2。
+- **下一轮（344）**：需求对象（requirement = goal 升级）+ run 状态落 `data/loops/runs/` + 「今天需要你决定什么」读模型。

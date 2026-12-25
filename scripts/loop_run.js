@@ -91,7 +91,7 @@ async function main() {
   const tpl = templates.getTemplate(args.template || "platform-check");
   if (!tpl) { console.error("没有这个内置模板：" + String(args.template)); return 2; }
   if (tpl.id !== "platform-check") {
-    console.error("wechat-content 的真实角色/脚本执行者下一轮才挂上；本轮先用 platform-check 演示。");
+    console.error("wechat-content 的真实执行者在 hosts/shared/loop/wechat_executors.js（需要传 modelTurn）；命令行暂不接模型，先用 platform-check 演示。");
     return 2;
   }
   const workdir = path.resolve(String(args.workdir || path.join(process.cwd(), "loop-demo")));
