@@ -466,6 +466,8 @@ let win = null;
       : bad("permission card DOM", JSON.stringify(permCard));
 
     const claudeBefore = claudeLogs().length;
+    /* 第 340 轮：先截权限卡的原样，再点按钮。以前在同一拍里 click + 截图，
+       卡片被重试结果替换掉，证据图里只剩一句正文。 */
     const permShot = await win.evaluate(() => {
       const rows4 = [...document.querySelectorAll("#log .msg.assistant")];
       for (let i = rows4.length - 1; i >= 0; i--) {
@@ -473,8 +475,6 @@ let win = null;
         if (!card) continue;
         card.scrollIntoView({ block: "center" });
         const r = card.getBoundingClientRect();
-        const b = card.querySelector(".la-perm-act");
-        if (b) b.click();
         return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: Math.min(r.width + 16, 1200), height: Math.min(r.height + 16, 420) };
       }
       return null;
@@ -482,6 +482,16 @@ let win = null;
     if (permShot && permShot.width > 40) {
       await win.screenshot({ path: path.join(SHOT_DIR, "perm-card.png"), clip: permShot });
     }
+    await win.evaluate(() => {
+      const rows4 = [...document.querySelectorAll("#log .msg.assistant")];
+      for (let i = rows4.length - 1; i >= 0; i--) {
+        const card = rows4[i].querySelector(".body > .la-perm");
+        if (!card) continue;
+        const b = card.querySelector(".la-perm-act");
+        if (b) b.click();
+        return;
+      }
+    });
     const retried = await waitUntil(() => {
       const l = claudeLogs();
       return l.length > claudeBefore ? l[l.length - 1] : null;
@@ -608,9 +618,14 @@ let win = null;
       if (!steps.length) return null;
       el.scrollIntoView({ block: "nearest" });
       const r = el.getBoundingClientRect();
+      /* 第 340 轮：实时块要落在对话列里，左边跟助手正文同一条线（不是贴在 #log 左缘）。 */
+      const bodies = [...document.querySelectorAll("#log .msg.assistant > .body")];
+      const br = bodies.length ? bodies[bodies.length - 1].getBoundingClientRect() : null;
       return {
         steps: steps.length,
         first: (steps[0].querySelector(".la-step-name") || steps[0]).textContent || "",
+        left: r.left, width: r.width,
+        bodyLeft: br ? br.left : null, bodyWidth: br ? br.width : null,
         x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8),
         w: Math.min(r.width + 16, 1000), h: Math.min(r.height + 16, 420),
       };
@@ -619,6 +634,9 @@ let win = null;
       bad("回合还在跑时看不到步骤", "没有 #la-live 或里面没有步骤");
     } else {
       ok("回合还在跑时就能看见步骤（" + liveView.steps + " 步，首步 " + String(liveView.first).trim() + "）");
+      liveView.bodyLeft != null && Math.abs(liveView.left - liveView.bodyLeft) <= 2
+        ? ok("实时块左边与助手正文对齐（" + Math.round(liveView.left) + " / " + Math.round(liveView.bodyLeft) + "，宽 " + Math.round(liveView.width) + " / " + Math.round(liveView.bodyWidth) + "）")
+        : bad("live block misaligned", JSON.stringify({ left: liveView.left, bodyLeft: liveView.bodyLeft, width: liveView.width, bodyWidth: liveView.bodyWidth }));
       try {
         await win.screenshot({ path: path.join(SHOT_DIR, "live-steps.png"), clip: { x: liveView.x, y: liveView.y, width: liveView.w, height: liveView.h } });
       } catch (_) { /* 截图失败不影响判定 */ }

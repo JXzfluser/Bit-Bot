@@ -62,8 +62,10 @@
     return T("laRunFileEdit");
   }
 
+  /* 第 340 轮：清单与 diff 一律用 div（role 补语义）。面板挂在 .body.bb-md 里，
+     正文排版对 ul/ol/li/pre 的 !important 规则以前会把这些组件压变形。 */
   function diffBlock(text) {
-    var pre = node("pre", "la-diff");
+    var pre = node("div", "la-diff");
     var lines = String(text || "").split("\n");
     if (lines.length > MAX_DIFF_LINES) lines = lines.slice(0, MAX_DIFF_LINES);
     for (var i = 0; i < lines.length; i++) {
@@ -81,7 +83,8 @@
   }
 
   function stepRow(st) {
-    var row = node("li", "la-step");
+    var row = node("div", "la-step");
+    row.setAttribute("role", "listitem");
     var stt = String((st && st.status) || "ok");
     row.classList.add(stt === "ok" ? "is-ok" : stt === "pending" ? "is-pending" : "is-fail");
     var dot = node("span", "la-step-dot");
@@ -187,11 +190,16 @@
     if (String((m && m.error_code) || "") === "cancelled") {
       sum.appendChild(node("span", "la-run-stopped", T("laRunStopped")));
     }
+    /* 第 340 轮：卡头右端给一枚 chevron，展开时旋转 90°（纯装饰，不进 textContent）。 */
+    var chev = node("span", "la-run-chev");
+    chev.innerHTML = icon("chevron-right", 14);
+    sum.appendChild(chev);
     box.appendChild(sum);
 
     var inner = node("div", "la-run-body");
     if (steps.length) {
-      var ol = node("ol", "la-steps");
+      var ol = node("div", "la-steps");
+      ol.setAttribute("role", "list");
       for (var i = 0; i < steps.length; i++) ol.appendChild(stepRow(steps[i]));
       inner.appendChild(ol);
     }
@@ -214,13 +222,16 @@
      并且只提供一个真实可执行的动作：用「可改文件」档重跑这一轮。
      不画「已批准 / 已拒绝」的假状态 —— 这一轮已经结束了，改不了它的结果。 */
   function permRow(it) {
-    var row = node("li", "la-perm-row");
+    var row = node("div", "la-perm-row");
+    row.setAttribute("role", "listitem");
     row.appendChild(node("span", "la-perm-tool", (it && it.tool) || "tool"));
     var cmd = String((it && it.command) || "");
     if (cmd) row.appendChild(node("span", "la-perm-cmd", cmd));
     return row;
   }
 
+  /* 第 340 轮：卡头按 botark-design「审批卡」配方重排——28px 圆圈图标 + 标题列
+     （标题 / 元信息），清单与说明对齐标题文字列，动作单独一条脚注行（右对齐主 CTA）。 */
   function mountPermission(el, m) {
     if (!el || el.nodeType !== 1 || !m) return el;
     if (el.dataset && el.dataset.laPerm === "1") return el;
@@ -234,22 +245,34 @@
 
     var card = node("div", "la-perm");
     var head = node("div", "la-perm-head");
-    head.appendChild(node("span", "la-perm-kicker", T("laPermTitle")));
+    var ic = node("span", "la-perm-ic");
+    ic.innerHTML = icon("shield", 15);
+    head.appendChild(ic);
+    var titles = node("div", "la-perm-titles");
+    titles.appendChild(node("span", "la-perm-kicker", T("laPermTitle")));
     var meta = [];
     if (p.engine) meta.push(String(p.engine));
     if (p.scope) meta.push(T("laPermScope", { scope: String(p.scope) }));
-    if (meta.length) head.appendChild(node("span", "la-perm-meta", meta.join(" · ")));
+    if (meta.length) titles.appendChild(node("span", "la-perm-meta", meta.join(" · ")));
+    head.appendChild(titles);
     card.appendChild(head);
 
-    var list = node("ul", "la-perm-list");
+    var list = node("div", "la-perm-list");
+    list.setAttribute("role", "list");
     for (var i = 0; i < items.length; i++) list.appendChild(permRow(items[i]));
     card.appendChild(list);
+
+    var foot = node("div", "la-perm-foot");
+    var note = node("div", "la-perm-note", T("laPermNote"));
+    foot.appendChild(note);
+    card.appendChild(foot);
+
     /* 群聊里没有「重跑这一轮」这件事（群回合没有可重跑的那一条 mid）：
        不给一个点了没反应的按钮，也不说「允许后重跑」，直接说清楚该怎么办。 */
     var mid0 = String((el.dataset && el.dataset.mid) || "");
     if (!mid0) {
-      var roomNote = node("div", "la-perm-note la-perm-roomnote", T("laPermRoomNote"));
-      card.appendChild(roomNote);
+      note.classList.add("la-perm-roomnote");
+      note.textContent = T("laPermRoomNote");
       /* 群里能做的不是「重跑这一轮」，而是把这个成员的档位真的提上去。
          只改这一位成员的 permission（Host 改 bots.json），改完让用户再 @ 一次。 */
       var botId = String((el.dataset && el.dataset.botId) || "");
@@ -258,9 +281,9 @@
          直接说「已调到」，不再给一个点了只会返回 unchanged 的按钮。 */
       var curTier = String((el.dataset && el.dataset.botPermission) || "");
       if (curTier && curTier !== "plan") {
-        roomNote.textContent = T("laPermRoomUpgraded");
-        var mt = card.querySelector(".la-perm-meta");
-        if (mt) mt.textContent = String(mt.textContent || "").replace(/\bplan\b/, curTier);
+        note.textContent = T("laPermRoomUpgraded");
+        var mt0 = card.querySelector(".la-perm-meta");
+        if (mt0) mt0.textContent = String(mt0.textContent || "").replace(/\bplan\b/, curTier);
         body.appendChild(card);
         return el;
       }
@@ -278,7 +301,7 @@
               return;
             }
             up.remove();
-            roomNote.textContent = T("laPermRoomUpgraded");
+            note.textContent = T("laPermRoomUpgraded");
             var m = card.querySelector(".la-perm-meta");
             if (m) m.textContent = String(m.textContent || "").replace(/\bplan\b/, "workspace");
           }).catch(function () {
@@ -286,12 +309,11 @@
             card.appendChild(node("div", "la-file-err", T("laFileRevertFail")));
           });
         });
-        card.appendChild(up);
+        foot.appendChild(up);
       }
       body.appendChild(card);
       return el;
     }
-    card.appendChild(node("div", "la-perm-note", T("laPermNote")));
 
     var act = node("button", "la-perm-act", T("laPermAllow"));
     act.type = "button";
@@ -305,7 +327,7 @@
         detail: { mid: mid, permission: "workspace", engine: String(p.engine || "") },
       }));
     });
-    card.appendChild(act);
+    foot.appendChild(act);
     body.appendChild(card);
     return el;
   }
@@ -386,7 +408,8 @@
     head.appendChild(node("span", "la-live-meta", T("laRunSteps", { n: String(live.steps.length) })));
     if (live.capped) head.appendChild(node("span", "la-live-more", T("laLiveCapped")));
     el.appendChild(head);
-    var ol = node("ol", "la-steps");
+    var ol = node("div", "la-steps");
+    ol.setAttribute("role", "list");
     for (var i = 0; i < live.steps.length; i++) ol.appendChild(stepRow(live.steps[i]));
     el.appendChild(ol);
     try { el.scrollIntoView({ block: "nearest" }); } catch (_) { /* 老内核不支持就算了 */ }

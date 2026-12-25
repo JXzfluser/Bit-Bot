@@ -11647,3 +11647,19 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：DM e2e **35/0**（新增两条：回合还没停时 `#la-live` 里已有 2 步、收束后实时块退场），证据 `artifacts/e2e-local-agent-dm/live-steps.png`；chat 24/0、runner 32/0、room 43/0、run_view 31/0、revert 19/0、cancel 16/0、live 9/0、permission 14/0、bot 42/0、model_bridge 36/0、gp143 40/0；`verify_ui` 4/4；架构健康 PASS=22（只剩既有 `runtime_server.js`）。
 - **如实记录的既有红**：群 e2e 的「停止」场景现在 **28/2**（`群回合停止后没有落一条 cancelled 转录` + `room stopped DOM`）。用 `git stash` 把本轮改动全撤掉、在 HEAD 上重跑同样红 —— 说明**不是本轮引入**，是「停止落在路由阶段、还没进 responder 时整回合不留任何一行」的既有缺口；已列为下一轮目标。
 - **踩坑**：`app_main.js` 基线 25700 是硬线（健康检查按 wc+1 计），所以步骤推送的接线全部避开 app_main（改由 feature 模块自己 `onLocalAgentStep`）。
+
+## 第 340 轮（2026-12-25）：外援新增界面按 botark-design 整体重排（一处根因，三个组件）
+
+- **问题**（用户原话：「继续使用 skill 把新增的功能界面和布局整体调整好」）：第 339 轮实时块、第 330–337 轮的工作过程面板 / 权限卡 / 撤销行都长了样，但实测截图上：步骤行没有圆点、退化成一行 inline 字（`group-run-panel.png`），清单左缩进 20px、顶部一片空白（`stop-row.png`），diff 变成第二只带圆角边框的盒子，权限卡是「裸文字清单 + 左下黑按钮」，实时块是一张卡、收束后瞬间缩成两行小字 —— 跟 Sand 的卡片配方是两套皮。
+- **根因（实测 + 读规则）**：面板挂在 `.msg.assistant > .body.bb-md` 里，正文的 markdown 排版规则以高特异 + `!important` 命中组件标签：`body.grok-ui #log .body li { display: list-item }` 压过 `.la-step{display:flex}`（dot 掉出 flex 行）；`body.grok-ui #log .body ul/ol { padding-left:20/22px }` 与 `ref-surface` 版 `padding-left:22px !important` 给 `.la-steps/.la-perm-list` 加缩进；`pre.bb-md` 系规则把 `<pre class="la-diff">` 变成第二个盒子。**顶着 `!important` 加特异的写法是打地鼠**，所以从标签层解决。
+- **改法**：
+  1. 清单 / diff / 权限清单全部换成 `div`（`role=list/listitem`），不再用 `ul/ol/li/pre` —— 与正文排版彻底脱钩（`.la-run` 仍是 `details`、`.la-file` 仍是 `details`，契约与 e2e 不变）。
+  2. 重写 `hosts/desktop/features/local_agent_run.css`（339 → 533 行）：选择器统一收进 `#log .body .la-run …` / `#log .body .la-perm …` / `#log > .la-live …`；颜色全换 `--ark-*` / `--accent` / `--danger`（不再混 `--line/--surface/--text/--muted`）。
+  3. **同一张卡**：`details.la-run` 整卡（1px hairline + 12 圆角 + `--ark-surface`），`summary` 是 38px 整行卡头（icon + kicker + meta + 右侧徽标/chevron），展开体只做 `padding:10px 12px 12px` + hairline 分隔；`#log > .la-live` 取同一几何（38px 头 + hairline + 步骤区），换场不再跳；卡头加 chevron（展开 `rotate:90deg`，`--ark-ease-spring`），实时块与 pending 步骤点用 `laLivePulse`（reduced-motion 全关）。
+  4. 权限卡按 components「审批卡」配方：28px 圆形图标圈（`shield`，warn 14% 底）+ 标题列（13/550 标题 + 11.5 元信息）；清单与说明对齐标题列（`padding-left:38px`）；脚注行 = 说明（左）+ 主 CTA（右，`--accent` 底 / `--accent-ink` 字，30px 胶囊，active `scale:.97`）。
+  5. 撤销动作行 `.la-file-acts` 改右对齐、贴 diff 盒底；`.is-armed` 用 danger 10% 底 + danger 字；`.la-run-stopped`/`.la-live-more` 统一为 warn 14% 底胶囊。
+  6. **实时块落进对话列**：`#log > .la-live` 用单聊行几何 `--ark-chat-col(806) / --ark-chat-body(760) / --ark-chat-indent(46)` 算 `margin-left` 与宽度 —— 实测左边 464 / 助手正文 464、宽 760 / 760。
+  7. `index.html` 升 `local_agent_run.css?v=20261225d`；i18n 无新键（各 3081 不变）。
+- **门禁**：`audit_style` 0 违规；`verify_ui` 4/4（只剩既有 AH-05 `runtime_server.js 4479 > 4437`）；DM e2e **36/0**（+1「实时块左边与助手正文对齐 464/464、宽 760/760」；顺带修了证据图：以前 click 和截图同一拍，`perm-card.png` 里只剩一句正文，现在先截图再点按钮）；群 e2e **32/0**（第 339 轮记录的停止场景 2 条红本轮重跑未复现，仍按既有缺口继续观察）；`prove_local_agent_{live,permission,revert,chat,room,cancel,bot,run_view}` 全绿；`prove_architecture_health` PASS=22 FAIL=1（只有既有 runtime_server）。
+- **证据**：`artifacts/e2e-local-agent-dm/{perm-card,stop-row,live-steps,revert-row}.png`、`artifacts/e2e-local-agent-group/{group-run-panel,room-perm-card,room-perm-upgraded}.png`（步骤行恢复圆点单行、diff 回到文件卡内、撤销按钮右对齐在 diff 底）。
+- **遗留 / 下一步**：真正的事前审批（Codex / OpenCode hook）；群侧撤销 UI；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包（本机无 headless CLI）。暗色模式只走了 token（未截图取证）。
