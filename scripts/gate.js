@@ -138,6 +138,8 @@ const GATES = {
   prove_loop_nested: "prove_loop_nested.js",
   /* 第 351 轮（345b）：手机点批准 —— 入站服务 /v1/loop/inbox(+answer) 只认设备签名，手机 /m 页能看能批。 */
   prove_mobile_loop_approval: "prove_mobile_loop_approval.js",
+  /* 第 352 轮：起流程接真模型回合 —— 桌面 IPC 给要模型的流程注入 modelTurn（走本机模型网关），wechat-content 能起能批。 */
+  prove_loop_model_turn: "prove_loop_model_turn.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

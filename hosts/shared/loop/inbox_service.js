@@ -437,4 +437,4 @@ function listLoops(opts) {
   return { ok: true, loops: library.listLoopDefs((opts || {}).dataRoot), templates: templates.listTemplates() };
 }
 
-module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops, loopChoices, promotableRuns };
+module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops, loopChoices, promotableRuns, needsOf };

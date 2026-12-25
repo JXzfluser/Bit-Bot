@@ -16,7 +16,8 @@
  *       停在 gate / 失败的 run 不进去；固化后消失；同 id 再固化一次，先前那条也不冒回来
  * LP-03 走真 IPC：list → start(platform-check) → 停在 gate、列表里有审批卡 → approve → done
  *       → promotable 出现这条 → promote → promotable 清空、loops 里平台自检变 library
- * LP-04 错误如实回：未知流程 unknown_loop；要模型的 wechat-content 回 model_turn_unavailable
+ * LP-04 错误如实回：未知流程 unknown_loop；要模型的 wechat-content 在模型网关没就绪时回
+ *       model_gateway_unavailable + hint（第 352 轮起模型回合已接上，不再是 model_turn_unavailable）
  * LP-05 界面静态合同：loop_inbox.js 有起流程 bar（#loop-inbox-start / #loop-inbox-pick / #loop-inbox-start-go）、
  *       调 window.bitbot.loopInbox.start / promote、有 doneCard；CSS 有 .loop-inbox-start 与 [hidden] 规则；
  *       index.html 的 ?v= 与 CSS 一致（已 bump）
@@ -134,7 +135,9 @@ async function main() {
     const r1 = await h["bitbot:loop-inbox:start"](null, { loopId: "nope-loop" });
     check(r1 && r1.ok === false && r1.error === "unknown_loop", "LP-04 起不存在的流程 → unknown_loop", r1 && r1.error);
     const r2 = await h["bitbot:loop-inbox:start"](null, { loopId: "wechat-content" });
-    check(r2 && r2.ok === false && r2.error === "model_turn_unavailable", "LP-04 起要模型的流程（IPC 没接模型回合）→ model_turn_unavailable", r2 && r2.error);
+    /* 第 352 轮：桌面 IPC 已接模型回合（model_turn.js）——模型网关没就绪时如实回
+       model_gateway_unavailable + hint（不再是旧口径 model_turn_unavailable）。 */
+    check(r2 && r2.ok === false && r2.error === "model_gateway_unavailable" && typeof r2.hint === "string" && r2.hint.length > 0, "LP-04 起要模型的流程（网关没就绪）→ model_gateway_unavailable + hint", JSON.stringify(r2));
     const rep = inbox.listInbox({ dataRoot });
     check(rep.items.every((x) => x.kind !== "gate"), "LP-04 没起起来的不留半截审批卡");
   }
@@ -145,7 +148,7 @@ async function main() {
     check(js.includes("loop-inbox-start") && js.includes("loop-inbox-pick") && js.includes("loop-inbox-start-go"), "LP-05 面板有「起一条流程」bar 的三个锚点");
     check(/window\.bitbot\.loopInbox\.start\(/.test(js) && /window\.bitbot\.loopInbox\.promote\(/.test(js), "LP-05 起流程 / 固化都走 window.bitbot.loopInbox（被接口账本登记）");
     check(js.includes("loopInboxDoneDetail") && js.includes("loopInboxPromote") && js.includes("loopInboxSecDone"), "LP-05 跑完区与固化按钮文案都走词典键");
-    check(/loopInboxStartNeedsModel/.test(js), "LP-05 要模型的失败有专门人话提示（不直接贴 error 码）");
+    check(/loopInboxStartNeedsModel/.test(js) && /loopInboxStartNeedsGateway/.test(js), "LP-05 要模型的失败有专门人话提示（网关没就绪 / 没接模型各一条，不直接贴 error 码）");
     const css = fs.readFileSync(path.join(REPO, "hosts", "desktop", "features", "loop_inbox.css"), "utf8");
     check(css.includes(".loop-inbox-start") && css.includes(".loop-inbox-start[hidden]") && css.includes(".loop-inbox-pill.is-done"), "LP-05 CSS 有起流程 bar、hidden 规则与「跑完了」徽章");
     check(/display:\s*flex;\s*flex-direction:\s*column;/.test(css), "LP-05 面板改纵向 flex（头下多一条 bar 不靠 grid 行号）");

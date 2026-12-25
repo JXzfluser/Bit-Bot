@@ -163,6 +163,7 @@
     window.bitbot.loopInbox.start({ loopId: loopId }).then(function (res) {
       state.busy = "";
       if (res && res.ok) setNote(T("loopInboxStarted"), "ok");
+      else if (res && res.error === "model_gateway_unavailable") setNote(T("loopInboxStartNeedsGateway"), "bad");
       else if (res && res.error === "model_turn_unavailable") setNote(T("loopInboxStartNeedsModel"), "bad");
       else setNote(T("loopInboxStartFailed"), "bad");
       return refresh();
