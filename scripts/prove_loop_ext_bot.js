@@ -157,6 +157,8 @@ async function main() {
       executors: {
         agents: { 写稿: async ({ prompt }) => { seen.push("role:" + prompt); return { ok: true, text: "稿子" }; } },
         scripts: {},
+        /* 第 348 轮：这条用例以前没给 workdir，替身按进程 cwd 写文件（落到仓库根，沙箱一拒就假失败）。 */
+        workdir: tmpRoot("lb03"),
         localAgent: extExec.localAgentExecutor({ runLocalAgent: fakeRunner() }),
       },
     });
@@ -213,7 +215,8 @@ async function main() {
 
   console.log("== LB-06 执行者装配 ==");
   {
-    check(templates.listTemplates().includes("ext-bot-handoff") && templates.listTemplates().length === 3, "LB-06 内置模板列表 3 条", templates.listTemplates().join(","));
+    /* 第 348 轮：内置模板增到 6 条（加了三条条件路由/子流程模板），这里只保证老三条还在。 */
+    check(["platform-check", "wechat-content", "ext-bot-handoff"].every((id) => templates.listTemplates().includes(id)), "LB-06 内置模板列表里老三条都在", templates.listTemplates().join(","));
     const tpl = templates.getTemplate("ext-bot-handoff");
     const ex = inbox.resolveExecutors({ dataRoot, definition: tpl, run: { input: {} } });
     check(ex.ok && typeof ex.executors.localAgent === "function" && ex.executors.workdir, "LB-06 外援节点定义自动挂上 localAgent（默认真 executeLocalAgent）");

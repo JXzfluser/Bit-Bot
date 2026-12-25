@@ -14,6 +14,7 @@
  */
 
 const definitionModule = require("./definition");
+const routing = require("./routing");
 
 const DEFAULT_MAX_STEPS = 60;
 
@@ -24,6 +25,29 @@ function makeRunId() {
 }
 
 function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
+
+/**
+ * 第 348 轮：执行者可以返回 output（小对象，如 {verdict:"ok", chars:820}），条件路由靠它分岔。
+ * 只收标量、最多 20 个键、字符串截 200 —— run 状态会落盘也会进步骤卡，别把整篇稿子塞进来。
+ */
+function sanitizeOutput(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out = {};
+  let n = 0;
+  for (const k of Object.keys(v)) {
+    if (n >= 20) break;
+    const val = v[k];
+    if (typeof val === "string") { out[String(k).slice(0, 40)] = val.slice(0, 200); n++; }
+    else if (typeof val === "number" && Number.isFinite(val)) { out[k] = val; n++; }
+    else if (typeof val === "boolean") { out[k] = val; n++; }
+  }
+  return n ? out : undefined;
+}
+
+function artifactsOf(res) {
+  const arts = Array.isArray(res && res.artifacts) ? res.artifacts : [];
+  return arts.map((a) => ({ name: String((a && a.name) || "产物"), path: String((a && a.path) || ""), kind: String((a && a.kind) || "file") }));
+}
 
 function record(state, node, event, detail) {
   state.history.push({ at: nowIso(), node: String(node || ""), event: String(event || ""), detail: detail ? String(detail).slice(0, 400) : "" });
@@ -77,6 +101,24 @@ function prevOf(nodes, id) {
 
 async function execNode(node, state, executors) {
   const ex = executors || {};
+  /* 第 348 轮：sub_loop 节点交给注入的 ex.subLoop（子流程定义解析、深度/循环守卫都在那边）；没接就如实失败。 */
+  if (node.type === "sub_loop") {
+    if (typeof ex.subLoop !== "function") {
+      return { ok: false, error: "没有接子流程执行者（subLoop），跑不了 sub_loop 节点：" + node.id + "（要跑 " + String(node.loop || "") + "）" };
+    }
+    try {
+      return await ex.subLoop({
+        node,
+        loop: String(node.loop || ""),
+        input: node.input && typeof node.input === "object" ? node.input : {},
+        runInput: state.input,
+        state: cloneState(state),
+        workdir: String(ex.workdir || ""),
+      });
+    } catch (err) {
+      return { ok: false, error: "子流程执行出错：" + String((err && err.message) || err || "") };
+    }
+  }
   if (node.type === "agent") {
     /* 第 347 轮（角色 = 外援 Bot）：节点声明了 engine 就交给外援执行者 ex.localAgent，
        不再按 role 找内置执行者；没声明 engine 的老流程照旧按 role。 */
@@ -185,17 +227,33 @@ async function runFrom({ def, state, executors, gate, store, maxSteps }) {
     if (res && res.ok) {
       st.status = "done";
       st.text = String(res.text || "").slice(0, 4000);
-      const arts = Array.isArray(res.artifacts) ? res.artifacts : [];
-      st.artifacts = arts.map((a) => ({ name: String((a && a.name) || "产物"), path: String((a && a.path) || ""), kind: String((a && a.kind) || "file") }));
+      const output = sanitizeOutput(res.output);
+      if (output) st.output = output; else delete st.output;
+      st.artifacts = artifactsOf(res);
       for (const a of st.artifacts) state.artifacts.push(Object.assign({ node: node.id }, a));
       delete st.error;
       record(state, node.id, "done", st.text.slice(0, 160));
-      state.cursor = nextOf(nodes, node.id);
+      /* 第 348 轮：先看条件路由，命中就走指定节点；没命中按顺序往下 */
+      const route = routing.pickRoute(node, state);
+      if (route) {
+        record(state, node.id, "route", "按条件走到 " + route.goto + "（第 " + (route.index + 1) + " 条：" + routing.describeWhen((node.next[route.index] || {}).when, node.id) + "）");
+        state.cursor = route.goto;
+      } else {
+        state.cursor = nextOf(nodes, node.id);
+      }
       await persist(store, state);
       continue;
     }
     st.status = "failed";
     st.error = String((res && res.error) || "执行失败").slice(0, 400);
+    /* 第 348 轮：失败时把已经产出的文件也记下来（子流程失败、脚本写了一半失败，证据不能丢） */
+    const failedArts = artifactsOf(res);
+    if (failedArts.length) {
+      st.artifacts = failedArts;
+      for (const a of st.artifacts) state.artifacts.push(Object.assign({ node: node.id }, a));
+    }
+    const failedOutput = sanitizeOutput(res && res.output);
+    if (failedOutput) st.output = failedOutput;
     record(state, node.id, "fail", st.error);
     const fail = node.on_fail;
     const maxAttempts = Number.isInteger(node.max_attempts) && node.max_attempts > 0 ? node.max_attempts : 3;

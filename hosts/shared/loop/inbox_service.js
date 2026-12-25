@@ -28,6 +28,7 @@ const path = require("path");
 const runner = require("./runner");
 const templates = require("./templates");
 const library = require("./library");
+const routing = require("./routing");
 const localAgentExecutors = require("./local_agent_executors");
 const { createRunStore } = require("./run_store");
 const requirements = require("./requirements");
@@ -62,6 +63,9 @@ function resolveExecutors(opts) {
   let base = null;
   if (family === "platform-check") {
     base = { scripts: templates.platformScripts(wd), agents: {}, workdir: wd };
+  } else if (family === "draft-route" || family === "quiet-check" || family === "stacked-check") {
+    /* 第 348 轮：条件路由 / 子流程三条模板共用的确定性脚本 */
+    base = { scripts: templates.branchScripts(wd), agents: {}, workdir: wd };
   } else if (family === "wechat-content") {
     if (typeof o.modelTurn !== "function") {
       return { ok: false, error: "model_turn_unavailable", hint: "这条流程要模型写稿，当前入口还没接上模型回合" };
@@ -75,9 +79,62 @@ function resolveExecutors(opts) {
   }
   /* 第 347 轮：定义里有声明 engine 的 agent 节点就挂外援执行者（与家族无关，任何流程都能夹外援节点） */
   const ext = localAgentExecutors.definitionHasExternalBot(def);
-  if (base) return { ok: true, executors: ext ? withLocalAgent(base, o, wd) : base };
-  if (ext) return { ok: true, executors: withLocalAgent({ agents: {}, scripts: {}, workdir: wd }, o, wd) };
-  return { ok: false, error: "loop_not_runnable", hint: "这条流程还没有可用的执行者：" + String(def.id || "") };
+  const sub = routing.definitionHasSubLoop(def);
+  let out = null;
+  if (base) out = ext ? withLocalAgent(base, o, wd) : base;
+  else if (ext || sub) out = ext ? withLocalAgent({ agents: {}, scripts: {}, workdir: wd }, o, wd) : { agents: {}, scripts: {}, workdir: wd };
+  if (!out) return { ok: false, error: "loop_not_runnable", hint: "这条流程还没有可用的执行者：" + String(def.id || "") };
+  /* 第 348 轮：有 sub_loop 节点就挂子流程执行者（同一 dataRoot、同一套执行者规则，深度与循环在 makeSubLoop 里挡） */
+  if (sub) out.subLoop = makeSubLoop(o, wd);
+  return { ok: true, executors: out };
+}
+
+/** 子流程最多套几层（防止 A 套 B 套 A 这种无限递归；正常的「主流程 → 一条子流程」远到不了这个数）。 */
+const MAX_SUB_DEPTH = 4;
+
+/**
+ * 造一个子流程执行者（第 348 轮）：把 sub_loop 节点指向的 LOOP 当成一条新 run 真跑一遍。
+ * 三条硬规则：
+ *   1. 子流程用**同一套执行者规则**（同一 dataRoot / 同一 workdir 家族 / 同样能夹外援节点），不另开一套；
+ *   2. 子流程停在人工审批时**不再假装跑完** —— 回 `sub_loop_needs_approval` 并指出子 run id（嵌套审批还没接）；
+ *   3. 嵌套层数与自引用当场挡掉（`sub_loop_too_deep` / `sub_loop_cycle`），不靠步数上限兜底。
+ */
+function makeSubLoop(opts, wd) {
+  const o = opts || {};
+  const chain = Array.isArray(o.chain) ? o.chain.slice() : [];
+  return async function subLoopExec(req) {
+    const r = req || {};
+    const loopId = String(r.loop || "").trim();
+    if (!loopId) return { ok: false, error: "sub_loop_missing_loop: 节点没写 loop" };
+    if (chain.includes(loopId)) return { ok: false, error: "sub_loop_cycle: 子流程自己套自己（" + chain.concat(loopId).join(" → ") + "）" };
+    if (chain.length >= MAX_SUB_DEPTH) return { ok: false, error: "sub_loop_too_deep: 最多套 " + MAX_SUB_DEPTH + " 层（已 " + chain.length + " 层）" };
+    const childDef = library.resolveDefinition(o.dataRoot, loopId);
+    if (!childDef) return { ok: false, error: "sub_loop_not_found: 没有这条流程：" + loopId };
+    const parentInput = r.runInput && typeof r.runInput === "object" ? r.runInput : {};
+    const childInput = Object.assign({}, parentInput, r.input || {}, {
+      parentRunId: String((r.state && r.state.id) || ""),
+      parentNode: String((r.node && r.node.id) || ""),
+    });
+    const ex = resolveExecutors(Object.assign({}, o, { definition: childDef, run: { input: childInput }, workdir: childDef && childDef.base === "wechat-content" ? o.workdir : wd, chain: chain.concat(loopId) }));
+    if (!ex.ok) return { ok: false, error: "sub_loop_executors_unavailable: " + ex.error + (ex.hint ? "（" + ex.hint + "）" : "") };
+    const childRun = await runner.startRun({ definition: childDef, input: childInput, executors: ex.executors, store: createRunStore(o.dataRoot) });
+    if (childRun.status === "waiting") {
+      return {
+        ok: false,
+        error: "sub_loop_needs_approval: 子流程「" + childDef.title + "」停在人工审批（子 run " + childRun.id + "），嵌套审批还没接",
+        artifacts: childRun.artifacts || [],
+      };
+    }
+    if (childRun.status !== "done") {
+      return { ok: false, error: "sub_loop_failed: 子流程「" + childDef.title + "」没跑完（" + String(childRun.error || childRun.status) + "）", artifacts: childRun.artifacts || [] };
+    }
+    return {
+      ok: true,
+      text: "子流程「" + childDef.title + "」跑完（" + childRun.steps + " 步，子 run " + childRun.id + "）",
+      artifacts: childRun.artifacts || [],
+      output: { subRunId: childRun.id, subLoop: childDef.id, steps: childRun.steps, artifacts: (childRun.artifacts || []).length },
+    };
+  };
 }
 
 /** 给已有执行者补上外援执行器（localAgent）：默认走真 executeLocalAgent，可传 runLocalAgent 替身。 */
