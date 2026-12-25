@@ -140,6 +140,9 @@ const GATES = {
   prove_mobile_loop_approval: "prove_mobile_loop_approval.js",
   /* 第 352 轮：起流程接真模型回合 —— 桌面 IPC 给要模型的流程注入 modelTurn（走本机模型网关），wechat-content 能起能批。 */
   prove_loop_model_turn: "prove_loop_model_turn.js",
+
+  // 第 353 轮：起流程能带输入（选选题）、固化能改 id / 标题
+  prove_loop_start_input: "prove_loop_start_input.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

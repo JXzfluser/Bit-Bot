@@ -14,6 +14,12 @@
  *     window.bitbot.loopInbox.start({loopId})；停 gate 的立刻出现在下面，直接跑完的进「跑完了」区；
  *   - 列表末尾多一段「跑完了，可以固化成流程」（list 回的 promotable）：每张一个「固化为流程」→
  *     loopInbox.promote({runId})，固化后从这一段消失、进货架上（loops 里有库版本）。
+ *
+ * 第 353 轮：起流程能带输入、固化能改名 ——
+ *   - 流程声明要选题（loop.inputs 含 {key:"topicId", kind:"topic"}，如 wechat-content）时，bar 第二行多一个
+ *     选题下拉（#loop-inbox-topic，来自 list 回的 topics 选题池）；起跑时把 { topicId } 传给 start；
+ *     选题池空时不给假按钮：提示先去内容工作台入一条选题，并把「开始」禁用；
+ *   - doneCard 的「固化为流程」改成卡内小表单（id + 标题可改，默认带原流程 id / 标题）→ 确定才调 promote。
  */
 (function () {
   "use strict";
@@ -21,7 +27,7 @@
 
   var TRIGGER_ID = "loop-inbox-btn";
   var OVERLAY_ID = "loop-inbox";
-  var state = { report: null, loading: false, failed: false, busy: "", note: null, open: false };
+  var state = { report: null, loading: false, failed: false, busy: "", note: null, open: false, pickedLoop: "", pickedTopic: "", promoting: "" };
 
   function T(k) {
     if (typeof window.t === "function") {
@@ -154,17 +160,21 @@
 
   /* ---- 第 349 轮：起一条流程 / 固化为流程 -------------------------------- */
 
-  function startLoop(loopId) {
+  function startLoop(loopId, input) {
     if (state.busy || !loopId) return;
     if (!(window.bitbot && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.start === "function")) return;
     state.busy = "start";
     setNote(T("loopInboxWorking"), "");
     renderBody();
-    window.bitbot.loopInbox.start({ loopId: loopId }).then(function (res) {
+    var payload = { loopId: loopId };
+    if (input && typeof input === "object") payload.input = input;
+    window.bitbot.loopInbox.start(payload).then(function (res) {
       state.busy = "";
       if (res && res.ok) setNote(T("loopInboxStarted"), "ok");
       else if (res && res.error === "model_gateway_unavailable") setNote(T("loopInboxStartNeedsGateway"), "bad");
       else if (res && res.error === "model_turn_unavailable") setNote(T("loopInboxStartNeedsModel"), "bad");
+      else if (res && res.error === "topic_pool_empty") setNote(T("loopInboxTopicEmpty"), "bad");
+      else if (res && res.error === "topic_not_found") setNote(T("loopInboxTopicNotFound"), "bad");
       else setNote(T("loopInboxStartFailed"), "bad");
       return refresh();
     }).catch(function () {
@@ -174,16 +184,28 @@
     });
   }
 
-  function promoteRun(item) {
+  /* promoteOpts 给了 { id, title } 就按改过的名字固化（第 353 轮）。 */
+  function promoteRun(item, promoteOpts) {
     if (state.busy || !item || !item.runId) return;
     if (!(window.bitbot && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.promote === "function")) return;
     state.busy = "promote:" + item.runId;
     setNote(T("loopInboxWorking"), "");
     renderBody();
-    window.bitbot.loopInbox.promote({ runId: item.runId }).then(function (res) {
+    var payload = { runId: item.runId };
+    var o = promoteOpts || {};
+    if (o.id) payload.id = String(o.id);
+    if (o.title) payload.title = String(o.title);
+    window.bitbot.loopInbox.promote(payload).then(function (res) {
       state.busy = "";
-      if (res && res.ok) setNote(T("loopInboxPromoted"), "ok");
-      else setNote(T("loopInboxFailed"), "bad");
+      if (res && res.ok) {
+        state.promoting = "";
+        setNote(T("loopInboxPromoted"), "ok");
+      } else if (res && res.error === "bad_loop_id") {
+        setNote(T("loopInboxBadId"), "bad");
+      } else {
+        state.promoting = "";
+        setNote(T("loopInboxFailed"), "bad");
+      }
       return refresh();
     }).catch(function () {
       state.busy = "";
@@ -198,7 +220,7 @@
     return "";
   }
 
-  /* 头下那条「起一条流程」：标签 + 下拉 + 次按钮（主 CTA 留给卡片里的「批准」）。 */
+  /* 头下那条「起一条流程」：第一行 标签 + 流程下拉 + 次按钮；流程要选题时第二行多一个选题下拉（第 353 轮）。 */
   function renderStart() {
     var wrap = document.getElementById("loop-inbox-start");
     if (!wrap) return;
@@ -207,7 +229,9 @@
     var canStart = hasApi() && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.start === "function";
     if (!loops.length || !canStart) { wrap.hidden = true; return; }
     wrap.hidden = false;
-    wrap.appendChild(el("span", "loop-inbox-start-label", T("loopInboxStartLabel")));
+
+    var row = el("div", "loop-inbox-start-row");
+    row.appendChild(el("span", "loop-inbox-start-label", T("loopInboxStartLabel")));
     var pick = el("select", "loop-inbox-steps loop-inbox-pick");
     pick.id = "loop-inbox-pick";
     pick.setAttribute("aria-label", T("loopInboxStartPick"));
@@ -221,13 +245,63 @@
       opt.textContent = String(lp.title || lp.id) + needsSuffix(lp.needs);
       pick.appendChild(opt);
     }
-    wrap.appendChild(pick);
+    var cur = loops[0] || {};
+    for (var k = 0; k < loops.length; k++) {
+      if (loops[k] && String(loops[k].id) === String(state.pickedLoop)) { cur = loops[k]; break; }
+    }
+    if (cur && cur.id) { pick.value = String(cur.id); state.pickedLoop = String(cur.id); }
+    pick.addEventListener("change", function () {
+      state.pickedLoop = String(pick.value || "");
+      state.pickedTopic = "";
+      renderStart();
+    });
+    row.appendChild(pick);
+
     var go = el("button", "loop-inbox-btn-secondary", T("loopInboxStartBtn"));
     go.type = "button";
     go.id = "loop-inbox-start-go";
     go.disabled = state.busy === "start";
-    go.addEventListener("click", function () { startLoop(String(pick.value || "")); });
-    wrap.appendChild(go);
+    row.appendChild(go);
+    wrap.appendChild(row);
+
+    var wantsTopic = Array.isArray(cur && cur.inputs) && cur.inputs.some(function (x) { return x && x.kind === "topic"; });
+    if (!wantsTopic) {
+      go.addEventListener("click", function () { startLoop(String(pick.value || ""), null); });
+      return;
+    }
+    var topics = state.report && Array.isArray(state.report.topics) ? state.report.topics : [];
+    var trow = el("div", "loop-inbox-start-row loop-inbox-start-topic");
+    if (!topics.length) {
+      trow.appendChild(el("span", "loop-inbox-start-hint", T("loopInboxTopicEmpty")));
+      go.disabled = true;
+      wrap.appendChild(trow);
+      return;
+    }
+    trow.appendChild(el("span", "loop-inbox-start-label", T("loopInboxTopicLabel")));
+    var tsel = el("select", "loop-inbox-steps loop-inbox-topic");
+    tsel.id = "loop-inbox-topic";
+    tsel.setAttribute("aria-label", T("loopInboxTopicPick"));
+    tsel.setAttribute("title", T("loopInboxTopicPick"));
+    tsel.disabled = state.busy === "start";
+    var hasPicked = false;
+    for (var t = 0; t < topics.length; t++) {
+      var tp = topics[t] || {};
+      if (!tp.id) continue;
+      var topt = document.createElement("option");
+      topt.value = String(tp.id);
+      topt.textContent = String(tp.title || tp.id);
+      tsel.appendChild(topt);
+      if (String(tp.id) === String(state.pickedTopic)) hasPicked = true;
+    }
+    if (!hasPicked) state.pickedTopic = String((topics[0] && topics[0].id) || "");
+    tsel.value = state.pickedTopic;
+    tsel.addEventListener("change", function () { state.pickedTopic = String(tsel.value || ""); });
+    trow.appendChild(tsel);
+    wrap.appendChild(trow);
+    go.addEventListener("click", function () {
+      var topicId = String((document.getElementById("loop-inbox-topic") || {}).value || state.pickedTopic || "");
+      startLoop(String(pick.value || ""), topicId ? { topicId: topicId } : null);
+    });
   }
 
   /* 「跑完了」卡：跑成功、还没固化过的 run。点一下固化成版本化流程。 */
@@ -249,12 +323,58 @@
       .replace("{a}", String(Number(item.artifacts) || 0))));
     var canPromote = hasApi() && window.bitbot.loopInbox && typeof window.bitbot.loopInbox.promote === "function";
     if (canPromote) {
+      var busy = state.busy === ("promote:" + item.runId);
+      var openForm = state.promoting === item.runId;
       var acts = el("div", "loop-inbox-acts");
-      var btn = el("button", "loop-inbox-btn-secondary", T("loopInboxPromote"));
-      btn.type = "button";
-      btn.disabled = state.busy === ("promote:" + item.runId);
-      btn.addEventListener("click", function () { promoteRun(item); });
-      acts.appendChild(btn);
+      if (!openForm) {
+        var btn = el("button", "loop-inbox-btn-secondary", T("loopInboxPromote"));
+        btn.type = "button";
+        btn.className = "loop-inbox-btn-secondary loop-inbox-promote-open";
+        btn.disabled = busy;
+        btn.addEventListener("click", function () { state.promoting = item.runId; renderBody(); });
+        acts.appendChild(btn);
+        card.appendChild(acts);
+        return card;
+      }
+      /* 第 353 轮：固化前能改 id / 标题（卡内小表单，不弹第二个窗） */
+      var form = el("div", "loop-inbox-promote");
+      var f1 = el("label", "loop-inbox-field");
+      f1.appendChild(el("span", "loop-inbox-field-label", T("loopInboxPromoteId")));
+      var idIn = document.createElement("input");
+      idIn.type = "text";
+      idIn.className = "loop-inbox-input loop-inbox-promote-id";
+      idIn.id = "loop-inbox-promote-id";
+      idIn.value = String(item.loopId || "");
+      idIn.spellcheck = false;
+      idIn.disabled = busy;
+      f1.appendChild(idIn);
+      form.appendChild(f1);
+      var f2 = el("label", "loop-inbox-field");
+      f2.appendChild(el("span", "loop-inbox-field-label", T("loopInboxPromoteTitle")));
+      var titleIn = document.createElement("input");
+      titleIn.type = "text";
+      titleIn.className = "loop-inbox-input loop-inbox-promote-title";
+      titleIn.id = "loop-inbox-promote-title";
+      titleIn.value = String(item.title || "");
+      titleIn.spellcheck = false;
+      titleIn.disabled = busy;
+      f2.appendChild(titleIn);
+      form.appendChild(f2);
+      card.appendChild(form);
+      var okBtn = el("button", "loop-inbox-btn-primary", T("loopInboxPromoteOk"));
+      okBtn.type = "button";
+      okBtn.className = "loop-inbox-btn-primary loop-inbox-promote-ok";
+      okBtn.disabled = busy;
+      okBtn.addEventListener("click", function () {
+        promoteRun(item, { id: String(idIn.value || "").trim(), title: String(titleIn.value || "").trim() });
+      });
+      acts.appendChild(okBtn);
+      var cancelBtn = el("button", "loop-inbox-btn-ghost", T("loopInboxCancel"));
+      cancelBtn.type = "button";
+      cancelBtn.className = "loop-inbox-btn-ghost loop-inbox-promote-cancel";
+      cancelBtn.disabled = busy;
+      cancelBtn.addEventListener("click", function () { state.promoting = ""; renderBody(); });
+      acts.appendChild(cancelBtn);
       card.appendChild(acts);
     }
     return card;

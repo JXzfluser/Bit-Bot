@@ -110,18 +110,21 @@ body.loop-inbox-open { overflow: hidden; }
   gap: 10px;
 }
 
-/* 第 349 轮：头下「起一条流程」bar —— 标签 + 流程下拉（沿用 .loop-inbox-steps 的输入样式）+ 次按钮 */
+/* 第 349 轮：头下「起一条流程」bar —— 标签 + 流程下拉（沿用 .loop-inbox-steps 的输入样式）+ 次按钮。
+   第 353 轮：改成纵向两行（第二行 = 选题下拉，流程要选题才有），所以外层是 column、每行一个 .loop-inbox-start-row。 */
 .loop-inbox-start {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--ark-hairline);
 }
 .loop-inbox-start[hidden] { display: none; }
+.loop-inbox-start-row { display: flex; align-items: center; gap: 8px; }
 .loop-inbox-start-label { flex: 0 0 auto; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
-.loop-inbox-start .loop-inbox-steps { flex: 1 1 auto; min-width: 0; max-width: none; }
-.loop-inbox-start .loop-inbox-btn-secondary { flex: 0 0 auto; white-space: nowrap; }
+.loop-inbox-start-row .loop-inbox-steps { flex: 1 1 auto; min-width: 0; max-width: none; }
+.loop-inbox-start-row .loop-inbox-btn-secondary { flex: 0 0 auto; white-space: nowrap; }
+.loop-inbox-start-hint { font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
 .loop-inbox-sec { padding-top: 4px; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
 
 /* 每条要你决定的事 */
@@ -242,6 +245,29 @@ body.loop-inbox-open { overflow: hidden; }
 .loop-inbox-steps:focus { outline: none; border-color: var(--ark-accent); box-shadow: 0 0 0 3px var(--ark-accent-soft, var(--ark-hover)); }
 
 .loop-inbox-goal-hint { font-size: 12px; color: var(--ark-ink-3); }
+
+/* 第 353 轮：固化小表单（卡内，id / 标题可改）—— 表单字段沿用输入框规格：h32、圆角 10px、hairline strong 边、聚焦 accent 边 + 3px 光环 */
+.loop-inbox-promote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+.loop-inbox-field { display: flex; flex-direction: column; gap: 4px; }
+.loop-inbox-field-label { font-size: 11px; line-height: 16px; color: var(--ark-ink-3); }
+.loop-inbox-input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-size: 12px;
+}
+.loop-inbox-input:focus { outline: none; border-color: var(--ark-accent); box-shadow: 0 0 0 3px var(--ark-accent-soft, var(--ark-hover)); }
 
 /* 空态 / 错误态：虚线卡 + 图标圈 40px + 一句人话 */
 .loop-inbox-empty {

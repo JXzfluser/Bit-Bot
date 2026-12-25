@@ -250,7 +250,7 @@ function loopChoices(dataRoot) {
   for (const id of templates.listTemplates()) {
     const d = templates.getTemplate(id);
     if (!d) continue;
-    byId.set(id, { id, title: String(d.title || id), source: "builtin", version: Number(d.version) || 1, nodes: (d.nodes || []).length, needs: needsOf(d, dataRoot) });
+    byId.set(id, { id, title: String(d.title || id), source: "builtin", version: Number(d.version) || 1, nodes: (d.nodes || []).length, needs: needsOf(d, dataRoot), inputs: inputSpecOf(d, dataRoot) });
   }
   for (const row of library.listLoopDefs(dataRoot)) {
     const d = library.getLoopDef(dataRoot, row.id);
@@ -261,9 +261,50 @@ function loopChoices(dataRoot) {
       version: Number(row.version) || 1,
       nodes: Number(row.nodeCount) || ((d && d.nodes && d.nodes.length) || 0),
       needs: needsOf(d || { base: row.base }, dataRoot),
+      inputs: inputSpecOf(d || { base: row.base }, dataRoot),
     });
   }
   return Array.from(byId.values());
+}
+
+/**
+ * 第 353 轮：这条流程起跑时能从界面带什么输入（只列「界面上选得到」的键，值校验在 startLoopRun 里做）。
+ * 现在只有 wechat-content 家族要一条选题（topicId，可不传：执行者自己取池里分最高的未立稿选题）。
+ */
+function inputSpecOf(def, dataRoot, depth) {
+  const d = def || {};
+  const family = String(d.base || d.id || "");
+  if (family === "wechat-content") return [{ key: "topicId", kind: "topic", required: false }];
+  const nodes = Array.isArray(d.nodes) ? d.nodes : [];
+  if (dataRoot && (Number(depth) || 0) < MAX_SUB_DEPTH) {
+    for (const n of nodes) {
+      if (!n || n.type !== "sub_loop" || !n.loop) continue;
+      const child = library.resolveDefinition(dataRoot, String(n.loop));
+      if (!child) continue;
+      const spec = inputSpecOf(child, dataRoot, (Number(depth) || 0) + 1);
+      if (spec.length) return spec;
+    }
+  }
+  return [];
+}
+
+/**
+ * 第 353 轮：选题池里还能立的选题（按分排，给界面「选选题」用）。读不到就如实回空数组，不抛。
+ * 已经立过稿（带 article_id）的不列 —— 那些在稿件里，不该再拿来起一条新稿。
+ */
+function topicChoices(dataRoot) {
+  try {
+    const { createWechatPipeline } = require("../wechat_pipeline");
+    const p = createWechatPipeline({ dataRoot });
+    const rows = p.rankTopics().filter((t) => t && t.id && !t.article_id);
+    return rows.slice(0, 30).map((t) => ({
+      id: String(t.id),
+      title: String(t.title || t.id),
+      score: Number(t.ranked && t.ranked.score !== undefined ? t.ranked.score : t.score) || 0,
+    }));
+  } catch (_) {
+    return [];
+  }
 }
 
 /** 第 349 轮：跑成功、还没固化过的 run（最近的在前，最多 limit 条）。界面「固化为流程」用。 */
@@ -291,9 +332,13 @@ function promotableRuns(dataRoot, limit) {
 function listInbox(opts) {
   const o = opts || {};
   const report = decideToday({ dataRoot: o.dataRoot, now: o.now, limit: o.limit });
+  const loops = loopChoices(o.dataRoot);
+  const wantsTopic = loops.some((l) => (l.inputs || []).some((x) => x && x.kind === "topic"));
   return Object.assign({ ok: true }, report, {
-    loops: loopChoices(o.dataRoot),
+    loops,
     promotable: promotableRuns(o.dataRoot),
+    /* 第 353 轮：有流程要选题才回选题池（没要的就不必读盘） */
+    topics: wantsTopic ? topicChoices(o.dataRoot) : [],
   });
 }
 
@@ -307,6 +352,20 @@ async function startLoopRun(opts) {
   const loopId = String(o.loopId || "platform-check");
   const def = library.resolveDefinition(dataRoot, loopId);
   if (!def) return errResult("unknown_loop", { hint: "没有这个流程（库里和内置列表里都没找到）：" + loopId });
+  /* 第 353 轮：起跑前把界面带来的输入先核一遍（别等 run 落盘失败了才说选题不对）。
+     要模型又没接模型回合的入口（远程 / 没注入 modelTurn）先让执行者装配如实报 model_turn_unavailable —— 缺什么先说什么，别拿「选题池空」挡在前面。 */
+  const inputIn = o.input && typeof o.input === "object" ? o.input : {};
+  const missingModel = needsOf(def, dataRoot) === "model" && typeof o.modelTurn !== "function";
+  if (!missingModel && inputSpecOf(def, dataRoot).some((x) => x && x.kind === "topic")) {
+    const want = String(inputIn.topicId || "").trim();
+    if (want) {
+      if (!topicChoices(dataRoot).some((t) => t.id === want)) {
+        return errResult("topic_not_found", { hint: "选题池里没有这条还能立的选题：" + want + "（可能已经立过稿了，刷新后再选一条）" });
+      }
+    } else if (!topicChoices(dataRoot).length) {
+      return errResult("topic_pool_empty", { hint: "这条流程要从选题池里选一条题才能起：先去内容工作台入一条选题" });
+    }
+  }
   const reqRes = requirements.createRequirement({
     dataRoot,
     title: String(o.title || def.title || loopId).slice(0, 160),
@@ -437,4 +496,4 @@ function listLoops(opts) {
   return { ok: true, loops: library.listLoopDefs((opts || {}).dataRoot), templates: templates.listTemplates() };
 }
 
-module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops, loopChoices, promotableRuns, needsOf };
+module.exports = { listInbox, startLoopRun, answerGate, resolveExecutors, promoteRun, listLoops, loopChoices, promotableRuns, needsOf, inputSpecOf, topicChoices };
