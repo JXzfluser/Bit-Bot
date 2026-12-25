@@ -118,6 +118,8 @@ const GATES = {
   prove_local_agent_live: "prove_local_agent_live.js",
   /* 第 341 轮：「每步都问」的事前审批通道（Claude control_request/response，fake claude 契约）。 */
   prove_local_agent_approval: "prove_local_agent_approval.js",
+  /* 第 342 轮：LOOP 引擎（定义校验 + 顺序/回退/gate 暂停续批/从节点重跑 + 两个内置模板 + CLI）。 */
+  prove_loop_engine: "prove_loop_engine.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

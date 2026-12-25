@@ -11675,3 +11675,16 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：新 `scripts/prove_local_agent_approval.js`（fake claude 按真实协议跑）**24/0**，已登记进 `scripts/gate.js`；回归 `prove_local_agent_{permission 14, run_view 31, chat 24, cancel 16, live 9, room 43}` 全绿；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不改 `hosts/desktop/`，DOM/CSS/i18n 均未动。
 - **如实说明的边界**：本机 Claude 的模型 API 不通（启动后全是 `api_retry`），拿不到真实 `can_use_tool` 往返 —— 本轮是**协议级契约**验证（fake claude 吐的 JSONL 形状取自 `/Users/zfl/.local/.../claude` 二进制里的 `sendControlRequest({type:"control_request",request:{subtype:"can_use_tool",…}})` 与 `{type:"control_response",response:{subtype:"success",request_id,response:{behavior:"allow"|"deny",…}}}` 原样）。**现在还没有 UI 会传 `askPermission`**，所以线上行为=「ask 档当场拒 + 留证」（不挂起、不假装放行），比以前的「manual 全拒」多了一句原因。
 - **遗留 / 下一步**：① 单聊审批卡（`main.js` → 渲染层 `bitbot:localAgent:approval` → 点「允许/拒绝」回传 → 解析 `askPermission` 的 Promise；注意 `main.js` 基线只剩 1 行、IPC 处理器要放进 `ipc/*.js` 新域文件）；② 接上后 ask 档在真实 Claude 上首次端到端复验（需可用模型）；③ Codex 的 hook / OpenCode 权限桥；④ 把「每步都问」档的说明文案按真实能力更新（目前 Codex/Pi/OpenCode 仍是只读回落，三语要一起改）。
+
+## 第 342 轮（2026-12-25）：LOOP 主线开局 —— 把交付流程变成可版本对象（引擎 v1）
+
+- **依据**（用户给了 `https://github.com/tencent/loopforge`）：「LOOP = Agent 节点 + Script 节点 + Human gate 节点；失败可回到指定步骤；人在 gate 上批准或打回某步；没有审批通道就真的停」。规划见 `docs/loop/LOOP_PLAN.md`（轮次 342–348，每轮带验收）。
+- **本轮做的**：
+  1. `hosts/shared/loop/definition.js`：LOOP 定义校验/归一（id、标题、节点上限 40；agent 要 role、script 要 run；`on_fail.goto` / `send_back` 必须指向存在节点；`sub_loop` 明确报「v1 不支持」，不装作能跑）。
+  2. `hosts/shared/loop/runner.js`：`startRun` / `resumeRun` 纯编排（执行者注入）。顺序跑节点；节点失败按 `on_fail.goto` 回到指定步（`max_attempts` 上限）；human gate 无通道时 `status:"waiting"` 真停（cursor 停在该节点、状态落盘），`resumeRun` 续批；`approve` 继续，`send_back` 回到 `send_back` 指定步（`max_rounds` 上限，超限 `gate_rounds_exceeded`）；`fromNode` 从任意节点重跑（之前节点不重跑）；每步都交 `store.save`。
+  3. `hosts/shared/loop/templates.js`：`platform-check`（只有 script + human gate，**不配模型也能跑一遍「流程 → 停 gate → 批准 → 归档」**）与 `wechat-content`（声明式 6 节点：选题(agent)→写稿(agent)→格式校验(script，失败回 draft)→审稿(agent，失败回 draft)→人工审批(gate，打回 draft)→交付(script)）；`platformScripts(workdir)` 是真写文件的确定性脚本。
+  4. `scripts/loop_run.js`：命令行 `--list` / `--template` / `--gate approve|send-back` / `--resume <run.json>` / `--from <node>`；run 状态存 `<workdir>/.loop-runs/<runId>.json`。
+  5. `scripts/prove_loop_engine.js`（LP-01…LP-11）登记进 `scripts/gate.js`。
+- **门禁**：`prove_loop_engine` **40/0**；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不碰 `hosts/desktop/`、不动 `data/`。
+- **如实边界**：`wechat-content` 本轮只到「声明 + 被假执行者驱动走通」（LP-10 用假选题/写稿/审稿与假脚本）；真实执行者（挂上现有 `wechat_pipeline` / 模型回合）是下一轮（343）。`loop_run.js` 对 `wechat-content` 会明确说「下一轮才挂执行者」并退出 2。
+- **下一轮（343）**：把现有内容流水线的函数接成 `wechat-content` 的 5 个执行者，用真数据跑一条 run，并加 `prove_loop_wechat.js`。

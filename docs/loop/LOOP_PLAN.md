@@ -1,0 +1,48 @@
+# LOOP 主线任务规划（第 342 轮起）
+
+> 目标：把 BitBot 从「聊天 + 定时任务」推进到「**可版本化的交付流程（LOOP）+ 人在关键点决定**」。
+> 依据：LoopForge（Tencent，MIT）的做法——LOOP = Agent / Script / Human gate 节点 + 失败回到指定步 + 人批准或打回某步；以及 BitBot 自己的诚实底线（不伪造放行、没有通道就真的停）。
+> 架构词汇按 `codebase-design` skill：module / interface / depth / seam / adapter / leverage / locality；领域词按 `GLOSSARY.md`。
+
+## 现状（起点）
+
+- `hosts/shared/wechat_pipeline.js`：公众号流程写死在代码里，改一步要改代码；没有「节点」概念，也没有「打回第 N 步重跑」。
+- `hosts/shared/goal_store.js` + `scripts/goal_tick.js`：目标 + 预算 + tick，但目标是「每天派一句 prompt」，不是可复用流程。
+- `hosts/shared/local_agent/*`：四个引擎的 adapter、工作过程、diff、撤销、停止、事前审批协议（第 341 轮）——**执行者**已经够好，缺的是「谁来按什么顺序调用它」。
+- 没有「需求 / 运行 / 产物 / 成本」串起来的对象。
+
+## 模块设计（v1 已落，第 342 轮）
+
+```
+hosts/shared/loop/
+  definition.js   validateDefinition / normalizeDefinition   （纯校验，不碰 IO）
+  runner.js       startRun / resumeRun                       （纯编排，执行者注入）
+  templates.js    platform-check / wechat-content + platformScripts（确定性脚本）
+scripts/loop_run.js   命令行：跑模板、停在 gate、--resume 续批、--from 从某节点重跑
+scripts/prove_loop_engine.js  门禁（已登记 scripts/gate.js）
+```
+
+接口（调用方只需知道这些）：
+
+- `startRun({definition, input, executors:{agents,scripts,workdir}, gate, store})` → run 状态。
+- `resumeRun({state, definition, ..., gate, fromNode?})` → 续批 / 重跑。
+- 节点三类型：`agent`（按 role 找执行者）/ `script`（按 run 找确定性脚本）/ `human_gate`（等 `gate(node,state,artifacts)` 回 `approve|send_back`）。
+- 三条硬规则：没有 gate → `status:"waiting"` 真停；失败按 `on_fail.goto` 回去且有 `max_attempts`；打回按 `send_back` 回去且有 `max_rounds`。
+
+## 轮次拆分（持续迭代）
+
+| 轮次 | 任务 | 验收（门禁） |
+|---|---|---|
+| **342（本轮）** | LOOP 引擎 v1：定义校验 + runner（顺序 / 失败回退 / gate 暂停-续批 / 从节点重跑 / 落盘）+ 两个内置模板 + CLI demo | `prove_loop_engine` 40/0；`loop_run --template platform-check` 停 gate → `--resume --gate approve` 到 done，报告文件真实写出 |
+| 343 | **挂真实执行者**：把现有内容流水线的函数接成 `wechat-content` 的 5 个执行者（选题/写稿/审稿 agent → 走既有模型回合；格式校验/交付 script → 走既有脚本），用真数据跑通一条 run | 新 `prove_loop_wechat.js`：一条真 run 从选题到交付，产物路径可打开；失败可回到 draft |
+| 344 | **需求对象**：goal 升级为 requirement（id、来源、指向的 LOOP、run、产物、成本）；run 状态写 `data/loops/runs/`，手机/桌面都能读 | 读模型单测 + 「今天需要你决定什么」列表接口 |
+| 345 | **收件箱 / 审批卡**：human gate 接到桌面与手机（复用到第 341 轮的 `askPermission` 与现有权限卡样式），支持「批准 / 打回某步 / 从某步重跑」 | e2e：run 停在 gate → 手机点批准 → run 到 done；打回 → draft 重跑 |
+| 346 | **从一次成功的 run/对话固化成一个 LOOP（版本化）**：存为 `data/loops/<id>.json`，可复制、可编辑、带版本 | 存出来的 LOOP 能被 `startRun` 跑第二条 |
+| 347 | **角色 = 外援 Bot**：`agent` 节点可指定 engine/model/permission（复用 `local_agent` adapter），角色不再是群成员而是执行器 | 一条 LOOP 里两个节点分别用 Claude / Codex 跑通（需可用模型） |
+| 348 | 条件路由 / 分支汇合、sub_loop（LoopForge 已有；我们 v1 明确拒绝） | 定义校验与跑通门禁 |
+
+## 非目标（这轮不做）
+
+- 不做服务器编排 / 多租户 / Docker 沙箱（一人公司的本地控制面，走本机 + git 备份回滚）。
+- 不做新的 UI 大改；345 轮的界面改动走 `harness/skills/botark-design/SKILL.md` 与它的门禁。
+- 不把 `wechat_pipeline.js` 删掉重写——先在它外面套一层 LOOP，跑通再收敛。
