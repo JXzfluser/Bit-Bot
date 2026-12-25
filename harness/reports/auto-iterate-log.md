@@ -11701,3 +11701,15 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：新 `scripts/prove_loop_wechat.js`（LW-01…LW-07，**22/0**，已登记 `scripts/gate.js`）：全链 done 且真实落盘 `data/wechat-mp/articles/<id>/draft.md` / `article.html` / `stage=design`；格式不过回写稿（draft×2）；审稿不过回写稿（review×2）；没模型 / 选题空 / topicId 不存在都如实失败。`prove_loop_engine` 40/0 回归；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不碰 `hosts/desktop/`，测试都在 tmp 的 dataRoot 上，不动用户 `data/`。
 - **如实边界**：`modelTurn` 在门禁里是测试注入的（不联网）；真模型回合的接线（把 main.js 的 `runner.runTurn` / 模型桥接进 `modelTurn`）与「从任务入口起一条 run」留到后面（344/345 轮与收件箱一起接）。命令行 `loop_run.js` 对 `wechat-content` 明确提示执行者位置与「暂不接模型」，退出 2。
 - **下一轮（344）**：需求对象（requirement = goal 升级）+ run 状态落 `data/loops/runs/` + 「今天需要你决定什么」读模型。
+
+## 第 344 轮（2026-12-25）：需求对象 + run 落盘 + 「今天需要你决定什么」
+
+- **问题**：第 343 轮 LOOP 能真跑了，但跑完就散：run 只躺在 `<workdir>/.loop-runs/`，没有「这一件东西要交付什么」的对象，也没有一个入口回答「现在哪件事卡在我这儿」。LoopForge 把 requirement 当贯穿对象（chat ↔ LOOP ↔ 交付/成本），这一轮先把这层补上。
+- **本轮做的**（`hosts/shared/loop/` 新增 3 个模块 + 1 个命令）：
+  1. `run_store.js`：run 落 `<dataRoot>/loops/runs/<runId>.json`（临时文件 + rename；坏文件忽略不拖垮列表）；`save/load/list({status,loopId})/remove`。
+  2. `requirements.js`：需求对象存 `<dataRoot>/loops/requirements.json`；`{id:"rq-…", title, source, loopId, loopVersion, state, runs[], artifacts[], cost:{runs,steps,gateRounds,artifacts}, currentRunId}`。**状态只认 run**：`attachRun` 把 run 的 status 映射成需求状态（running/waiting/done/failed），幂等累加 run 摘要、产物（按 runId+node+path 去重）、成本。
+  3. `decisions.js`：「今天需要你决定什么」读模型 `decideToday({dataRoot})` —— 三类事实：停在 human gate 的 run（带节点、等待起算、前序产物、动作 `approve/send_back/rerun_from`）、失败的 run（带原因与 `rerun_from`）、被挡 / 预算用尽的目标（`blocked` / `budget_exhausted`，来自 goal_store）；`describeDecision` 出人话；没有就直说没有。
+  4. `scripts/loop_decisions.js`：`--data-root` / `--json` / `--limit`；对用户真实 `data/` 只读跑过一次，当前 0 条（如实输出「没有要你决定的事」）。
+- **门禁**：新 `scripts/prove_loop_requirements.js`（LR-01…LR-09，**44/0**，已登记 `scripts/gate.js`）：run store 落盘/过滤/坏文件/无残留 tmp；需求创建校验与文件位置；platform-check 停在 gate → attach 后需求 waiting、产物真实存在、重复 attach 幂等；决策列表字段与动作；批准续批 → done、成本 4 步/1 轮、列表清零；失败 run → run_failed + 需求 failed；blocked 与预算用尽的 goal 各进列表；CLI `--json` 与读模型一致、无数据直说没有。回归 `prove_loop_engine` 40/0、`prove_loop_wechat` 22/0、`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。
+- **如实边界**：只做了读模型与存储，**还没接到桌面 / 手机界面**，也没有「点批准」的写回入口（345 轮做收件箱/审批卡，届时复用第 341 轮 `askPermission` 与权限卡样式，UI 走 botark-design）；`loop_run.js` 命令行还只跑 platform-check，没带 `--data-root` 落库。
+- **下一轮（345）**：收件箱 / 审批卡 —— 把 `decideToday` 的 gate 项接到桌面与手机，支持「批准 / 打回某步 / 从某步重跑」，点击后 `resumeRun` 并把结果 `attachRun` 回需求。
