@@ -231,6 +231,8 @@ textarea::placeholder{color:var(--faint)}
 .arow+.arow,.trow+.trow{margin-top:8px}
 .arow-kind{font-size:11.5px;font-weight:600;color:var(--warn-ink)}
 .arow-cmd{margin-top:4px;font-family:var(--mono);font-size:11.5px;line-height:1.55;color:var(--ink-2);word-break:break-all;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.arow-detail{margin-top:4px;font-size:12px;line-height:1.55;color:var(--ink-2)}
+.arow-steps{margin-top:6px;font-size:11px;line-height:1.55;color:var(--muted);word-break:break-word}
 .arow-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .arow-act button{height:32px;padding:0 13px;border:0;border-radius:var(--radius-pill);background:var(--fill);color:var(--ink);font-size:12px;font-weight:500;transition:background .12s,transform .16s var(--ease-tap)}
 .arow-act button:active{transform:scale(.95)}
@@ -290,6 +292,10 @@ details[open] summary{margin-bottom:2px}
       <p>你走的是公网入口，指令会落到 <strong>${hostName}</strong> 上那同一个 Bit Bot。发一句试试。</p>
     </div>
   </main>
+  <div class="approve-bar" id="loopBar" hidden>
+    <b id="loopText">0 条流程等你决定</b>
+    <button id="loopOpen" type="button">去处理</button>
+  </div>
   <div class="approve-bar" id="approveBar" hidden>
     <b id="approveText">0 条操作在等批准</b>
     <button id="approveOpen" type="button">去处理</button>
@@ -319,6 +325,11 @@ details[open] summary{margin-bottom:2px}
       <div class="sheet-sec-h">最近产物</div>
       <div id="artifactList"></div>
     </div>
+    <div class="sheet-sec" id="loopSec" hidden>
+      <div class="sheet-sec-h">流程等你决定（桌面上停着的 LOOP）</div>
+      <div id="loopList"></div>
+    </div>
+    <div class="sheet-hint" id="loopHint" hidden style="margin:-6px 2px 12px"></div>
     <div class="sheet-sec" id="approvalSec" hidden>
       <div class="sheet-sec-h">等你批准</div>
       <div id="approvalList"></div>

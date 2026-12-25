@@ -136,6 +136,8 @@ const GATES = {
   prove_loop_panel: "prove_loop_panel.js",
   /* 第 350 轮：嵌套审批 —— 子流程停在人工审批时冒泡到收件箱，批完自动把上层从 sub_loop 那步接回来。 */
   prove_loop_nested: "prove_loop_nested.js",
+  /* 第 351 轮（345b）：手机点批准 —— 入站服务 /v1/loop/inbox(+answer) 只认设备签名，手机 /m 页能看能批。 */
+  prove_mobile_loop_approval: "prove_mobile_loop_approval.js",
   /* 本地 Agent Phase 1 切片 L：看完 diff 能退 —— 撤销单文件改动（先备份、只动工作区内）。 */
   prove_local_agent_revert: "prove_local_agent_revert.js",
   prove_pairing_code: "prove_pairing_code.mjs",

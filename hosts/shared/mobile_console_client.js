@@ -37,6 +37,13 @@
   var approvalSec = document.getElementById('approvalSec');
   var approvalList = document.getElementById('approvalList');
   var approvals = [];
+  /* 第 351 轮（手机点批准）：桌面上的 LOOP 停在 human gate 时，手机上也能看能批。 */
+  var loopBar = document.getElementById('loopBar');
+  var loopText = document.getElementById('loopText');
+  var loopSec = document.getElementById('loopSec');
+  var loopList = document.getElementById('loopList');
+  var loopHint = document.getElementById('loopHint');
+  var loopGates = [];
   var taskSec = document.getElementById('taskSec');
   var taskList = document.getElementById('taskList');
   var tasks = [];
@@ -840,11 +847,95 @@
     await refreshApprovals();
   }
 
+  /* ── 流程等你决定（第 351 轮 · 345b 手机点批准）──
+     走 /v1/loop/inbox（读）与 /v1/loop/inbox/answer（批准 / 打回），与 /v1/approvals 同构：
+     只认设备签名，决定落在这台桌面真跑的 LOOP 上。子流程停门口时这里出的是**子流程那张卡**，
+     批完桌面会自动把上层接回来（回执里 resumed 非空）。 */
+  function stepMark(status){
+    if (status === 'done') return '✓';
+    if (status === 'waiting') return '●';
+    if (status === 'failed') return '✕';
+    if (status === 'sent_back') return '↩';
+    if (status === 'running') return '…';
+    return '○';
+  }
+  function paintLoopGates(){
+    var n = loopGates.length;
+    loopBar.hidden = !n;
+    if (n) loopText.textContent = n + ' 条流程等你决定';
+    loopSec.hidden = !n;
+    loopList.innerHTML = '';
+    loopGates.slice(0, 3).forEach(function(g){
+      var row = el('div', 'arow');
+      row.appendChild(el('div', 'arow-kind', g.parentRunId ? '子流程 · 等你决定' : '流程等你决定'));
+      row.appendChild(el('div', 'trow-title', g.title || g.loopId || '一条流程'));
+      if (g.detail) row.appendChild(el('div', 'arow-detail', g.detail));
+      var steps = (g.steps || []).map(function(s){ return stepMark(s.status) + ' ' + (s.title || s.id); }).join(' · ');
+      if (steps) row.appendChild(el('div', 'arow-steps', steps));
+      var act = el('div', 'arow-act');
+      var yes = el('button', 'primary', '批准');
+      var back = el('button', 'danger', '打回重做');
+      yes.addEventListener('click', function(){ answerLoopGate(g.runId, 'approve', yes); });
+      back.addEventListener('click', function(){ answerLoopGate(g.runId, 'send_back', back); });
+      act.appendChild(yes); act.appendChild(back);
+      row.appendChild(act);
+      loopList.appendChild(row);
+    });
+    if (n > 3) loopList.appendChild(el('div', 'sheet-hint', '还有 ' + (n - 3) + ' 条在桌面上等你决定。'));
+  }
+  async function refreshLoopInbox(){
+    /* 流程决定只认设备签名：没配对（只填了口令）就看不了，不假装「没有待办」。 */
+    if (!paired()){ loopGates = []; paintLoopGates(); return; }
+    var r;
+    try { r = await signedFetch('/v1/loop/inbox'); }
+    catch(_){ return; }
+    if (r.status === 200 && r.body && r.body.ok === true){
+      loopGates = Array.isArray(r.body.gates) ? r.body.gates : [];
+      paintLoopGates();
+    }
+  }
+  function loopResultText(r){
+    var b = r && r.body ? r.body : {};
+    if (r.status >= 400 || b.ok !== true){
+      var code = String(b.error || ('HTTP ' + r.status));
+      if (code === 'waiting_on_sub_loop') return '这条在等子流程的人批，请批子流程那张卡。';
+      if (code === 'run_not_waiting') return '这条流程已经不在等人了（可能刚被别的设备批过）。';
+      if (code === 'run_not_found') return '找不到这条流程了（可能被清掉了）。';
+      return '桌面没收这次决定：' + code;
+    }
+    var m;
+    if (b.status === 'done') m = '批好了，这条流程跑完了。';
+    else if (b.status === 'waiting') m = '批好了，接着跑到下一道门停住了，看下面刷新出来的卡。';
+    else if (b.status === 'failed') m = '批了，但下一步失败了——去桌面上看失败卡。';
+    else m = '已收到：' + (b.status || 'ok');
+    if (Array.isArray(b.resumed) && b.resumed.length) m += '（子流程批完，上层已经接着跑了）';
+    return m;
+  }
+  async function answerLoopGate(runId, action, btn){
+    if (!runId || !btn) return;
+    btn.disabled = true;
+    var r;
+    try {
+      r = await signedFetch('/v1/loop/inbox/answer', { method: 'POST', body: JSON.stringify({ runId: runId, action: action }) });
+    } catch(e){
+      btn.disabled = false;
+      push('bot', '批不了：' + (e && e.message ? e.message : '请求失败'), { error: true, name: '连接' });
+      return;
+    }
+    var okRes = r.status === 200 && r.body && r.body.ok === true;
+    loopHint.hidden = false;
+    loopHint.textContent = loopResultText(r);
+    if (okRes && Array.isArray(r.body.gates)) loopGates = r.body.gates;
+    paintLoopGates();
+    if (!okRes) await refreshLoopInbox();
+  }
+
   async function openSheet(){
     if (!paired() && !token){ gate.hidden = false; return; }
     sheet.hidden = false;
     sessionList.innerHTML = '';
     sheetHint.textContent = '读取中…';
+    refreshLoopInbox();
     refreshApprovals();
     refreshArtifacts();
     refreshTasks();
@@ -1117,6 +1208,7 @@
       sending = false; sendBtn.disabled = false; render();
       checkHealth();
       refreshApprovals();
+      refreshLoopInbox();
     }
   }
   function autoGrow(){
@@ -1140,6 +1232,7 @@
   });
   document.getElementById('sessionsBtn').addEventListener('click', function(){ openSheet(); });
   document.getElementById('approveOpen').addEventListener('click', function(){ openSheet(); });
+  document.getElementById('loopOpen').addEventListener('click', function(){ openSheet(); });
   document.getElementById('viewerClose').addEventListener('click', function(){ viewer.hidden = true; });
   document.getElementById('sheetClose').addEventListener('click', function(){ sheet.hidden = true; });
   document.getElementById('newLocalBtn').addEventListener('click', backToLocal);
@@ -1200,6 +1293,7 @@
       await checkHealth();
       /* 配对完立刻问一次待批：刚接上的机器可能正卡着一条等批的操作 */
       refreshApprovals();
+      refreshLoopInbox();
     } catch(e){
       pairErr(e && e.message ? e.message : '配对失败，请重试');
     } finally {
@@ -1243,7 +1337,7 @@
     }
     render();
     await checkHealth();
-    if (paired()){ refreshApprovals(); refreshArtifacts(); refreshTasks(); }
+    if (paired()){ refreshApprovals(); refreshLoopInbox(); refreshArtifacts(); refreshTasks(); }
     if (desk && desk.id && paired()){
       openSession(desk.id, desk.title).catch(function(){});
     }
@@ -1252,6 +1346,7 @@
   setInterval(function(){
     if (document.visibilityState !== 'visible') return;
     refreshApprovals();
+    refreshLoopInbox();
     refreshTasks();
   }, 20000);
 })();

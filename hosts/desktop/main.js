@@ -4085,7 +4085,7 @@ async function ensureCnInbound() {
     cnInbound = createCnInboundServer({
       repoRoot: REPO_ROOT,
       /* 设备登记表跟 DATA_ROOT 走（隔离门禁里别写回用户的真目录）。 */
-      devicesPath: path.join(DATA_ROOT, "host", "devices.json"),
+      devicesPath: path.join(DATA_ROOT, "host", "devices.json"), loopDataRoot: DATA_ROOT,
       /* 桌面这一份 surface（为什么必须注入：见上面 createCnInboundServer 那段注释）。 */
       surface,
       /* 远端回合要写进桌面同一条会话（手机看到的和侧栏看到的是同一份历史）。 */
