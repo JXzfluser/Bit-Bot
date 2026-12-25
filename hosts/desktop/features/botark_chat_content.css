@@ -1,0 +1,267 @@
+/* botark_chat_content.css — 第 307 轮：对话内容阅读面 2.0（正文排版层）
+ *
+ * 第 310 轮（chat_row 重构）起，行级形状（列宽 / 气泡 / 媒体卡 / 失败卡 / 依据 /
+ * 分日线 / meta 行）全部归 features/botark_chat_row.css 所有；本文件只保留正文
+ * 块级排版：标题 / 段落 / 列表 / 引用 / 链接 / 行内码 / 代码块 / 表格。
+ * 作用域仍只限单聊（#main:not(.v16-rooms-scope) #log），全部 --ark-* token。
+ */
+
+/* 文章卡正文同步阅读字号；卡壳本身保持 surface 卡 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-ac-body {
+  padding: 18px 22px !important;
+  font-family: var(--font-ui) !important;
+  font-size: 15px !important;
+  line-height: 1.72 !important;
+  color: var(--ark-ink) !important;
+}
+
+/* ── 3. 正文块级排版 ──────────────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md strong {
+  font-weight: 600 !important;
+  color: var(--ark-ink) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md em {
+  color: inherit;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md a {
+  color: var(--ark-accent) !important;
+  text-decoration: underline !important;
+  text-decoration-color: color-mix(in srgb, var(--ark-accent) 38%, transparent) !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 3px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md a:hover {
+  text-decoration-color: var(--ark-accent) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md p {
+  margin: 10px 0 !important;
+  line-height: inherit !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md > p:first-child,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md > :first-child { margin-top: 0 !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md > :last-child { margin-bottom: 0 !important; }
+
+/* 整行加粗 = 引导小标题：比正文略重，给足段前呼吸 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md p:has(> strong:only-child) {
+  margin-top: 18px !important;
+  margin-bottom: 4px !important;
+  font-size: 15.5px !important;
+  line-height: 1.5 !important;
+  color: var(--ark-ink) !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h1,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h2,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h3,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h4 {
+  color: var(--ark-ink) !important;
+  font-family: var(--font-ui) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.008em;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h1 { margin: 22px 0 10px !important; font-size: 20px !important; line-height: 28px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h2 { margin: 20px 0 8px !important; font-size: 17px !important; line-height: 26px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h3 { margin: 16px 0 6px !important; font-size: 15.5px !important; line-height: 24px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h4 { margin: 14px 0 4px !important; font-size: 15px !important; line-height: 23px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h1:first-child,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h2:first-child,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h3:first-child,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md h4:first-child { margin-top: 0 !important; }
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md ul,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md ol {
+  margin: 10px 0 !important;
+  padding-left: 22px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md li {
+  margin: 6px 0 !important;
+  padding-left: 0;
+  line-height: 1.65 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md li::marker {
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md li > p {
+  margin: 4px 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md li > ul,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md li > ol {
+  margin: 4px 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md ul > li > p:first-child {
+  margin-top: 0 !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md hr {
+  margin: 20px 0 !important;
+  border: 0 !important;
+  border-top: 1px solid var(--ark-hairline) !important;
+}
+
+/* 引用：中文不斜体，细 accent 左边线 + 次墨文字（主流阅读排版） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md blockquote {
+  margin: 14px 0 !important;
+  padding: 2px 0 2px 14px !important;
+  border: 0 !important;
+  border-left: 2px solid color-mix(in srgb, var(--ark-accent) 45%, transparent) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ark-ink-2) !important;
+  font-size: inherit !important;
+  font-style: normal !important;
+  line-height: 1.68 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md blockquote p {
+  margin: 6px 0 !important;
+}
+
+/* 表格：圆角 surface 卡 + 只留横线，13px 正文，表头 12.5/600 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md .md-tablewrap {
+  margin: 14px 0 !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-radius: 12px !important;
+  background: var(--ark-surface) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table {
+  font-size: 13px !important;
+  line-height: 21px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table th,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table td {
+  padding: 8px 12px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table th {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table td {
+  font-size: 13px !important;
+}
+
+/* 行内代码：细 hairline 芯片，不再糊一块 6% 灰 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md :not(pre) > code {
+  padding: 1.5px 5px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-radius: 6px !important;
+  background: color-mix(in srgb, var(--ark-ink) 4%, var(--ark-main)) !important;
+  color: var(--ark-ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.87em !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* 围栏代码块：12px 卡 + 30px 顶条（11px 语言名 / 复制） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock {
+  margin: 14px 0 !important;
+  padding: 40px 14px 12px !important;
+  border: 1px solid var(--ark-hairline) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--ark-ink) 3%, var(--ark-surface)) !important;
+  color: var(--ark-ink) !important;
+  font-size: 12.5px !important;
+  line-height: 1.65 !important;
+  max-height: 460px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock::before {
+  height: 30px;
+  border-radius: 11px 11px 0 0;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-lang {
+  left: 14px;
+  height: 30px;
+  line-height: 30px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-copy {
+  top: 4px;
+  right: 8px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-copy:hover {
+  background: var(--ark-hover);
+  color: var(--ark-ink);
+}
+
+/* ── 第 312 轮：从 botark_chat_rows.css 承接的结构位（rows.css 不再持有排版副本） ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md .md-tablewrap {
+  overflow-x: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table {
+  display: table !important;
+  width: 100% !important;
+  margin: 0 !important;
+  overflow-x: visible !important;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table th,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table td {
+  border: 0 !important;
+  text-align: left;
+  vertical-align: top;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table th {
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent) !important;
+  border-bottom: 1px solid var(--ark-hairline) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table td {
+  color: var(--ark-ink-2) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table tbody tr + tr td {
+  border-top: 1px solid var(--ark-hairline);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md table.md-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--ark-ink) 2%, transparent);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock {
+  position: relative;
+  font-family: var(--font-mono) !important;
+  white-space: pre !important;
+  overflow-x: auto !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: color-mix(in srgb, var(--ark-ink) 3%, transparent);
+  border-bottom: 1px solid var(--ark-hairline);
+  pointer-events: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-lang {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--ark-ink-3);
+  font-family: var(--font-mono);
+  text-transform: lowercase;
+  pointer-events: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .bb-md pre.bb-codeblock .bb-codeblock-copy {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-ui);
+  line-height: 22px;
+  cursor: pointer;
+}

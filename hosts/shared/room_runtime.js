@@ -27,6 +27,30 @@ const {
 const { resolveMachineId } = require("./machine_identity");
 const agentState = require("./agent_state");
 const agentActivity = require("./agent_activity");
+const localAgentBot = require("./local_agent_bot");
+const { executeLocalAgent } = require("./local_agent/direct_run");
+const { buildRunView, buildPermissionView } = require("./local_agent/run_view");
+const { fillDiffs } = require("./local_agent/diff");
+
+/* 群转录是全群共享的 rooms.json：一条 bot_reply 带 4000 字 diff 会把整个房间
+   撑大（转录留 200 条）。单聊的完整视图已由 run_view 封顶，这里再收一档，
+   够看清改了什么，不把文件内容搬进房间。 */
+const ROOM_RUN_MAX_STEPS = 12;
+const ROOM_RUN_MAX_FILES = 6;
+const ROOM_RUN_MAX_DIFF = 2400;
+
+function compactRunView(view) {
+  if (!view || typeof view !== "object") return null;
+  const steps = (Array.isArray(view.steps) ? view.steps : []).slice(0, ROOM_RUN_MAX_STEPS);
+  const files = (Array.isArray(view.files) ? view.files : []).slice(0, ROOM_RUN_MAX_FILES).map((f) => ({
+    path: String((f && f.path) || "").slice(0, 200),
+    kind: String((f && f.kind) || "edit"),
+    diff: String((f && f.diff) || "").slice(0, ROOM_RUN_MAX_DIFF),
+  }));
+  if (!steps.length && !files.length) return null;
+  /* rooms.json 是全群共享的：cwd 也截短，够面板「撤销」定位即可。 */
+  return { engine: String(view.engine || ""), cwd: String(view.cwd || "").slice(0, 300), steps, files };
+}
 
 /** 调试/协议行不进共享转录。与桌面同一条规则。 */
 const ROOM_DEBUG_RE =
@@ -171,6 +195,114 @@ function createRoomRuntime(o) {
     });
   }
 
+  /** 外援 Bot：把群上下文 + 任务交给本机 CLI Agent，再把结果接回群回合契约。 */
+  async function runLocalAgentResponder(bot, task, ctx, info) {
+    const spec = localAgentBot.botSpec(bot);
+    const rc = buildRoomContext(info.room, info.id, ctx, task);
+    const parts = [];
+    if (rc) {
+      if (rc.self_prompt) parts.push("【你的岗位与边界】\n" + rc.self_prompt);
+      if (rc.title) parts.push("【群聊】" + rc.title);
+      if (Array.isArray(rc.members) && rc.members.length) {
+        parts.push("【群成员】\n" + rc.members.map((m) => "- " + m.name + (m.job ? "（" + m.job + "）" : "")).join("\n"));
+      }
+      if (Array.isArray(rc.mentioned) && rc.mentioned.length) parts.push("【本轮点名】" + rc.mentioned.join("、"));
+      if (rc.materials) parts.push("【今天的新料】\n" + rc.materials);
+      if (rc.prev_deliverable) parts.push("【上一棒成果】\n" + rc.prev_deliverable);
+      if (Array.isArray(rc.recent) && rc.recent.length) {
+        parts.push("【最近群聊】\n" + rc.recent.map((r) => "[" + (r.speaker || r.kind || "群聊") + "] " + r.text).join("\n"));
+      }
+    }
+    parts.push("【群聊回复要求】\n直接完成任务，不要反问确认；最后用简洁中文说明结果、改动了哪些文件，以及需要其他成员跟进的事。");
+    parts.push("【当前任务】\n" + String(task || ""));
+    const cwd = String((ctx && ctx.repoWorktree) || spec.cwd || process.env.BITBOT_PROJECT_ROOT || process.cwd()).trim();
+    const out = await executeLocalAgent({
+      record: bot,
+      spec,
+      prompt: parts.join("\n\n"),
+      cwd,
+      timeoutMs: (ctx && ctx.timeoutMs) || process.env.BITBOT_LOCAL_AGENT_TIMEOUT_MS || 300000,
+      dataRoot: dataRoot || process.env.BITBOT_DATA_ROOT,
+      env: process.env,
+      cancelPromise: ctx && ctx.cancelPromise,
+      extraCtx: {
+        roomId: info.room, botId: info.id,
+        /* 第 341 轮：群里也能接审批通道；没给就退回「没有通道 ⇒ 当场拒绝」。 */
+        ...(ctx && typeof ctx.askPermission === "function" ? { askPermission: ctx.askPermission } : {}),
+      },
+    });
+    if (!out.ok) {
+      /* 第 338 轮：群里这一棒被停下 / 失败时，也要把已经做过的事带回群里 ——
+         单聊第 337 轮已经这么做，群里不能只回一句「没跑成」。体积按房间档再收一次。 */
+      let partialRun = null;
+      try {
+        partialRun = compactRunView(
+          buildRunView({
+            engine: spec.engine,
+            cwd: out.cwd || cwd,
+            worklog: out.worklog || [],
+            changedFiles: await fillDiffs(out.cwd || cwd, out.changedFiles || []),
+          }),
+        );
+      } catch (_) {
+        partialRun = null;
+      }
+      let partialPerm = null;
+      try {
+        partialPerm = buildPermissionView(spec.engine, out.permissionRequests || [], spec.permission);
+      } catch (_) {
+        partialPerm = null;
+      }
+      return {
+        ok: false,
+        error: safe(out.error || "local_agent_failed"),
+        error_hint: safe(out.error_hint || ""),
+        text: safe(out.text || ""),
+        artifacts: [],
+        cancelled: Boolean(out.cancelled || /cancel/i.test(String(out.error || ""))),
+        local_agent_run: partialRun,
+        local_agent_permission: partialPerm,
+      };
+    }
+    const artifacts = (out.artifacts || []).map((a) => ({
+      name: a.name,
+      path: a.path,
+      kind: "file_change",
+    }));
+    /* 群回复也带「工作过程」：单聊能展开的工具步骤与真实 diff，群里同样看得到 ——
+       不然同一个外援在群里只回一段正文，成员没法判断它到底动过哪些文件。
+       diff 用只读 git diff 现取（引擎不提供），房间侧再收一档体积。 */
+    let localAgentRun = null;
+    try {
+      localAgentRun = compactRunView(
+        buildRunView({
+          engine: spec.engine,
+          cwd: out.cwd || cwd,
+          worklog: out.worklog || [],
+          changedFiles: await fillDiffs(out.cwd || cwd, out.changedFiles || []),
+        }),
+      );
+    } catch (_) {
+      localAgentRun = null; // 视图失败不影响这一棒回话
+    }
+    /* 被权限挡住的操作（第 334 轮）：群里也得看得见 —— 成员只回一句「没干成」，
+       别人没法判断该不该给它提档。群里没有「就地重跑这一轮」，所以只带证据，不带动作。 */
+    let localAgentPermission = null;
+    try {
+      localAgentPermission = buildPermissionView(spec.engine, out.permissionRequests || [], spec.permission);
+    } catch (_) {
+      localAgentPermission = null;
+    }
+    return {
+      ok: true,
+      text: safe(out.text || ""),
+      artifacts,
+      progress: 0,
+      local_agent_run: localAgentRun,
+      local_agent_permission: localAgentPermission,
+    };
+  }
+
   /** 成员回合:一个 Bot 真的跑一轮,回话就是它的答案。 */
   async function runResponderTurn(botId, task, ctx) {
     const id = String(botId || "").trim();
@@ -231,6 +363,9 @@ function createRoomRuntime(o) {
       return result;
     };
     try {
+      if (localAgentBot.isLocalAgentBot(bot)) {
+        return finish(await runLocalAgentResponder(bot, task, ctx, { id, room }));
+      }
       const result = await runTurn(String(task || ""), {
         sessionId: "room-" + room + "-" + id,
         machineId,
@@ -343,6 +478,12 @@ function createRoomRuntime(o) {
     if (!bot) return { ok: false, error: "bot_not_found", text: "" };
     const roomId = String((ctx && ctx.room) || "room");
     const decisionCtx = Object.assign({}, ctx, { mentioned_names: [] });
+    if (localAgentBot.isLocalAgentBot(bot)) {
+      const name = String(bot.name || "").trim().toLowerCase();
+      const text = String(task || "").toLowerCase();
+      const hit = Boolean(name && text.includes(name)) || text.includes("@all") || text.includes("全体");
+      return { ok: true, respond: hit, claim: hit ? "外援执行" : "", text: hit ? "提到我" : "没提到我" };
+    }
     try {
       const result = await runTurn(buildDiscretionPrompt({ bot, task, work: (ctx && ctx.work) || null }), {
         sessionId: "room-" + roomId + "-" + id + "-discretion",
@@ -478,4 +619,13 @@ function createRoomRuntime(o) {
   };
 }
 
-module.exports = { createRoomRuntime, roomSafeText, ROOM_DEBUG_RE };
+module.exports = {
+  createRoomRuntime,
+  roomSafeText,
+  ROOM_DEBUG_RE,
+  /* 只给门禁用：房间侧比单聊更小的一档封顶（rooms.json 是全群共享的）。 */
+  compactRunView,
+  ROOM_RUN_MAX_STEPS,
+  ROOM_RUN_MAX_FILES,
+  ROOM_RUN_MAX_DIFF,
+};

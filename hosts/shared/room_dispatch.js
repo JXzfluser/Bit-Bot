@@ -167,7 +167,10 @@ async function dispatchRoomTurn(o) {
   // 1) 路由:谁该回、怎么回,由 roomTurn 决定(@点名 / 全员 / 成员自决)。
   let routed;
   try {
-    routed = surface.roomTurn(roomId, text, now, messageId);
+    routed = surface.roomTurn(roomId, text, now, messageId, {
+      internal: Boolean(opts.internal),
+      note: String(opts.note || ""),
+    });
   } catch (e) {
     return finish({
       ok: false,

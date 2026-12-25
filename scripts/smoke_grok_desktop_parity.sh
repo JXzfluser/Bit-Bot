@@ -4,7 +4,9 @@
 # 另断言 deny / expired / never / ask-priority 不产生副作用（GP-21/22/23/36）。
 set -u
 cd "$(dirname "$0")/.." || exit 1
-export PATH="$HOME/.moon/bin:$PATH"
+# 工具链只认版本够的那一份（D-022）；没有也能 skip，只是别把旧版顶到最前。
+. "$(cd "$(dirname "$0")" && pwd)/moon_env.sh"
+bitbot_use_moon_soft || true
 
 # ---- 数据根隔离（2026-11-22，事故驱动）--------------------------------------
 # 事故：跑完全量矩阵之后，**仓库真 data/** 有 1092 个文件在 17:36–17:38 被改写
@@ -1046,7 +1048,8 @@ j=$(turn_json "handoff room no-such-room-xyz to=$hid_b task=nobody hears this")
 echo "$j" | grep -q "room_not_found" && ! echo "$j" | grep -q "unknown host error" && ok "GP-52 未知群 → room_not_found 拒绝，且拒绝原因透传给内核续跑（非 unknown host error）" || bad "GP-52 unknown room"
 # renderer 接线：转交回执必须本地化进群聊气泡（三语字典 + 占位填充）
 node -e '
-const html=require("fs").readFileSync("hosts/desktop/index.html","utf8");
+/* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，计数/断言读 index.html + 外置词典 */
+const html=require("fs").readFileSync("hosts/desktop/index.html","utf8")+"\n"+require("fs").readFileSync("hosts/desktop/i18n_dict.js","utf8");
 const keys=(html.match(/rHandoff:/g)||[]).length;
 const map=html.includes("Task handoff planned") && html.includes("GP-52") && html.includes(String.raw`"rHandoff"`);
 const fill=html.includes(String.raw`key === "rHandoff"`) && html.includes("{from}") && html.includes("{to}") && html.includes("{room}");
@@ -1117,7 +1120,8 @@ delete d.__m14_marker;
 fs.writeFileSync(p,JSON.stringify(d,null,2))"
 # renderer 接线：Account 面板 + Updates 安装态（三语）
 node -e '
-const html=require("fs").readFileSync("hosts/desktop/index.html","utf8");
+/* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，计数/断言读 index.html + 外置词典 */
+const html=require("fs").readFileSync("hosts/desktop/index.html","utf8")+"\n"+require("fs").readFileSync("hosts/desktop/i18n_dict.js","utf8");
 const acct=(html.match(/accountSignedIn:/g)||[]).length>=3 &&
   html.includes("gp-account-state") && html.includes("bitbot.account.status") &&
   html.includes(String.raw`h.kind === "account_status" && h.ok`) &&
@@ -6973,6 +6977,25 @@ echo "    §8.187 重锚：capture 自己起一个隔离 user-data-dir 的新 El
 echo "    附着在用户现役窗口上量到的是脏屏（指挥台没退 + 草稿没清），那种证据 DC-07 直接判红。"
 echo "    重采一次：node scripts/v16_live_geometry_capture.mjs，然后跑本门。"
 
+if want L3; then
+echo "== G-154 上下文连续性（真内核：换会话 botId 失忆 + 会话标题纠回）=="
+# prove_session_context_continuity.js 此前只在 gate_skip.json 的 exempt 里认账、没有任何 runner 跑它
+# （第 161 轮 AC-07 读到它孤门）。它要编译好的 native 内核（desktop_turn）才能跑，所以跟 G-58
+# 一样按内核二进制在不在决定跑 / 诚实 SKIP —— 真跑了就把这份证据接进全量矩阵。
+CR_BIN=_build/native/release/build/cmd/desktop_turn/desktop_turn.exe
+CR_LOG=/tmp/g154-context-continuity.log
+if [ -x "$CR_BIN" ] || [ -x "${CR_BIN%.exe}" ]; then
+  if timeout 300 node scripts/prove_session_context_continuity.js >"$CR_LOG" 2>&1; then
+    ok "G-154 prove_session_context_continuity 绿（$(tail -1 "$CR_LOG")）"
+  else
+    bad "G-154 prove_session_context_continuity 红（见 ${CR_LOG}；$(tail -1 "$CR_LOG" | cut -c1-160)）"
+  fi
+else
+  echo "  · skip：没有 release 内核二进制（${CR_BIN}），G-154 未跑（SKIP ≠ PASS）；先跑：moon build --target native --release"
+  GATE_SKIP=$((GATE_SKIP+1))
+fi
+
+fi
 # ---- 真 data/ 守卫：矩阵不许碰用户数据 ---------------------------------------
 # 这条不是「给门禁的门禁」，是**用户数据的保护栏**：矩阵跑完之后，
 # 仓库真 data/ 的文件级指纹必须与开跑前**逐条一致**。

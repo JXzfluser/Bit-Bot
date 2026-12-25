@@ -1,0 +1,16 @@
+# /etc/cloudflared/config.yml —— 在阿里云 ECS 上运行 cloudflared，把 api.ai-bot.cc 转到本机控制面。
+# 隧道名 bitbot-api，id 7f9d457b-b223-467a-a221-029332d0d6f3（2026-12-20 由 cloudflared tunnel create 创建）。
+# 凭据 json（~/.cloudflared/<id>.json）复制到 /etc/cloudflared/ 并 chmod 600；不要进仓库。
+#
+# 装：
+#   sudo cloudflared --config /etc/cloudflared/config.yml service install
+#   sudo systemctl enable --now cloudflared
+#   curl -s https://api.ai-bot.cc/healthz
+
+tunnel: 7f9d457b-b223-467a-a221-029332d0d6f3
+credentials-file: /etc/cloudflared/7f9d457b-b223-467a-a221-029332d0d6f3.json
+
+ingress:
+  - hostname: api.ai-bot.cc
+    service: http://127.0.0.1:18770
+  - service: http_status:404

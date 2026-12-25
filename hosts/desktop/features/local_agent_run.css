@@ -1,0 +1,534 @@
+/* local_agent_run.css — 第 340 轮：外援工作过程 / 权限卡 / 实时步骤块（Sand 整体对齐）。
+ *
+ * 三块界面共用一套几何：一枚 38px 卡头（图标 + 标题 + 元信息 + 右端动作/徽标）
+ * + 一条 hairline + 一块内容区。回合跑着时是 `#log > .la-live`，收束后是助手正文
+ * 末尾的 `details.la-run`，两者换场时宽高不跳。
+ *
+ * 为什么清单和 diff 不用 ul/ol/li/pre：面板挂在 `.body.bb-md` 里，正文的 markdown
+ * 排版规则会命中这些标签（且多为 !important + 超高特异），以前正是它们把步骤行
+ * 压成 inline、给清单加 20px 缩进、把 diff 变成第二个圆角盒子。这里只用 div
+ * （role=list/listitem），从标签层就免疫正文排版，不去和正文抢优先级。
+ *
+ * 颜色只用 --ark-* / --accent / --danger，明暗两套由 botark-theme.css 提供。
+ */
+
+/* ── 1. 卡面：实时块与工作过程面板同源 ─────────────────────────────────── */
+#log .body .la-run,
+#log > .la-live {
+  box-sizing: border-box;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+  letter-spacing: 0;
+  text-align: left;
+  overflow: hidden;
+}
+
+#log .body .la-run {
+  display: block;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+/* ── 2. 卡头：面板 summary 与实时块 header 同高同排版 ──────────────────── */
+#log .body .la-run > .la-run-sum,
+#log > .la-live .la-live-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+#log .body .la-run > .la-run-sum {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+}
+#log .body .la-run > .la-run-sum:hover { background: var(--ark-hover); }
+#log .body .la-run > .la-run-sum:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+#log .body .la-run > .la-run-sum::-webkit-details-marker { display: none; }
+
+/* 三处图标槽（面板头 / 实时块头 / 权限卡 28px 圆圈）都靠这一条对齐 */
+#log .body .la-run .la-run-ic,
+#log > .la-live .la-live-ic,
+#log .body .la-perm .la-perm-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+#log .body .la-run .la-run-ic,
+#log > .la-live .la-live-ic {
+  width: 16px;
+  height: 16px;
+  color: var(--ark-ink-3);
+  transition: color var(--ark-dur) var(--ark-ease);
+}
+#log .body .la-run[open] .la-run-ic { color: var(--ark-accent); }
+#log > .la-live .la-live-ic {
+  color: var(--ark-accent);
+  animation: laLivePulse 1.4s var(--ark-ease) infinite;
+}
+
+#log .body .la-run .la-run-kicker,
+#log > .la-live .la-live-kicker {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ark-ink);
+  white-space: nowrap;
+}
+#log .body .la-run .la-run-meta,
+#log > .la-live .la-live-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 右端：徽标靠右；chevron 永远贴最右，展开时转 90°（弹簧曲线） */
+#log .body .la-run .la-run-stopped,
+#log > .la-live .la-live-more {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-warn) 14%, transparent);
+  color: var(--ark-warn);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+#log .body .la-run .la-run-chev {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ark-ink-3);
+  transition: rotate var(--ark-dur) var(--ark-ease-spring),
+    color var(--ark-dur-fast) var(--ark-ease);
+}
+#log .body .la-run .la-run-stopped + .la-run-chev { margin-left: 0; }
+#log .body .la-run[open] .la-run-chev { rotate: 90deg; color: var(--ark-ink-2); }
+
+/* ── 3. 内容区：展开的面板体 / 实时块的步骤条 ──────────────────────────── */
+#log .body .la-run > .la-run-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ark-hairline);
+}
+#log .body .la-run[open] > .la-run-body {
+  animation: laRunIn var(--ark-dur) var(--ark-ease) both;
+}
+#log > .la-live .la-live-head { border-bottom: 1px solid var(--ark-hairline); }
+
+/* ── 4. 步骤清单 ───────────────────────────────────────────────────────── */
+#log .body .la-run .la-steps,
+#log > .la-live .la-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+}
+#log > .la-live .la-steps { padding: 10px 12px 12px; }
+
+#log .body .la-run .la-step,
+#log > .la-live .la-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+#log .body .la-run .la-step-dot,
+#log > .la-live .la-step-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-good);
+}
+#log .body .la-run .la-step.is-pending .la-step-dot,
+#log > .la-live .la-step.is-pending .la-step-dot {
+  background: var(--ark-warn);
+  animation: laLivePulse 1.4s var(--ark-ease) infinite;
+}
+#log .body .la-run .la-step.is-fail .la-step-dot,
+#log > .la-live .la-step.is-fail .la-step-dot { background: var(--ark-bad); }
+
+#log .body .la-run .la-step-name,
+#log > .la-live .la-step-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, var(--font-ui));
+  font-weight: 550;
+  color: var(--ark-ink);
+}
+#log .body .la-run .la-step-sum,
+#log > .la-live .la-step-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ark-ink-3);
+}
+#log .body .la-run .la-step-status,
+#log > .la-live .la-step-status {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ark-ink-3);
+  white-space: nowrap;
+}
+#log .body .la-run .la-step.is-fail .la-step-status,
+#log > .la-live .la-step.is-fail .la-step-status { color: var(--ark-bad); }
+
+/* ── 5. 文件改动：折叠行卡片，点开看 diff，底部右对齐撤销 ──────────────── */
+#log .body .la-run .la-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+#log .body .la-run .la-steps + .la-files {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ark-hairline);
+}
+#log .body .la-run .la-file {
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  overflow: hidden;
+  transition: border-color var(--ark-dur-fast) var(--ark-ease);
+}
+#log .body .la-run .la-file[open] { border-color: var(--ark-hairline-strong); }
+#log .body .la-run .la-file-sum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 18px;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+}
+#log .body .la-run .la-file-sum::-webkit-details-marker { display: none; }
+#log .body .la-run .la-file-sum:hover { background: var(--ark-hover); }
+
+#log .body .la-run .la-file-kind {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 6%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+#log .body .la-run .la-file-kind.is-add {
+  background: color-mix(in srgb, var(--ark-good) 14%, transparent);
+  color: var(--ark-good);
+}
+#log .body .la-run .la-file-kind.is-delete {
+  background: color-mix(in srgb, var(--ark-bad) 12%, transparent);
+  color: var(--ark-bad);
+}
+#log .body .la-run .la-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, var(--font-ui));
+  color: var(--ark-ink);
+  transition: color var(--ark-dur-fast) var(--ark-ease);
+}
+#log .body .la-run .la-file-more {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--ark-ink-3);
+}
+#log .body .la-run .la-file.is-reverted .la-file-path {
+  color: var(--ark-ink-3);
+  text-decoration: line-through;
+}
+#log .body .la-run .la-file-reverted {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--ark-ink-3);
+  white-space: nowrap;
+}
+
+/* diff：块内滚动，行级只在增删行铺 10% 底，不给整块上色 */
+#log .body .la-run .la-diff {
+  margin: 0;
+  padding: 8px 10px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border: 0;
+  border-top: 1px solid var(--ark-hairline);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ark-ink) 2.5%, var(--ark-surface));
+  font-family: var(--font-mono, var(--font-ui));
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-2);
+  white-space: pre;
+  tab-size: 2;
+  text-align: left;
+}
+#log .body .la-run .la-diff-line { display: block; padding: 0 2px; border-radius: 4px; }
+#log .body .la-run .la-diff-add { background: color-mix(in srgb, var(--ark-good) 10%, transparent); }
+#log .body .la-run .la-diff-del { background: color-mix(in srgb, var(--ark-bad) 10%, transparent); }
+#log .body .la-run .la-diff-hunk,
+#log .body .la-run .la-diff-meta { color: var(--ark-ink-3); }
+
+/* 撤销动作行：右对齐，贴着 diff 盒底 */
+#log .body .la-run .la-file-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px 8px;
+}
+#log .body .la-run .la-file-sum + .la-file-acts {
+  border-top: 1px solid var(--ark-hairline);
+}
+#log .body .la-run .la-file-revert {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: var(--ark-surface);
+  color: var(--ark-ink-2);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ark-dur-fast) var(--ark-ease),
+    border-color var(--ark-dur-fast) var(--ark-ease),
+    background-color var(--ark-dur-fast) var(--ark-ease),
+    scale var(--ark-dur-fast) var(--ark-ease-spring);
+}
+#log .body .la-run .la-file-revert:hover {
+  color: var(--ark-ink);
+  border-color: var(--ark-hairline-strong);
+  background: var(--ark-hover);
+}
+#log .body .la-run .la-file-revert:active { scale: 0.96; }
+#log .body .la-run .la-file-revert.is-armed {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+#log .body .la-run .la-file-revert:disabled { opacity: 0.5; cursor: default; }
+#log .body .la-run .la-file-err {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-bad);
+}
+
+/* ── 6. 权限卡：中性卡 + 28px 圆圈图标 + 一行可执行动作 ────────────────── */
+#log .body .la-perm {
+  box-sizing: border-box;
+  margin: 12px 0 0;
+  padding: 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+  text-align: left;
+}
+#log .body .la-perm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+#log .body .la-perm .la-perm-ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ark-warn) 14%, transparent);
+  color: var(--ark-warn);
+}
+#log .body .la-perm .la-perm-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#log .body .la-perm .la-perm-kicker {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 550;
+  color: var(--ark-ink);
+}
+#log .body .la-perm .la-perm-meta {
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* 清单与说明对齐标题文字列（28 圆圈 + 10 间距 = 38） */
+#log .body .la-perm .la-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0 0 0 38px;
+}
+#log .body .la-perm .la-perm-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-2);
+}
+#log .body .la-perm .la-perm-tool {
+  flex: 0 0 auto;
+  font-family: var(--font-mono, var(--font-ui));
+  font-weight: 550;
+  color: var(--ark-ink);
+}
+#log .body .la-perm .la-perm-cmd {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, var(--font-ui));
+  color: var(--ark-ink-3);
+}
+#log .body .la-perm .la-perm-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 0 0 0 38px;
+}
+#log .body .la-perm .la-perm-note {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--ark-ink-3);
+}
+#log .body .la-perm .la-perm-roomnote { color: var(--ark-ink-2); }
+#log .body .la-perm .la-perm-act {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--ark-dur-fast) var(--ark-ease),
+    scale var(--ark-dur-fast) var(--ark-ease-spring);
+}
+#log .body .la-perm .la-perm-act:hover { opacity: 0.88; }
+#log .body .la-perm .la-perm-act:active { scale: 0.97; }
+#log .body .la-perm .la-perm-act:disabled { opacity: 0.45; cursor: default; }
+#log .body .la-perm > .la-file-err { margin-top: 8px; }
+
+/* ── 7. 实时块：落在对话列里，左边/宽度都与助手正文（.body）同一条线 ───── */
+#log > .la-live {
+  /* 与单聊助手行同一套列几何（botark_chat_row.css）：列 806 = 头像 32 + 间距 14 + 正文 760。
+     变量只在单聊 ref-surface 下挂在 #log 上；缺省值退化成「整宽、无缩进」。 */
+  --la-live-col: var(--ark-chat-col, 100%);
+  --la-live-body: var(--ark-chat-body, 40rem);
+  --la-live-indent: var(--ark-chat-indent, 0px);
+  flex: 0 0 auto;
+  width: min(var(--la-live-body), calc(100% - var(--la-live-indent)));
+  margin: 0 0 22px calc(max(0px, (100% - var(--la-live-col)) / 2) + var(--la-live-indent));
+  padding: 0;
+  animation: laRunIn var(--ark-dur) var(--ark-ease) both;
+}
+
+/* ── 8. 动效：只有位移/透明度/旋转，弹簧只给按压与 chevron ─────────────── */
+@keyframes laRunIn {
+  from { opacity: 0; translate: 0 -2px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes laLivePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #log .body .la-run > .la-run-sum,
+  #log .body .la-run .la-run-chev,
+  #log .body .la-run .la-file-sum,
+  #log .body .la-run .la-file,
+  #log .body .la-run .la-file-revert,
+  #log .body .la-perm .la-perm-act,
+  #log .body .la-run .la-run-ic,
+  #log > .la-live .la-live-ic,
+  #log > .la-live {
+    transition: none;
+    animation: none;
+  }
+  #log .body .la-run[open] > .la-run-body { animation: none; }
+  #log .body .la-run .la-step.is-pending .la-step-dot,
+  #log > .la-live .la-step.is-pending .la-step-dot { animation: none; }
+}

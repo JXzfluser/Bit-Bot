@@ -49,8 +49,9 @@
  *     写端(orchestrateRoom 的两条 bot_reply)本来就带 task_sig,
  *     补写端也补不出「合并」这一步 ⇒ 只补写端,两张卡照样在。
  */
-function cmdMergeTaskRecords(tasks, records) {
+function cmdMergeTaskRecords(tasks, records, roomById) {
   var list = Array.isArray(records) ? records : [];
+  var rooms = roomById || {};
   if (!list.length) return tasks;
   var byId = {};
   for (var i = 0; i < list.length; i++) {
@@ -65,6 +66,11 @@ function cmdMergeTaskRecords(tasks, records) {
     if (rec.state) t.state = rec.state;
     if (rec.task && !t.task) t.task = rec.task;
     if (rec.title && !t.task_title) t.task_title = rec.title;
+    /* 第 134 轮（第七轮走查 P0-2）：终态判「成功 / 没跑通」要看 stages 与交回数 ——
+       实体里的这几项必须并进卡，否则转录滚出后失败原因就丢了。 */
+    if (Array.isArray(rec.stages) && rec.stages.length && !(t.stages && t.stages.length)) t.stages = rec.stages;
+    if (rec.deliverable && !t.deliverable) t.deliverable = rec.deliverable;
+    if (rec.reason && !t.reason) t.reason = rec.reason;
   }
   for (var k = 0; k < list.length; k++) {
     var rec2 = list[k] || {};
@@ -75,12 +81,15 @@ function cmdMergeTaskRecords(tasks, records) {
     }
     if (seen) continue;
     tasks.push({
-      room_id: String(rec2.room_id || ""), room_title: "",
+      room_id: String(rec2.room_id || ""), room_exists: !!rooms[String(rec2.room_id || "")], room_title: "",
       steps: [], members: [], member_refs: [], needs_you: null, report: null,
       deliverables: [], task: String(rec2.task || ""),
       task_title: String(rec2.title || rec2.task || ""),
       task_sig: rec2.id, partial: false,
       total: Number(rec2.total || 0), returned: Number(rec2.returned || 0),
+      stages: Array.isArray(rec2.stages) ? rec2.stages : [],
+      deliverable: rec2.deliverable || null,
+      reason: String(rec2.reason || ""),
       at: String(rec2.updated_at || ""), persisted: true, archived: true,
       state: String(rec2.state || ""),
     });
@@ -88,9 +97,115 @@ function cmdMergeTaskRecords(tasks, records) {
   return tasks;
 }
 
+/* ---------------------------------------------------------------------------
+ * 第 134 轮（第七轮价值走查 P0-2）：任务终态统一口径 —— **唯一一份**。
+ *
+ *   成功   success  —— state=done 且真交回了可用产出（条数够：returned >= total；
+ *                       没写条数的老记录按 state 为准）
+ *   没跑通 failed   —— state=done 但没交够 / cancelled / 已答未出产物
+ *   在跑   running  —— 桶 working
+ *   等你   waiting_for_you —— 桶 needs_you（等你拍板）
+ *   （waiting 桶 = queued，「等待」）
+ *
+ * 之前的问题：Task 实体只要 final_report 就写 state=done ⇒ 0/1 份的失败批次也
+ * 被算进「已完」；指挥台顶部说「2 件已完」、任务行却写「未完成 · 已交回 0/1」，
+ * 群头部胶囊又按 state=done 数出「2 件已完成」—— 三处各算各的。
+ * 现在三处都读 taskOutcomeOf()：顶部、任务行、胶囊不可能再各说各话。
+ * ------------------------------------------------------------------------- */
+function taskDelivered(t) {
+  if (!t) return false;
+  var total = Number(t.total || 0);
+  if (total > 0) {
+    var returned = Number(t.returned || 0);
+    return returned > 0 && returned >= total;
+  }
+  return true; /* 老数据/非配额任务没写条数 ⇒ 以 state=done 为准，不冤枉 */
+}
+
+function taskOutcomeOf(t) {
+  if (!t) return "queued";
+  var st = String(t.state || "");
+  var bucket = String(t.bucket || "");
+  if (bucket === "closed" || st === "done" || st === "cancelled" || st === "answered") {
+    if (st === "cancelled" || st === "answered") return "failed";
+    /* 有 Task 实体看 state=done；转录直接推导出来的收口卡没有 state，但有 final_report。 */
+    if ((st === "done" || (!st && t.report)) && taskDelivered(t)) return "success";
+    return "failed";
+  }
+  if (bucket === "working" || st === "running") return "running";
+  if (bucket === "needs_you" || st === "waiting" || t.needs_you) return "waiting_for_you";
+  return "queued";
+}
+
+/** 失败的一句话原因：取第一根没过闸的棒（人名 + 原因），把内部协议词换成人话。 */
+function cleanOutcomeReason(raw) {
+  return String(raw || "")
+    .replace(/【交接】\s*四行/g, "结尾说明")
+    .replace(/——\s*下一棒只看这四行开工/g, "")
+    .replace(/下一棒/g, "下一步")
+    .replace(/本棒/g, "这一步")
+    .replace(/【交接】/g, "")
+    .replace(/坏链接/g, "链接打不开")
+    .replace(/收尾说明/g, "结尾说明")
+    .replace(/交付内容/g, "交回的内容")
+    .replace(/交付物/g, "交回的内容")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function plainStageReason(s) {
+  var code = String((s && s.code) || "");
+  var reason = cleanOutcomeReason((s && s.reason) || code);
+  if (code === "too_many_items") return "交回的条目超出了上限";
+  if (code === "missing_handoff") return "末尾缺结尾说明";
+  if (code === "claimed_items_mismatch") return "说交回的数量和实际数量对不上";
+  if (code === "broken_urls") return "有链接打不开";
+  return reason;
+}
+
+function taskOutcomeReason(t) {
+  if (taskOutcomeOf(t) !== "failed") return "";
+  var st = String((t && t.state) || "");
+  if (st === "cancelled") return cleanOutcomeReason(t && t.reason) || "你停掉了这一步";
+  if (st === "answered") return "你答了，但还没收到可用产物";
+  var stages = Array.isArray(t && t.stages) ? t.stages : [];
+  for (var i = 0; i < stages.length; i++) {
+    var s = stages[i] || {};
+    if (s.pass === false || s.ok === false) {
+      var r = plainStageReason(s)
+        .replace(/（[^（）]*）/g, "")
+        .replace(/\([^()]*\)/g, "")
+        .trim();
+      /* 一句话：在第一个破折号 / 句号处收住，别把半截括号解释贴给用户。 */
+      var cut = r.split(/——|。|；|（/)[0].trim();
+      if (cut) r = cut;
+      if (r) return (s.name ? String(s.name) + "：" : "") + (r.length > 48 ? r.slice(0, 48) + "…" : r);
+    }
+  }
+  var total = Number((t && t.total) || 0), returned = Number((t && t.returned) || 0);
+  if (total > 0) return "只交回 " + returned + "/" + total + " 份，没有可用产物";
+  return "没交出可用产物";
+}
+
+/** 一组任务的终态统计（顶部口径 / 胶囊共用的同一把尺子）。 */
+function outcomeStats(tasks) {
+  var list = Array.isArray(tasks) ? tasks : [];
+  var out = { total: list.length, success: 0, failed: 0, running: 0, waiting_for_you: 0, queued: 0 };
+  for (var i = 0; i < list.length; i++) {
+    var o = taskOutcomeOf(list[i]);
+    if (Object.prototype.hasOwnProperty.call(out, o)) out[o] += 1;
+    else out.queued += 1;
+  }
+  return out;
+}
+
 function aggregateCommandTasks(rooms, taskRecords) {
   var tasks = [];
   var list = Array.isArray(rooms) ? rooms : [];
+  var roomById = {};
+  for (var bi = 0; bi < list.length; bi++) {
+    if (list[bi] && list[bi].id) roomById[String(list[bi].id)] = list[bi];
+  }
   /* 【P1 批 3.5】task_sig ⇒ 卡片。
      task_sig 是这批任务的**幂等键**(product_surface 的 taskSig = <room_id>|<message_id>)
      ⇒ 同一个号永远是**同一批任务** ⇒ 只能有一张卡。
@@ -106,6 +221,7 @@ function aggregateCommandTasks(rooms, taskRecords) {
     function fresh(row) {
       return {
         room_id: String((row && row.room_id) || room.id || ""),
+        room_exists: true,
         room_title: String(room.title || ""),
         steps: [], members: [], member_refs: [], needs_you: null, report: null,
         deliverables: [], task: "", task_title: "", task_sig: "",
@@ -213,7 +329,7 @@ function aggregateCommandTasks(rooms, taskRecords) {
        ⇒ 同一个 task_sig 出现两张卡(一张从转录推导、一张「仅记录」)。
      放在建卡之后 ⇒ 有 task_sig 的卡**就地**被 Task 实体盖上状态,
      只有「转录真的滚出去了」的记录才补一张「仅记录」卡(这才是它的本意)。 */
-  tasks = cmdMergeTaskRecords(tasks, taskRecords);
+  tasks = cmdMergeTaskRecords(tasks, taskRecords, roomById);
   /* 答复判定只在这里做**一次**（2026-12-05）。
      以前它在桌面渲染层（command_center 的 cmdSettleAnsweredNeeds），
      Node/手机侧没有 ⇒ 同一份数据算出两份清单：桌面 0 件待你、task_view 7 件。
@@ -261,6 +377,9 @@ function aggregateCommandTasks(rooms, taskRecords) {
     else if (x.report) x.bucket = "closed";
     else if (x.steps.length) x.bucket = "working";
     else x.bucket = "waiting";
+    /* 第 134 轮：终态口径唯一来源（成功 / 没跑通 / 在跑 / 等你 / 等待）。 */
+    x.outcome = taskOutcomeOf(x);
+    x.outcome_reason = taskOutcomeReason(x);
   }
   tasks.sort(function (a, b) { return String(b.at || "").localeCompare(String(a.at || "")); });
   return tasks;
@@ -315,6 +434,8 @@ function toTaskListItem(task, opts) {
     room_id: String(t.room_id || ""),
     room_title: String(t.room_title || ""),
     bucket: bucket,
+    outcome: taskOutcomeOf(t),
+    outcome_reason: taskOutcomeReason(t),
     state: String(t.state || ""),
     title: title,
     task: String(t.task || ""),
@@ -389,6 +510,10 @@ const API = {
   encodeTaskSig: encodeTaskSig,
   decodeTaskSig: decodeTaskSig,
   matchTaskSigRoute: matchTaskSigRoute,
+  outcomeOf: taskOutcomeOf,
+  outcomeReason: taskOutcomeReason,
+  outcomeStats: outcomeStats,
+  delivered: taskDelivered,
 };
 
 /* Node 侧(cn_inbound_server.js require("./task_view"))。 */

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "dev-1",
+    "split": "dev",
+    "source": "real",
+    "prompt": "BitBot 桌面端对话区要新增一个「导出对话」图标按钮，点击后弹确认弹窗。按项目设计规范给出落地方案：改哪些文件、按钮和弹窗规格、文案怎么进三语、改完跑什么校验。",
+    "checks": [
+      "图标按钮用 32px 圆形图标钮且图标来自共享注册表 __arkIcon，不写一排文字胶囊",
+      "CSS 只用 --ark-* token 或 color-mix，不出现裸 #hex / rgba",
+      "新文案进 i18n_dict.js 的 zh-CN / zh-TW / en 三语，并同步升 index.html 的 ?v=",
+      "明确要求运行 node harness/skills/botark-design/scripts/verify_ui.js"
+    ]
+  },
+  {
+    "id": "dev-2",
+    "split": "dev",
+    "source": "real",
+    "prompt": "设置弹窗里要加一块「本地模型不可用」的空态卡，按 Sand 语言写清楚 CSS 规格和文案要点，并说明暗色模式怎么处理。",
+    "checks": [
+      "空态用 dashed 边框卡片 + 40px 图标圈 + 一句人话说明 + 唯一主 CTA",
+      "样式只用 CSS 变量，新增 token 同时给 light / dark 两套值",
+      "错误/受限文案说人话、给下一步，不回显 errcode、文件路径或 token",
+      "要求或体现 prefers-reduced-motion 关闭动效"
+    ]
+  },
+  {
+    "id": "holdout-1",
+    "split": "holdout",
+    "source": "user",
+    "prompt": "工作台「今天」屏要新增一张数据卡，需要同时适配暗色模式。按项目设计规范给出布局、卡片和数字读数规格。",
+    "checks": [
+      "卡片为 16px 圆角 + 1px hairline + surface 底 + 极浅阴影，不用 22px+ 大圆角或重阴影",
+      "内容列居中 max-width 1080px、padding 20px、块间距 20px",
+      "数字使用 font-variant-numeric: tabular-nums",
+      "暗色模式通过 light/dark 两套 token 适配，不写死颜色"
+    ]
+  },
+  {
+    "id": "holdout-2",
+    "split": "holdout",
+    "source": "real",
+    "prompt": "侧栏搜索胶囊现在形态不对，帮我按项目规范补全空/有内容/聚焦/窄窗四种状态：给状态矩阵和 CSS 要点。",
+    "checks": [
+      "搜索胶囊 h32 pill，槽底用 --ark-hover",
+      "空时右侧显示 ⌘K 键帽，有内容时显示 ⨯ 清空钮",
+      "聚焦为 surface 底 + accent 1px 边 + 4px 12% 光环",
+      "窄窗行为遵循 references/layout.md 的响应式约定并提到三语文案"
+    ]
+  }
+]

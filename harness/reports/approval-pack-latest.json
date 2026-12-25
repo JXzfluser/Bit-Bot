@@ -1,50 +1,60 @@
 {
   "schema": "approval-pack/v1",
-  "report_date": "2026-12-11",
-  "generated_at": "2026-12-11T13:11:33.301Z",
+  "report_date": "2026-12-12",
+  "generated_at": "2026-12-12T09:47:00.390Z",
   "read_only": true,
   "current": {
-    "articles": 1,
-    "ready_now": 1,
+    "articles": 4,
+    "ready_now": 4,
     "not_ready": 0,
     "topics_total": 3,
     "goal": {
-      "id": "g-mxg8khlk-68m9",
-      "title": "本周交付 1 篇能发的稿",
-      "success": "草稿箱里有一篇排好版、审稿通过、有封面的稿",
+      "id": "g-mxk87ji1-vksu",
+      "title": "从选题立下一篇并推到待发：我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+      "success": "该选题对应稿件 stage=design/publish，有排版 HTML，审稿匹配，可进草稿箱",
       "metric": "",
       "target": 0,
       "current": 0,
-      "due": "2026-12-16",
+      "due": "2026-12-17",
       "budget": {
-        "turns": 12,
-        "minutes": 180,
-        "turns_used": 3
+        "turns": 16,
+        "minutes": 240,
+        "turns_used": 5
       },
-      "owner_bot": "bot-3473c1",
-      "next_action": "在公众号后台「设置与开发 → 基本配置 → IP 白名单」加入 113.80.15.229；然后重跑 cover + publish。",
-      "blocker": "公众号 API 被 IP 白名单拦住：113.80.15.229 未加入后台白名单，token 取不到，封面/草稿都发不出。",
+      "owner_bot": "bot-0e5363",
+      "next_action": "人在公众号草稿箱确认后 freepublish；确认后通知 Bot track",
+      "blocker": "机器链路完成：review+design+cover+publishDraft；不可撤回群发等人签",
       "state": "blocked",
       "evidence": [
         {
-          "at": "2026-12-09T14:55:35.119Z",
-          "text": "选题池为空（0 条），没有带证据的题可挑，按闸口第 1 条不能开写。需要用户二选一：①给一条选题的证据（原始链接或本机数据）；②授权我搜一轮，产出 3 条带链接的候选题进池。另：公众号仍在干跑，凭证未验证，稿子无法进草稿箱，需用户决定是否关闭干跑。",
-          "by": "bot-3473c1"
+          "at": "2026-12-12T09:43:13.960Z",
+          "text": "已从选题 tmxj076ng 立稿 article_id=20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+          "by": "self_drive_day"
         },
         {
-          "at": "2026-12-11T13:03:44.916Z",
-          "text": "真实稿 review+design 已完成：ready_now=1，review=current，stage=design，draft_sha1 匹配。",
-          "by": "main-agent"
+          "at": "2026-12-12T09:45:34.420Z",
+          "text": "初稿已落盘但审稿未过：no_ab_cta,absolute_claim",
+          "by": "self_drive_day"
         },
         {
-          "at": "2026-12-11T13:11:10.016Z",
-          "text": "已关闭 dry-run 并尝试封面素材上传；微信返回 40164：出口 IP 113.80.15.229 不在公众号 IP 白名单。3 条选题已入池，CTA A./B. 补丁已应用并有 84/0 回归。",
-          "by": "main-agent"
+          "at": "2026-12-12T09:45:47.135Z",
+          "text": "review+design 通过 article=20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型 humanness=97 html_bytes=4714",
+          "by": "self_drive_day"
+        },
+        {
+          "at": "2026-12-12T09:46:25.518Z",
+          "text": "publishDraft media_id=q2WemHPXgiZ-XthM2xoHSNvc3C6QVFZgJxjdR5SCEL5GpyeY_ox6i-1ZXariKEss article=20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+          "by": "self_drive_day"
+        },
+        {
+          "at": "2026-12-12T09:46:43.767Z",
+          "text": "机器链路完成：review+design+cover+publishDraft；不可撤回群发等人签",
+          "by": "self_drive_day"
         }
       ],
-      "created_at": "2026-12-09T14:41:18.872Z",
-      "updated_at": "2026-12-11T13:11:10.016Z",
-      "last_tick_at": "2026-12-11T13:11:10.016Z"
+      "created_at": "2026-12-12T09:42:19.513Z",
+      "updated_at": "2026-12-12T09:46:43.767Z",
+      "last_tick_at": "2026-12-12T09:46:43.767Z"
     }
   },
   "decisions": [
@@ -55,9 +65,93 @@
       "title": "真实稿 review + design",
       "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
       "target": {
+        "article_id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+        "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+        "stage": "publish",
+        "chars": 908,
+        "draft_sha1": "58e7aa0258df119f2548a8e7c88a14bd168154a7",
+        "review_state": "current",
+        "would_pass": true,
+        "html_present": true,
+        "next_action": "none_ready"
+      },
+      "apply_commands": [],
+      "expected": {
+        "ready_now": 1,
+        "review_state": "current",
+        "stage": "design",
+        "draft_sha1": "58e7aa0258df119f2548a8e7c88a14bd168154a7",
+        "note": "review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"
+      },
+      "rollback_commands": [],
+      "risk": "会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。"
+    },
+    {
+      "id": "article-review-design",
+      "priority": "P0",
+      "status": "already_ready",
+      "title": "真实稿 review + design",
+      "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
+      "target": {
+        "article_id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
+        "title": "我毙掉 2 篇 AI 稿，改出 3 条审稿规矩",
+        "stage": "publish",
+        "chars": 969,
+        "draft_sha1": "cb091100fad9b73de64a7bbd44f0e6bb04fdcabe",
+        "review_state": "current",
+        "would_pass": true,
+        "html_present": true,
+        "next_action": "none_ready"
+      },
+      "apply_commands": [],
+      "expected": {
+        "ready_now": 1,
+        "review_state": "current",
+        "stage": "design",
+        "draft_sha1": "cb091100fad9b73de64a7bbd44f0e6bb04fdcabe",
+        "note": "review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"
+      },
+      "rollback_commands": [],
+      "risk": "会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。"
+    },
+    {
+      "id": "article-review-design",
+      "priority": "P0",
+      "status": "already_ready",
+      "title": "真实稿 review + design",
+      "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
+      "target": {
+        "article_id": "20261211-2-次回滚后-我为什么还留着这版-Skill",
+        "title": "2 次回滚后，我为什么还留着这版 Skill",
+        "stage": "publish",
+        "chars": 1181,
+        "draft_sha1": "f43c4e88beb23357f376c9b77f62fa50acbd690e",
+        "review_state": "current",
+        "would_pass": true,
+        "html_present": true,
+        "next_action": "none_ready"
+      },
+      "apply_commands": [],
+      "expected": {
+        "ready_now": 1,
+        "review_state": "current",
+        "stage": "design",
+        "draft_sha1": "f43c4e88beb23357f376c9b77f62fa50acbd690e",
+        "note": "review.json 的 draft_sha1 必须等于当前 draft sha1；通过后阶段回到 design。"
+      },
+      "rollback_commands": [],
+      "risk": "会写真实 review.json 并把阶段暂时打回 review；若 review 失败，必须从备份恢复。"
+    },
+    {
+      "id": "article-review-design",
+      "priority": "P0",
+      "status": "already_ready",
+      "title": "真实稿 review + design",
+      "why": "唯一 design 稿已排好版、预演可过审，只缺当前 review；写回后是本周第 1 篇真实待发。",
+      "target": {
         "article_id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
         "title": "Agent 接手周报后，我每周省下 90 分钟",
-        "stage": "design",
+        "stage": "publish",
         "chars": 653,
         "draft_sha1": "8e7986e4e67c117408070bdcafc8e598e7aac995",
         "review_state": "current",

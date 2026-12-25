@@ -10,6 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const eventMirror = require("./event_mirror_ref").loadEventMirror();
 const eventReadModel = require("./event_mirror_ref").loadEventReadModel();
+const toolLeak = require("../shared/tool_call_leak");
 
 function createSessionStore(repoRoot, opts = {}) {
   const root = path.resolve(repoRoot);
@@ -116,6 +117,19 @@ function createSessionStore(repoRoot, opts = {}) {
   const sleepSync = (ms) => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   };
+  /* 第 241 轮：会话落盘通知（订阅者如 ipc/space_sync.js 用来把新对话自动推到共享仓）。
+     订阅者自己的写入要自行防重入；通知失败绝不影响这次保存。 */
+  const subscribers = new Set();
+  function subscribe(fn) {
+    if (typeof fn !== "function") return () => {};
+    subscribers.add(fn);
+    return () => subscribers.delete(fn);
+  }
+  function notify() {
+    for (const fn of Array.from(subscribers)) {
+      try { fn(); } catch (_) { /* 订阅者异常不影响保存 */ }
+    }
+  }
   const eventOnlySaid = new Set();
   /* 拒读的理由必须分开报：超时/超额是「这次没折完、下次能续」，anomaly 是「库里对不上」，
      三者的下一步完全不同 —— 合成一句「折叠不可用」就是把机制藏回屏幕后面（#80 要靠这句分辨）。 */
@@ -505,10 +519,12 @@ function createSessionStore(repoRoot, opts = {}) {
         throw err;
       }
       saveEventOnly(state);
+      notify();
       return;
     }
     fs.mkdirSync(dir, { recursive: true });
     withFaceLock(storePath, () => writeStore(JSON.stringify(mergeSessionsAgainstDisk(state), null, 2)));
+    notify();
   }
 
   function list() {
@@ -521,15 +537,25 @@ function createSessionStore(repoRoot, opts = {}) {
         const msgs = Array.isArray(s.messages) ? s.messages : [];
         let preview = "";
         for (let i = msgs.length - 1; i >= 0; i--) {
-          const t = String((msgs[i] && msgs[i].text) || "").replace(/\s+/g, " ").trim();
+          const raw = String((msgs[i] && msgs[i].text) || "");
+          const clean = msgs[i] && msgs[i].role === "assistant"
+            ? toolLeak.sanitizeAssistantText(raw).text
+            : raw;
+          const t = clean.replace(/\s+/g, " ").trim();
           if (t) { preview = t.slice(0, 40); break; }
         }
+        const assistant = cleanAssistantMeta(s.assistant);
         return {
           id: s.id,
           title: s.title || "对话",
           updated_at: s.updated_at,
           message_count: msgs.length,
           preview,
+          /* 第 271 轮：会话归属的权威元数据（只有 id/name/job）。之前 list() 把它丢了，
+             侧栏只能按「<Bot> · DM」标题猜，场景包绑到 Bot 的会话就认不出来。
+             第 300 轮：普通会话的 bot_id 也必须回传，否则重启/切 Bot 后槽位会漂。 */
+          ...(assistant ? { assistant } : {}),
+          ...(s.bot_id ? { bot_id: String(s.bot_id) } : {}),
         };
       }),
       path: storePath,
@@ -540,23 +566,74 @@ function createSessionStore(repoRoot, opts = {}) {
     const state = load();
     const want = String(id || state.active_id || "");
     const hit = state.sessions.find((s) => s.id === want) || state.sessions[0];
+    let session = hit || null;
+    if (hit && Array.isArray(hit.messages)) {
+      let changed = false;
+      const msgs = [];
+      for (const m of hit.messages) {
+        if (!m || m.role === "user") { msgs.push(m); continue; }
+        const s = toolLeak.sanitizeAssistantText(m.text);
+        if (!s.leaked) { msgs.push(m); continue; }
+        changed = true;
+        if (s.text) msgs.push(Object.assign({}, m, { text: s.text }));
+      }
+      if (changed) session = Object.assign({}, hit, { messages: msgs });
+    }
     return {
       ok: Boolean(hit),
-      session: hit || null,
+      session: session,
       active_id: state.active_id,
     };
   }
 
-  function create(title) {
+  /* 第 128 轮：会话可记住所属助理包（只存 id/name/job 三个展示字段，不带任何能力/权限）。 */
+  function cleanAssistantMeta(meta) {
+    if (!meta || typeof meta !== "object") return null;
+    const id = String(meta.id || "").trim().slice(0, 80);
+    const name = String(meta.name || "").trim().slice(0, 80);
+    if (!id || !name) return null;
+    return { id, name, job: String(meta.job || "").trim().slice(0, 80) };
+  }
+
+  function cleanBotId(value) {
+    const id = String(value || "").trim().slice(0, 64);
+    return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) ? id : "";
+  }
+
+  /**
+   * 第 300 轮：把会话的 Bot 身份在第一回合落库，之后不再受 UI activeBotId 漂移影响。
+   * 只填空、不覆盖：会话已经有 bot_id 就保持原样；助理包会话（assistant.id 不是这个
+   * Bot）不绑，免得把助理包会话抢成某个 Bot 的归属。返回最新会话（若有改动）。
+   */
+  function bindBot(id, botId) {
+    const want = cleanBotId(botId);
+    if (!want) return { ok: false, error: "invalid_bot_id" };
+    const state = load();
+    const hit = state.sessions.find((s) => s && s.id === String(id || ""));
+    if (!hit) return { ok: false, error: "unknown session" };
+    if (hit.bot_id) return { ok: true, bound: hit.bot_id === want, bot_id: hit.bot_id, session: hit };
+    if (hit.assistant && hit.assistant.id && String(hit.assistant.id) !== want) {
+      return { ok: true, bound: false, bot_id: "", session: hit };
+    }
+    hit.bot_id = want;
+    save(state);
+    return { ok: true, bound: true, bot_id: want, session: hit };
+  }
+
+  function create(title, opts) {
     const state = load();
     const at = new Date().toISOString();
     const id = "sess-" + crypto.randomBytes(4).toString("hex");
+    const assistant = cleanAssistantMeta(opts && opts.assistant);
+    const botId = cleanBotId(opts && (opts.bot_id || opts.botId));
     const sess = {
       id,
       title: String(title || "新对话").trim() || "新对话",
       created_at: at,
       updated_at: at,
       messages: [],
+      ...(assistant ? { assistant } : {}),
+      ...(botId ? { bot_id: botId } : {}),
     };
     state.sessions.unshift(sess);
     state.active_id = id;
@@ -582,6 +659,14 @@ function createSessionStore(repoRoot, opts = {}) {
     const now = new Date().toISOString();
     for (const m of messages || []) {
       if (!m || !m.role) continue;
+      let msgText = String(m.text || "");
+      if (String(m.role) !== "user") {
+        const s = toolLeak.sanitizeAssistantText(msgText);
+        if (s.leaked) {
+          if (!s.text) continue;
+          msgText = s.text;
+        }
+      }
       // 迁移/回放要保留原来的时间。之前这里无条件写 now，于是
       // import_grok_bot 算出来的历史时间被静默丢掉 —— 参数存在却不生效，
       // 比没有这个参数更坏：调用方以为自己保留了时间。
@@ -596,7 +681,7 @@ function createSessionStore(repoRoot, opts = {}) {
       const row = {
         id: wanted && !taken ? wanted : newMessageId(),
         role: String(m.role),
-        text: String(m.text || ""),
+        text: msgText,
         at: atRow,
       };
       // GP-14: keep the replied-to id in the transcript row so the quote
@@ -605,6 +690,40 @@ function createSessionStore(repoRoot, opts = {}) {
       // GP-102: a secret placeholder row keeps only the Host vault handle, so a
       // reload can rebuild `[REDACTED]` without ever storing the value.
       if (m.secret_handle) row.secret_handle = String(m.secret_handle);
+      /* 第 140 轮（H-01）：失败轮要能说人话 + 折叠技术详情 + 保留已完成步骤。 */
+      if (m.error_code) row.error_code = String(m.error_code).slice(0, 60);
+      if (m.technical_detail) row.technical_detail = String(m.technical_detail).slice(0, 1200);
+      if (m.retryable === true) row.retryable = true;
+      if (m.host_notice === true) row.host_notice = true;
+      if (Array.isArray(m.progress_steps) && m.progress_steps.length) {
+        const steps = [];
+        for (const st of m.progress_steps.slice(0, 24)) {
+          if (!st || typeof st !== "object") continue;
+          steps.push({
+            index: Number(st.index) || 0,
+            category: String(st.category || "").slice(0, 40),
+            label_key: String(st.label_key || "").slice(0, 40),
+            ok: st.ok !== false,
+            awaiting: String(st.awaiting || "").slice(0, 40),
+            error: String(st.error || "").slice(0, 120),
+          });
+        }
+        if (steps.length) row.progress_steps = steps;
+      }
+      /* 第 138 轮（G-09）：这一轮真实调用过什么（读文件/连接/命令）随消息落库，
+         刷新后仍能展示「依据」。只收 kind/ok/detail 三个字段，最多 24 条。 */
+      if (m.evidence && typeof m.evidence === "object" && Array.isArray(m.evidence.items)) {
+        const evItems = [];
+        for (const it of m.evidence.items.slice(0, 24)) {
+          if (!it || typeof it !== "object") continue;
+          evItems.push({
+            kind: String(it.kind || "other").slice(0, 40),
+            ok: it.ok !== false,
+            detail: String(it.detail || "").slice(0, 160),
+          });
+        }
+        row.evidence = { items: evItems, count: evItems.length };
+      }
       // M52b: 这一轮的产物（图片/视频/图表/ics/eml/skill/导出包）。只留四个字段，
       // 路径必须是字符串、名字由 Host 给；渲染层据此在刷新后重建文件卡。
       // 上限与 Host 侧收集器一致（24），这里再截一次是因为 store 不收任意输入。
@@ -620,6 +739,59 @@ function createSessionStore(repoRoot, opts = {}) {
           });
         }
         if (arts.length) row.artifacts = arts;
+      }
+      /* 第 330 轮：外援这一轮做了什么（工具步骤 + 文件 diff）。收口在这里再截一次，
+         否则一份 4000 字 diff 会跟着每条消息进 sessions.json。 */
+      if (m.local_agent_run && typeof m.local_agent_run === "object") {
+        const steps = [];
+        for (const st of (Array.isArray(m.local_agent_run.steps) ? m.local_agent_run.steps : []).slice(0, 24)) {
+          if (!st || typeof st !== "object") continue;
+          steps.push({
+            kind: String(st.kind || "tool").slice(0, 12),
+            name: String(st.name || "").slice(0, 80),
+            status: String(st.status || "ok").slice(0, 16),
+            summary: String(st.summary || "").slice(0, 160),
+          });
+        }
+        const files = [];
+        for (const f of (Array.isArray(m.local_agent_run.files) ? m.local_agent_run.files : []).slice(0, 8)) {
+          if (!f || !f.path) continue;
+          files.push({
+            path: String(f.path).slice(0, 400),
+            kind: String(f.kind || "edit").slice(0, 12),
+            diff: String(f.diff || "").slice(0, 4000),
+          });
+        }
+        if (steps.length || files.length) {
+          row.local_agent_run = {
+            engine: String(m.local_agent_run.engine || "").slice(0, 24),
+            /* 第 333 轮：刷新后「撤销这个文件」还得知道在哪个工作目录里撤。 */
+            cwd: String(m.local_agent_run.cwd || "").slice(0, 300),
+            steps,
+            files,
+            stepCount: steps.length,
+            fileCount: files.length,
+          };
+        }
+      }
+      /* 第 332 轮：被权限挡住的操作也要留档 —— 刷新后用户还得能点「允许并重试」，
+         只留在内存里等于关掉窗口就再也找不回来。 */
+      if (m.local_agent_permission && typeof m.local_agent_permission === "object") {
+        const items = [];
+        for (const it of (Array.isArray(m.local_agent_permission.items) ? m.local_agent_permission.items : []).slice(0, 6)) {
+          if (!it || typeof it !== "object") continue;
+          items.push({
+            tool: String(it.tool || "tool").slice(0, 40),
+            command: String(it.command || "").slice(0, 240),
+          });
+        }
+        if (items.length) {
+          row.local_agent_permission = {
+            engine: String(m.local_agent_permission.engine || "").slice(0, 24),
+            scope: String(m.local_agent_permission.scope || "").slice(0, 16),
+            items,
+          };
+        }
       }
       hit.messages.push(row);
     }
@@ -733,11 +905,101 @@ function createSessionStore(repoRoot, opts = {}) {
     return { ok: true, session_id: sid, removed: mid };
   }
 
+  /**
+   * 第 241 轮：把共享空间（GitHub 私有仓）里别的设备的会话合并进本地。
+   * incoming = [{ id, title, created_at, updated_at, messages: [{id, role, text, at}], bot_id? }]
+   * 只增不改：按会话 id 找（没有就新建，id 用共享空间里的那个），消息按 id 去重只补缺的；
+   * 本地是非默认标题时保留本地标题。一次 load / 一次 save。
+   * 返回 { ok, changed, addedSessions, addedMessages, ids }。
+   */
+  function mergeRemote(incoming) {
+    const list = Array.isArray(incoming) ? incoming : [];
+    if (!list.length) return { ok: true, changed: false, addedSessions: 0, addedMessages: 0, ids: [] };
+    const SAFE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+    const DEFAULTS = ["新对话", "对话", "New chat", "新對話", "工作"];
+    const isDefault = (t) => !String(t || "").trim() || DEFAULTS.indexOf(String(t).trim()) >= 0;
+    const iso = (v) => {
+      if (typeof v !== "string" || !v) return null;
+      const ms = Date.parse(v);
+      return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+    };
+    const state = load();
+    const now = new Date().toISOString();
+    let addedSessions = 0;
+    let addedMessages = 0;
+    const ids = [];
+    for (const inc of list) {
+      if (!inc || typeof inc.id !== "string" || !SAFE.test(inc.id)) continue;
+      let hit = state.sessions.find((s) => s && s.id === inc.id);
+      const incMsgs = Array.isArray(inc.messages) ? inc.messages : [];
+      let touched = false;
+      if (!hit) {
+        if (!incMsgs.length) continue;
+        const created = iso(inc.created_at) || iso(incMsgs[0] && incMsgs[0].at) || now;
+        hit = {
+          id: inc.id,
+          title: String(inc.title || "").trim() || "对话",
+          created_at: created,
+          updated_at: iso(inc.updated_at) || created,
+          messages: [],
+        };
+        if (typeof inc.bot_id === "string" && inc.bot_id) hit.bot_id = inc.bot_id.slice(0, 64);
+        state.sessions.push(hit);
+        addedSessions++;
+        touched = true;
+      }
+      if (!Array.isArray(hit.messages)) hit.messages = [];
+      const known = new Set(hit.messages.map((m) => m && String(m.id)));
+      let added = 0;
+      for (const m of incMsgs) {
+        if (!m || typeof m !== "object" || typeof m.role !== "string" || !m.role) continue;
+        const mid = typeof m.id === "string" ? m.id.trim() : "";
+        if (!mid || mid.length > 128 || known.has(mid)) continue;
+        const row = { id: mid, role: m.role.trim().slice(0, 32), text: typeof m.text === "string" ? m.text : "", at: iso(m.at) || now };
+        if (typeof m.ord === "number" && Number.isInteger(m.ord) && m.ord >= 0) row.ord = m.ord;
+        hit.messages.push(row);
+        known.add(mid);
+        added++;
+        touched = true;
+      }
+      if (added) {
+        hit.messages.sort((a, b) => {
+          const ta = (a && a.at) || "";
+          const tb = (b && b.at) || "";
+          if (ta < tb) return -1;
+          if (ta > tb) return 1;
+          const oa = a && Number.isInteger(a.ord) ? a.ord : null;
+          const ob = b && Number.isInteger(b.ord) ? b.ord : null;
+          if (oa !== null && ob !== null && oa !== ob) return oa - ob;
+          return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+        });
+        let up = iso(hit.updated_at) || now;
+        for (const m of hit.messages) if (m.at && m.at > up) up = m.at;
+        hit.updated_at = up;
+        addedMessages += added;
+      }
+      if (isDefault(hit.title) && !isDefault(inc.title)) {
+        hit.title = String(inc.title).trim().slice(0, 80);
+        touched = true;
+      }
+      if (!hit.bot_id && typeof inc.bot_id === "string" && inc.bot_id) {
+        hit.bot_id = inc.bot_id.slice(0, 64);
+        touched = true;
+      }
+      if (touched) ids.push(hit.id);
+    }
+    if (addedSessions || addedMessages) save(state);
+    return { ok: true, changed: Boolean(ids.length), addedSessions, addedMessages, ids };
+  }
+
   const api = {
     storePath,
     list,
     get,
     create,
+    bindBot,
+    subscribe,
+    mergeRemote,
     setActive,
     appendMessages,
     findMessage,
@@ -749,7 +1011,7 @@ function createSessionStore(repoRoot, opts = {}) {
   };
   /* KP-09 片10：面被拦成只读时，写方法给的是回执而不是异常 ——
      调用方看得见「这条没写进去」，界面才不会把拒绝画成成功。 */
-  for (const name of ["create", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage"]) {
+  for (const name of ["create", "bindBot", "setActive", "appendMessages", "rename", "remove", "react", "removeMessage", "mergeRemote"]) {
     const fn = api[name];
     api[name] = (...args) => {
       try {

@@ -30,6 +30,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const vm = require("vm");
 
@@ -44,7 +45,7 @@ const eq = (m, actual, expected) => {
 
 console.log("prove_team_brief（组队话术解析）");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(REPO);
 
 /* 抠出 TEAM_HEAD_RE … parseTeamBrief 这一段真源码。 */
 const start = html.indexOf("const TEAM_HEAD_RE");

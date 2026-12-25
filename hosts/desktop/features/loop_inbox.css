@@ -1,0 +1,316 @@
+/* loop_inbox.css — 第 345 轮：LOOP 收件箱 / 人审审批卡（Sand 语言）
+ *
+ * 入口：侧栏顶那一排 26px 幽灵钮里多一颗铃铛（#loop-inbox-btn，形状由 index.html 的
+ *   #sidebar-toolbar > button 统一给，不在这里重写），有货时角上带数字。
+ * 弹层：视口居中 560px Sand 面板（--ark-surface + 强 hairline + shadow-dialog，圆角 16px，
+ *   shape 弹簧进场 / 160ms 退出），点遮罩或 Esc 关。
+ * 卡片：每条要你决定的事一张卡（--ark-canvas 底 + hairline + rounded 16px）；
+ *   gate 卡：批准（唯一 accent 主按钮）/ 打回重做（次按钮）/ 从某步重跑（ghost + 步选择）；
+ *   failed 卡：从失败这步重跑；goal 卡：只给提示，不放假按钮。
+ * 颜色 / 动效全走 --ark-* token；明暗两套由 botark-theme.css 驱动。 */
+
+body.loop-inbox-open { overflow: hidden; }
+
+/* 入口按钮（只补角标与对齐；尺寸/幽灵态沿用 #sidebar-toolbar > button） */
+.loop-inbox-btn { position: relative; -webkit-app-region: no-drag; }
+.loop-inbox-btn svg { display: block; }
+.loop-inbox-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--ark-porcelain);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 遮罩 + 面板 */
+.loop-inbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1380;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--ark-scrim);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: loopInboxFade var(--ark-dur-fast) var(--ark-ease);
+}
+.loop-inbox-panel {
+  width: min(560px, calc(100vw - 48px));
+  max-height: min(720px, calc(100vh - 64px));
+  /* 第 349 轮：头下多了一条「起一条流程」bar（有数据才显示），行数会变 —— 改成纵向 flex，
+     头 / bar / 列表（占满、自己滚）/ 脚 的顺序固定，不靠 grid 行号。 */
+  display: flex;
+  flex-direction: column;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: var(--ark-radius-dialog);
+  box-shadow: var(--ark-shadow-dialog);
+  overflow: hidden;
+  animation: loopInboxPanelIn var(--ark-dur) var(--ark-ease-spring);
+}
+
+.loop-inbox-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+.loop-inbox-head-ic {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink);
+}
+.loop-inbox-titles { flex: 1 1 auto; min-width: 0; }
+.loop-inbox-title { font-size: 15px; font-weight: 600; line-height: 22px; color: var(--ark-ink); }
+.loop-inbox-sub { font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+.loop-inbox-close {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+.loop-inbox-close:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.loop-inbox-close:active { transform: scale(.9); }
+
+.loop-inbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 第 349 轮：头下「起一条流程」bar —— 标签 + 流程下拉（沿用 .loop-inbox-steps 的输入样式）+ 次按钮。
+   第 353 轮：改成纵向两行（第二行 = 选题下拉，流程要选题才有），所以外层是 column、每行一个 .loop-inbox-start-row。 */
+.loop-inbox-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ark-hairline);
+}
+.loop-inbox-start[hidden] { display: none; }
+.loop-inbox-start-row { display: flex; align-items: center; gap: 8px; }
+.loop-inbox-start-label { flex: 0 0 auto; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+.loop-inbox-start-row .loop-inbox-steps { flex: 1 1 auto; min-width: 0; max-width: none; }
+.loop-inbox-start-row .loop-inbox-btn-secondary { flex: 0 0 auto; white-space: nowrap; }
+.loop-inbox-start-hint { font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+.loop-inbox-sec { padding-top: 4px; font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+
+/* 每条要你决定的事 */
+.loop-inbox-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 16px;
+  background: var(--ark-canvas);
+}
+.loop-inbox-card-top { display: flex; align-items: flex-start; gap: 10px; }
+.loop-inbox-card-ic {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  color: var(--ark-ink-2);
+}
+.loop-inbox-card-title { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; line-height: 20px; color: var(--ark-ink); word-break: break-word; }
+.loop-inbox-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+  background: var(--ark-badge-bg);
+  color: var(--ark-badge-ink);
+}
+.loop-inbox-pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+.loop-inbox-pill.is-gate { background: var(--ark-badge-warn-bg); color: var(--ark-badge-warn-ink); }
+.loop-inbox-pill.is-failed { background: var(--ark-badge-bad-bg); color: var(--ark-badge-bad-ink); }
+.loop-inbox-pill.is-goal { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
+.loop-inbox-pill.is-done { background: var(--ark-badge-info-bg); color: var(--ark-badge-info-ink); }
+
+.loop-inbox-detail { font-size: 12px; line-height: 19px; color: var(--ark-ink-2); word-break: break-word; }
+
+.loop-inbox-arts { display: flex; flex-wrap: wrap; gap: 6px; }
+.loop-inbox-art {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  font-size: 11px;
+  color: var(--ark-ink-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loop-inbox-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.loop-inbox-btn-primary {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--ark-porcelain);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+.loop-inbox-btn-primary:hover { background: var(--ark-accent-500); }
+.loop-inbox-btn-secondary {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+.loop-inbox-btn-secondary:hover { background: var(--ark-hover); }
+.loop-inbox-btn-ghost {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+.loop-inbox-btn-ghost:hover { background: var(--ark-hover); color: var(--ark-ink); }
+.loop-inbox-btn-primary:active, .loop-inbox-btn-secondary:active, .loop-inbox-btn-ghost:active { transform: scale(.96); }
+.loop-inbox-btn-primary:disabled, .loop-inbox-btn-secondary:disabled, .loop-inbox-btn-ghost:disabled { opacity: .35; cursor: default; transform: none; }
+
+.loop-inbox-steps {
+  height: 32px;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-size: 12px;
+}
+.loop-inbox-steps:focus { outline: none; border-color: var(--ark-accent); box-shadow: 0 0 0 3px var(--ark-accent-soft, var(--ark-hover)); }
+
+.loop-inbox-goal-hint { font-size: 12px; color: var(--ark-ink-3); }
+
+/* 第 353 轮：固化小表单（卡内，id / 标题可改）—— 表单字段沿用输入框规格：h32、圆角 10px、hairline strong 边、聚焦 accent 边 + 3px 光环 */
+.loop-inbox-promote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+.loop-inbox-field { display: flex; flex-direction: column; gap: 4px; }
+.loop-inbox-field-label { font-size: 11px; line-height: 16px; color: var(--ark-ink-3); }
+.loop-inbox-input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 10px;
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  font-size: 12px;
+}
+.loop-inbox-input:focus { outline: none; border-color: var(--ark-accent); box-shadow: 0 0 0 3px var(--ark-accent-soft, var(--ark-hover)); }
+
+/* 空态 / 错误态：虚线卡 + 图标圈 40px + 一句人话 */
+.loop-inbox-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 16px;
+  border: 1px dashed var(--ark-hairline-strong);
+  border-radius: 16px;
+  text-align: center;
+}
+.loop-inbox-empty-ic {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ark-hover);
+  color: var(--ark-ink-2);
+}
+.loop-inbox-empty-title { font-size: 13.5px; font-weight: 500; line-height: 20px; color: var(--ark-ink); }
+.loop-inbox-empty-desc { font-size: 12px; line-height: 18px; color: var(--ark-ink-3); }
+.loop-inbox-note { font-size: 12px; line-height: 18px; color: var(--ark-ink-3); min-height: 18px; }
+.loop-inbox-note.is-ok { color: var(--ark-good); }
+.loop-inbox-note.is-bad { color: var(--ark-bad); }
+
+.loop-inbox-foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--ark-hairline);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-3);
+}
+
+@keyframes loopInboxFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loopInboxPanelIn {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loop-inbox, .loop-inbox-panel { animation: none; }
+  .loop-inbox-close, .loop-inbox-btn-primary, .loop-inbox-btn-secondary, .loop-inbox-btn-ghost { transition: none; }
+}

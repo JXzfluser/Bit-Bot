@@ -25,6 +25,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource, readUiCss } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0, fail = 0;
@@ -33,7 +34,8 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M33 Grok-desktop chrome proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8") + "\n" + fs.readFileSync(path.join(REPO, "hosts/desktop/ui_components.css"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO) + "\n" + readUiCss(REPO);
 
 /* ---------- 1) 侧栏顶部图标工具栏 ---------- */
 if (/<div id="sidebar-toolbar">/.test(html)
@@ -138,7 +140,7 @@ else bad("i18n CN/EN mixing", missing.join("; "));
 // 语言选择器里的 "English" 是各语言原生名（在 zh 段中也应显示为 "English"）。
 if (/<option value="zh-CN">简体中文<\/option>/.test(html)
   && /<option value="zh-TW">繁體中文<\/option>/.test(html)
-  && /<option value="en">English<\/option>/.test(html)) {
+  && /<option value="en"[^>]*>English[^<]*<\/option>/.test(html)) {
   ok("语言选择器保留各语言原生名（English / 简体中文 / 繁體中文）");
 } else {
   bad("language dropdown", "native names lost");

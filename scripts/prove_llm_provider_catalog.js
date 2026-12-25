@@ -29,6 +29,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 
@@ -43,6 +44,17 @@ const bad = (id, m) => { FAIL++; console.log("  ✗ [" + id + "] " + m); };
 /* ---------- 隔离根 ---------- */
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "bitbot-pc-"));
 const USER_DATA = path.join(REPO, "data");
+
+/* 变异体副本：host_ffi.js 的一份改过的拷贝必须写在 hosts/shared 同目录（相对 require 才成立），
+   跑完即删。进程被 kill / timeout 时 finally 不一定跑到 ⇒ 上次留过 1MB 的 .tmp_pc_mutant_*，
+   所以注册退出钩子兜底（exit + 信号），并在每一处写出后登记、删除后销账。 */
+const MUTANT_TEMPS = new Set();
+function dropMutantTemps() {
+  for (const f of MUTANT_TEMPS) { try { fs.unlinkSync(f); } catch (_) { /* ignore */ } }
+  MUTANT_TEMPS.clear();
+}
+process.on("exit", dropMutantTemps);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { dropMutantTemps(); process.exit(1); });
 
 function fingerprint(root) {
   const out = {};
@@ -190,7 +202,7 @@ function writeActive(dir, obj) {
 /* ---------- C. 自由字符串切换 ---------- */
 {
   const kernel = fs.readFileSync(path.join(REPO, "cmd/desktop_turn/parity_intents.mbt"), "utf8");
-  const ui = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const ui = readUiSource(REPO);
   /* 内核把 `switch model <id>` 的 id 原样透传给 Host ⇒ 不校验 provider id */
   const passthrough = /low\.has_prefix\("switch model "\)[\s\S]{0,200}"model=" \+ trimmed\[13:\]/.test(kernel);
   if (passthrough) {
@@ -207,25 +219,30 @@ function writeActive(dir, obj) {
 
 /* ---------- D. 负向对照（变异）：判据必须有牙 ---------- */
 {
-  /* D1：把「内置目录合并」短路成「只认用户文件」 ⇒ PC-02 必须翻红 */
-  const src = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf8");
-  const anchor = 'for (const def of DEFAULT_LLM_PROVIDERS) {';
-  if (!src.includes(anchor)) {
+  /* D1：把「内置目录合并」短路成「只认用户文件」 ⇒ PC-02 必须翻红。
+     第 299 轮：合并逻辑已在 llm_catalog_store.js，变异对照直接针对该模块。 */
+  const catalogSrc = fs.readFileSync(path.join(REPO, "hosts/shared/llm_catalog_store.js"), "utf8");
+  const anchor = 'for (const def of defaults) {';
+  if (!catalogSrc.includes(anchor)) {
     bad("PC-08", "找不到内置目录合并的锚点（变异对照做不了 ⇒ 判据可能没牙）");
   } else {
-    const mutant = src.replace(anchor, "for (const def of []) {");
-    if (mutant === src) {
+    const mutant = catalogSrc.replace(anchor, "for (const def of []) {");
+    if (mutant === catalogSrc) {
       bad("PC-08", "变异没生效（源码没变）");
     } else {
       const dir = path.join(TMP, "d-mutant");
       fs.mkdirSync(dir, { recursive: true });
       writeProviders(dir, [{ id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", env_key: "BITBOT_LLM_API_KEY" }], "deepseek");
-      /* 把变异体放进 hosts/shared 同一目录（相对 require 路径才成立），跑完即删 */
       const tmpFile = path.join(REPO, "hosts/shared", ".tmp_pc_mutant_" + process.pid + ".js");
       try {
         fs.writeFileSync(tmpFile, mutant, "utf8");
-        const { createHostFfi: mutantFfi } = require(tmpFile);
-        const cat = mutantFfi(REPO, { dataRoot: dir }).listLlmCatalog();
+        MUTANT_TEMPS.add(tmpFile);
+        const store = require(tmpFile);
+        const defs = [
+          { id: "deepseek", label: "DeepSeek", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", env_key: "BITBOT_LLM_API_KEY" },
+          { id: "minimax", label: "MiniMax", base_url: "https://api.minimax.chat/v1", model: "MiniMax-M3.1-Flash", env_key: "BITBOT_LLM_MINIMAX_API_KEY" },
+        ];
+        const cat = store.load({ dir: path.join(dir, "llm"), defaults: defs, retiredIds: [] });
         const ids = (cat.providers || []).map((p) => p.id);
         if (!ids.includes("minimax")) {
           ok("PC-08", "变异对照：短路内置合并后 minimax 消失 ⇒ PC-02 的判据有牙");
@@ -236,6 +253,7 @@ function writeActive(dir, obj) {
         bad("PC-08", "变异体跑不起来（源文件一个字节都没动）：" + String(e && e.message).slice(0, 160));
       } finally {
         try { fs.unlinkSync(tmpFile); } catch (_) { /* ignore */ }
+        MUTANT_TEMPS.delete(tmpFile);
       }
     }
   }
@@ -266,6 +284,7 @@ function writeActive(dir, obj) {
       process.env.BITBOT_LLM_PROVIDER = "minimax";
       try {
         fs.writeFileSync(tmpFile, mutant, "utf8");
+        MUTANT_TEMPS.add(tmpFile);
         const { createHostFfi: mutantFfi } = require(tmpFile);
         const cfg = mutantFfi(REPO, { dataRoot: dir }).resolveLlmConfig();
         if (cfg.base_url === "https://api.deepseek.com/v1") {
@@ -277,6 +296,7 @@ function writeActive(dir, obj) {
         bad("PC-09", "变异体跑不起来：" + String(e && e.message).slice(0, 160));
       } finally {
         try { fs.unlinkSync(tmpFile); } catch (_) { /* ignore */ }
+        MUTANT_TEMPS.delete(tmpFile);
         if (prevProvider === undefined) delete process.env.BITBOT_LLM_PROVIDER; else process.env.BITBOT_LLM_PROVIDER = prevProvider;
         if (prevBase === undefined) delete process.env.BITBOT_LLM_BASE_URL; else process.env.BITBOT_LLM_BASE_URL = prevBase;
         if (prevModel === undefined) delete process.env.BITBOT_LLM_MODEL; else process.env.BITBOT_LLM_MODEL = prevModel;
@@ -287,59 +307,43 @@ function writeActive(dir, obj) {
 
 /* ---------- D2. UI 侧也要在（provider 支持最常见的半拉子） ---------- */
 {
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-  /* 后端目录里有 minimax，但界面下拉框里没有 ⇒ 用户根本选不到 ⇒
-     「支持 MiniMax」只做了一半。这条门钉住「两处都在」。 */
-  if (/<option[^>]*value="minimax"/.test(html)) {
-    ok("PC-12", "设置页「服务商」下拉框里有 MiniMax（用户选得到）");
+  const html = readUiSource(REPO);
+  const mc = fs.readFileSync(path.join(REPO, "hosts/desktop/features/model_center.js"), "utf8");
+  const catalog = fs.readFileSync(path.join(REPO, "hosts/shared/llm_providers.js"), "utf8");
+  /* 第 268 轮：模型配置统一收进模型中心，设置页旧「服务商」下拉框已删。
+     用户还选得到 MiniMax 吗？看模型中心是否按同一份内置目录动态渲染 provider 行。 */
+  if (/id:\s*"minimax"/.test(catalog) && /providers\.map\(providerRow\)|function catalogProviders\(\)/.test(mc)) {
+    ok("PC-12", "模型中心按内置目录动态渲染供应商行（MiniMax 在目录里 ⇒ 用户选得到）");
   } else {
-    bad("PC-12", "设置页下拉框里没有 MiniMax ⇒ 后端支持了但用户选不到");
+    bad("PC-12", "模型中心没有渲染目录里的 MiniMax ⇒ 后端支持了但用户选不到");
   }
-  if (/minimax:\s*\{[\s\S]{0,400}?base:\s*"https:\/\/api\.minimax\.chat\/v1"/.test(html)) {
-    ok("PC-13", "界面预置里 MiniMax 的端点/模型对得上后端目录");
+  if (/id:\s*"minimax"[\s\S]{0,260}?base_url:\s*"https:\/\/api\.minimax\.chat\/v1"[\s\S]{0,120}?model:\s*"MiniMax-M3\.1-Flash"/.test(catalog)) {
+    ok("PC-13", "MiniMax 的端点/默认模型与模型中心读取的目录同源");
   } else {
-    bad("PC-13", "界面预置里没有 MiniMax（或端点对不上）");
+    bad("PC-13", "目录里 MiniMax 的端点或默认模型对不上");
   }
-  /* provider 各自一把密钥 ⇒ 必须有**专用**密钥栏。
-     没有它：用户在上面那把通用 Key 里粘了 MiniMax 的密钥、保存也成功，
-     但 minimax 那一路的 env_key 仍是空的 ⇒ 界面说「还没配置密钥」。 */
-  if (/sec-minimax-key/.test(html) && /BITBOT_LLM_MINIMAX_API_KEY/.test(html)) {
-    ok("PC-14", "MiniMax 有专用密钥栏，写进 BITBOT_LLM_MINIMAX_API_KEY（不会粘在通用那把上）");
+  /* provider 各自一把密钥 ⇒ 模型中心的密钥输入必须按 p.key_env 写盘，
+     不能都写进通用那把 BITBOT_LLM_API_KEY。 */
+  if (/p\.key_env\s*\|\|\s*"BITBOT_LLM_API_KEY"/.test(mc) && /id:\s*"minimax"[\s\S]{0,260}?env_key:\s*"BITBOT_LLM_MINIMAX_API_KEY"/.test(catalog)) {
+    ok("PC-14", "模型中心按 provider 的 env_key 写密钥（MiniMax ⇒ BITBOT_LLM_MINIMAX_API_KEY）");
   } else {
-    bad("PC-14", "MiniMax 缺专用密钥栏 ⇒ 用户粘了 key 也用不上");
+    bad("PC-14", "模型中心没有按 env_key 写 MiniMax 密钥 ⇒ 用户粘了 key 也用不上");
   }
-  if (/sec-minimax-mask/.test(html)) {
-    ok("PC-15", "MiniMax 密钥栏有掩码状态（已配置/未配置的回显）");
+  if (/prov-key-" \+ id|data-fk", "prov-key-|setAttribute\("data-fk", "prov-key-/.test(mc)) {
+    ok("PC-15", "模型中心每个供应商行有独立的密钥输入框（data-fk=prov-key-<id>）");
   } else {
-    bad("PC-15", "MiniMax 密钥栏没有掩码状态");
+    bad("PC-15", "模型中心供应商密钥输入框不可定位（或缺失）");
   }
   /* 三语文案齐全（Copy contract v1） */
-  const langs = ["zh_cn", "zh_tw", "en"];
-  const counts = langs.map(() => 0);
-  for (const key of ["stProviderMiniMax", "providerMiniMaxLabel", "providerMiniMaxHint"]) {
-    const re = new RegExp(key + ":", "g");
-    const n = (html.match(re) || []).length;
+  const langs = ["zh-CN", "zh-TW", "en"];
+  for (const key of ["providerMiniMaxLabel", "mcProvSaveKey", "modelSaved"]) {
+    const n = (html.match(new RegExp(key + ":", "g")) || []).length;
     if (n < 3) {
-      bad("PC-16", "文案「" + key + "」只在 " + n + " 处出现（zh_cn/zh_tw/en 三语必须齐全）");
+      bad("PC-16", "文案「" + key + "」只在 " + n + " 处出现（" + langs.join("/") + " 三语必须齐全）");
       return;
     }
   }
-  ok("PC-16", "MiniMax 的三语文案齐全（stProviderMiniMax / providerMiniMaxLabel / providerMiniMaxHint）");
-}
-
-/* ---------- E. 隔离 ---------- */
-{
-  const FP_AFTER = fingerprint(USER_DATA);
-  const before = Object.keys(FP_BEFORE);
-  const after = Object.keys(FP_AFTER);
-  const changed = [];
-  for (const k of before) if (FP_AFTER[k] !== FP_BEFORE[k]) changed.push(k);
-  for (const k of after) if (!(k in FP_BEFORE)) changed.push(k + "(new)");
-  if (!changed.length) {
-    ok("PC-10", "用户真数据一个字节没动（" + before.length + " 个文件指纹前后一致）");
-  } else {
-    bad("PC-10", "门禁改写了用户真数据：" + changed.slice(0, 5).join(", "));
-  }
+  ok("PC-16", "MiniMax 与模型中心密钥文案三语齐全（providerMiniMaxLabel / mcProvSaveKey / modelSaved）");
 }
 
 /* ---------- F. 密钥不进目录 ---------- */

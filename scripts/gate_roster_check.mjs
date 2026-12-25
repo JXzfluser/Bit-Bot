@@ -40,10 +40,15 @@ try {
   process.exit(1);
 }
 
+/* runner_helpers：不是门禁的共享辅助文件（例如 6 个 e2e_desktop_* 门 import 的 e2e_shell_ready.mjs）。
+   它们不进 gates 清单、也不参与「孤门」计数，但必须真实存在。 */
+const helperFiles = new Set((manifest.runner_helpers || []).map((h) => path.basename(String(h.file || ""))));
+const missingHelpers = [...helperFiles].filter((f) => !fs.existsSync(path.join(SCRIPTS, f)));
 const roster = manifest.gates.filter((g) => !g.retired);
 const rosterFiles = roster.map((g) => g.file);
 const onDisk = fs.readdirSync(SCRIPTS)
   .filter((f) => /^(prove|e2e|diagnose)_[\w.-]+\.(mjs|js|sh)$/.test(f))
+  .filter((f) => !helperFiles.has(f))
   .sort();
 
 /* ---- 1. 清单 ↔ 磁盘 ------------------------------------------------------- */
@@ -56,6 +61,29 @@ if (notRegistered.length) {
   bad("磁盘上有、清单里没登记的门（新增门禁必须先在 gate_tiers.json 落一行：层/是否阻塞/为什么）",
     notRegistered.join(", "));
 } else ok("磁盘上的 " + onDisk.length + " 个门禁文件全部在清单里登记了");
+if (missingHelpers.length) {
+  bad("runner_helpers 里登记了、磁盘上没有的辅助文件", missingHelpers.join(", "));
+} else if (helperFiles.size) {
+  ok("runner_helpers 登记的 " + helperFiles.size + " 个共享辅助文件（不是门禁）都在磁盘上：" + [...helperFiles].join(", "));
+}
+/* 窄门入口也会跑门：scripts/gate.js 的 GATES 表 —— `node scripts/gate.js --all` 逐条跑它们
+   （Bot 的 run_test 唯一能点名的门）。第 161 轮实测：34 扇门只在 gate.js 登记，矩阵/CI 都没跑
+   ⇒ AC-07 读到 37 条孤门。它们不是「没人跑」，是口径没把这条 runner 算进来。
+   这里把 GATES 表登记的文件当作与矩阵字面接线同等的来源（仍必须在清单里落一行）。 */
+function gateJsWiredFiles() {
+  const p = path.join(SCRIPTS, "gate.js");
+  if (!fs.existsSync(p)) return [];
+  const out = [];
+  for (const m of fs.readFileSync(p, "utf8").matchAll(/^\s{2}prove_[a-z0-9_]+:\s*"([\w.-]+\.(?:mjs|js|sh))"/gm)) out.push(m[1]);
+  return out;
+}
+const gateJsWired = gateJsWiredFiles();
+const gateJsNotRoster = gateJsWired.filter((f) => !rosterFiles.includes(f));
+if (gateJsNotRoster.length) {
+  bad("scripts/gate.js GATES 里登记了、分层清单里没登记的门（窄门能跑 ≠ 清单可以不写）", gateJsNotRoster.join(", "));
+} else {
+  ok("scripts/gate.js GATES 的 " + gateJsWired.length + " 条门都在分层清单里登记了");
+}
 
 /* ---- 2. 冻结清单：份数只许往下，不许往上 --------------------------------- */
 const frozenOnDisk = roster.filter((g) => g.frozen).map((g) => g.file).sort();
@@ -74,6 +102,7 @@ if (!Number.isFinite(pinned)) {
 /* ---- 3. 孤门基线：与 AC-07 同一口径 --------------------------------------- *
  * 接线口径（与 prove_anchor_coverage.mjs 的 AC-07 一致）：
  *   矩阵里字面出现 `node scripts/X` / `bash scripts/X`；
+ *   或 `scripts/gate.js` 的 GATES 表登记（窄门入口 `node scripts/gate.js --all` 会跑它）；
  *   或 workflow / package.json 里出现；
  *   或某个已接线的门在**非注释行**里按文件名调它（传递接线）。
  */
@@ -126,7 +155,7 @@ function expand(seed) {
   }
   return seen;
 }
-const wired = expand(new Set([...wiredSet(matrixText), ...onDisk.filter((n) => ciText.includes(n))]));
+const wired = expand(new Set([...wiredSet(matrixText), ...gateJsWired, ...onDisk.filter((n) => ciText.includes(n))]));
 const orphans = onDisk.filter((n) => !wired.has(n));
 const baseline = Number(manifest.orphan_baseline);
 if (!Number.isFinite(baseline)) {

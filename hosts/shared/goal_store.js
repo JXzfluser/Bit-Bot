@@ -12,8 +12,11 @@
  *   - 一个 dataRoot 一份 goals.json；写入先写临时文件再 rename，半截 JSON 不算状态。
  *   - 「完成」必须有证据；没有证据只能 blocked/open，不能自己宣布 done。
  *   - 状态机只有 open / blocked / done 三态；done 之后不再接受 step。
- *   - 预算按「轮次 + 分钟」记，超了不自动停（Host 没有可靠的分钟计量），
- *     但会随 list 一起返回，让调度器/人看见已经花了多少。
+ *   - 预算按「轮次 + 分钟」记，并且是硬闸：
+ *       · 轮次：每次 step/block（含 Bot 用 goal 工具推进一步）记 1 轮；
+ *       · 分钟：调度器派发这一轮时，用实际墙钟耗时记入 minutes_used；
+ *       · 任一预算用尽后，goal_tick 不再派发，goal 工具只能把目标收成 done；
+ *     预算状态随 list / north_star 一起返回，让人看得见也接得住。
  */
 
 const fs = require("fs");
@@ -68,6 +71,29 @@ function normalizeEvidence(item) {
   };
 }
 
+function round4(n) {
+  return Math.round((Number(n) || 0) * 10000) / 10000;
+}
+
+function budgetStatus(goal) {
+  const b = (goal && goal.budget) || {};
+  const turnsLimit = Math.max(0, Number(b.turns) || 0);
+  const turnsUsed = Math.max(0, Number(b.turns_used) || 0);
+  const minutesLimit = Math.max(0, Number(b.minutes) || 0);
+  const minutesUsed = round4(Math.max(0, Number(b.minutes_used) || 0));
+  const turnsExhausted = turnsLimit > 0 && turnsUsed >= turnsLimit;
+  const minutesExhausted = minutesLimit > 0 && minutesUsed >= minutesLimit;
+  const reasons = [];
+  if (turnsExhausted) reasons.push("turns");
+  if (minutesExhausted) reasons.push("minutes");
+  return {
+    turns: { used: turnsUsed, limit: turnsLimit, exhausted: turnsExhausted },
+    minutes: { used: minutesUsed, limit: minutesLimit, exhausted: minutesExhausted },
+    exhausted: turnsExhausted || minutesExhausted,
+    reason: reasons.join("+"),
+  };
+}
+
 function normalizeGoal(raw, index, now) {
   const o = raw || {};
   const created = clip(o.created_at, 40) || nowIso(now);
@@ -85,6 +111,7 @@ function normalizeGoal(raw, index, now) {
       turns: Math.max(0, Number(budget.turns) || 0),
       minutes: Math.max(0, Number(budget.minutes) || 0),
       turns_used: Math.max(0, Number(budget.turns_used) || 0),
+      minutes_used: round4(Math.max(0, Number(budget.minutes_used) || 0)),
     },
     owner_bot: clip(o.owner_bot || o.bot_id, 80),
     next_action: clip(o.next_action, TEXT_MAX),
@@ -207,6 +234,15 @@ function createStore(opts = {}) {
     if (nextState === "done" && !cur.success) {
       return { ok: false, error: "success_criteria_required", hint: "目标没写「怎么算完成」，不能宣布完成" };
     }
+    const budgetNow = budgetStatus(cur);
+    if (budgetNow.exhausted && nextState !== "done") {
+      return {
+        ok: false,
+        error: "budget_exhausted",
+        budget: budgetNow,
+        hint: "预算已用完：不能再推进一步，只能由人加预算或带证据收成 done",
+      };
+    }
     const at = nowIso(now);
     const next = normalizeGoal(
       {
@@ -238,7 +274,56 @@ function createStore(opts = {}) {
     });
   }
 
-  return { list, get, add, update, step, block, paths: { file: goalsPath(dataRoot) } };
+  /** 派发前落 last_tick_at：即使这一轮失败/超时，今天也不会被重复派发。 */
+  function markTick(id, at) {
+    const rows = normalizeAll(readAll(dataRoot), now);
+    const i = rows.findIndex((g) => g.id === String(id || ""));
+    if (i < 0) return { ok: false, error: "goal_not_found" };
+    const cur = rows[i];
+    if (cur.state === "done") return { ok: false, error: "goal_done" };
+    const atIso = at ? clip(at, 40) : nowIso(now);
+    const next = { ...cur, last_tick_at: atIso, updated_at: atIso };
+    rows[i] = next;
+    writeAll(dataRoot, rows);
+    return { ok: true, goal: next };
+  }
+
+  /** 派发结束后记这一轮的墙钟耗时（分钟）；不替代 step 的轮次记账。 */
+  function recordElapsed(id, elapsedMs) {
+    const ms = Math.max(0, Number(elapsedMs) || 0);
+    const rows = normalizeAll(readAll(dataRoot), now);
+    const i = rows.findIndex((g) => g.id === String(id || ""));
+    if (i < 0) return { ok: false, error: "goal_not_found" };
+    const cur = rows[i];
+    const next = normalizeGoal(
+      {
+        ...cur,
+        budget: {
+          ...cur.budget,
+          minutes_used: round4((Number(cur.budget.minutes_used) || 0) + ms / 60000),
+        },
+        updated_at: nowIso(now),
+      },
+      i,
+      now,
+    );
+    rows[i] = next;
+    writeAll(dataRoot, rows);
+    return { ok: true, goal: next };
+  }
+
+  return {
+    list,
+    get,
+    add,
+    update,
+    step,
+    block,
+    markTick,
+    recordElapsed,
+    budgetStatus,
+    paths: { file: goalsPath(dataRoot) },
+  };
 }
 
-module.exports = { createGoalStore: createStore, VERSION };
+module.exports = { createGoalStore: createStore, goalBudgetStatus: budgetStatus, VERSION };

@@ -387,11 +387,12 @@ let out = "";
         await page.click('.settings-tab-btn[data-stab="credentials"]');
         await page.waitForSelector("#sec-save", { state: "visible", timeout: 10000 });
         const modBefore = await page.isChecked("#sec-moderation");
-        await page.fill("#sec-llm-key", "sk-ui-saved-2468");
+        /* 第 268 轮：模型 Key 已迁到模型中心，设置→凭证页保留联网搜索 Key；用搜索 Key 走同一条「保存并热加载」写盘路径。 */
+        await page.fill("#sec-search-key", "tvly-ui-saved-2468");
         await page.click("#sec-save");
         await waitFor(() => {
           try {
-            return fs.readFileSync(ENV_LOCAL, "utf8").includes("sk-ui-saved-2468");
+            return fs.readFileSync(ENV_LOCAL, "utf8").includes("tvly-ui-saved-2468");
           } catch (_) {
             return false;
           }
@@ -422,7 +423,7 @@ let out = "";
         if (problems.length) {
           bad("P-06 真实 UI 配置 key 不会静默关掉内容审核门", problems.join("; "));
         } else {
-          ok("P-06 账户胶囊→设置→凭证→保存：key 落盘，审核门仍为 1，status.path 指向 userData");
+          ok("P-06 账户胶囊→设置→凭证→保存：搜索 key 落盘，审核门仍为 1，status.path 指向 userData");
         }
       } catch (err) {
         bad("P-06 真实 UI 首次配置", (err && err.message ? err.message : String(err)).slice(0, 300));

@@ -33,6 +33,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 let pass = 0, fail = 0;
@@ -41,7 +42,8 @@ const bad = (m, d) => { fail++; console.log("  ✗ " + m + (d ? " — " + String
 
 console.log("M41 CN residual cleanup proof");
 
-const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
 
 /* 取 zh-CN 字典里某个键的词条。 */
 function zhValue(src, key) {

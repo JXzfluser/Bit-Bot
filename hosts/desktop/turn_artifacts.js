@@ -48,6 +48,8 @@ function pathsOf(kind, p) {
       return [p && p.wechat && p.wechat.action === "card" && p.wechat.ok ? p.wechat.path : null, "wx_card"];
     case "export_pack":
       return [p.export_path || p.path, "export_pack"];
+    case "local_agent_file_change":
+      return [p.path, "file_change"];
     default:
       return [null, kind || "artifact"];
   }

@@ -27,6 +27,8 @@
 const fs = require("fs");
 const path = require("path");
 const { renderMobileConsole } = require("../hosts/shared/mobile_console");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 
 let pass = 0;
 let fail = 0;
@@ -65,9 +67,9 @@ check("M5 消息结构与 PC 同款",
 const botBody = (html.match(/\.body\{[^}]*\}/) || [""])[0];
 check("M5b Bot 正文不套气泡边框", !/border:/.test(botBody) && !/background:/.test(botBody), botBody);
 
-check("M6 深色 token 与 PC 一致",
-  /prefers-color-scheme:dark/.test(html) && /--bg:#0f0f10/.test(html) &&
-  /--surface:#171719/.test(html) && /--ink:#f2f2f3/.test(html));
+check("M6 深色 token 与 BotArk Sand 一致",
+  /prefers-color-scheme:dark/.test(html) && /--bg:#0e0e0e/.test(html) &&
+  /--surface:#1f1f1f/.test(html) && /--ink:#f5f5f5/.test(html));
 
 check("M7 主机名转义", !/<img src=x/.test(evil) && /&lt;img/.test(evil));
 
@@ -97,7 +99,8 @@ check("M10 长文清洗不吞代码块", tidyKeepsCode);
 
 check("M11 错误卡可重试、深色有配色",
   /\.msg\.err \.retry\{/.test(html) &&
-  /prefers-color-scheme:dark[\s\S]{0,400}\.msg\.err\{color:#e0918a/.test(html) &&
+  /prefers-color-scheme:dark[\s\S]{0,600}--danger-ink:#ff6463/.test(html) &&
+  /\.msg\.err\{[^}]*color:var\(--danger-ink\)/.test(html) &&
   /retry: cmd/.test(client) && /send\(m\.retry, \{ retry: m \}\)/.test(client));
 
 check("M12 一屏壳、滚动只在阅读列",
@@ -126,8 +129,10 @@ check("M14 浏览器按设备配对、签名发回合",
 
 /* M15 桌面弹窗给得出「浏览器远程页」地址：只改 /m 而不给入口，等于手机端没有门。
    地址必须同源于 pairing.state（console_url），不能在页面里手拼 127.0.0.1。 */
-const deskHtml = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "index.html"), "utf8");
-const deskMain = fs.readFileSync(path.join(__dirname, "..", "hosts", "desktop", "main.js"), "utf8");
+/* 第 151/154 轮起界面主脚本搬到 app_main.js + features/，主进程 handler 拆到 ipc/*.js
+   ⇒ 按「界面源合并文本 / 主进程合并文本」断言（第 161 轮跟锚点，不读单个文件）。 */
+const deskHtml = readUiSource(path.join(__dirname, ".."));
+const deskMain = readMainSource(path.join(__dirname, ".."));
 check("M15 桌面弹窗给出浏览器远程页地址",
   /console_url:\s*\(publicBase \|\| base\)/.test(deskMain) &&
   /id="mc-console-copy"/.test(deskHtml) &&

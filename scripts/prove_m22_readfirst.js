@@ -24,6 +24,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 const { spawnSync } = require("child_process");
 
 const REPO = path.resolve(__dirname, "..");
@@ -133,7 +134,7 @@ function restore() {
 
 async function main() {
   console.log("M22 §6.4 先读后执行 proof");
-  const html = readText(path.join(REPO, "hosts/desktop/index.html"));
+  const html = readUiSource(REPO);
 
   try {
     /* ================= GP-108: firing PREPARES a draft ================== */

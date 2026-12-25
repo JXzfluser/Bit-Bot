@@ -10,12 +10,14 @@
 
 1. [CHARTER.md](CHARTER.md) — 使命与硬性约束  
 2. [architecture.md](architecture.md) — 总体架构入口  
+2b. [architecture-and-local-data.md](architecture-and-local-data.md) — 架构与本地数据 README（分层、一次对话怎么走、`data/` 落盘地图、密钥边界、备份与可清理项）  
 3. [modules.md](modules.md) — 包目录约定入口  
 4. [interfaces.md](interfaces.md) — 核心接口入口  
 4b. [host-ui-contract.md](host-ui-contract.md) — Host UI（CM-1901/1902/1907）  
 5. [01-capability-inventory.md](01-capability-inventory.md) — 全量能力原子清单  
 6. [capability-matrix.md](capability-matrix.md) — 对标验收合同（`CM-*`，234 行，能力对标维护）  
 7. [ROADMAP.md](ROADMAP.md) — M0–M7 里程碑  
+8. [architecture-health.md](architecture-health.md) — 启动性能与架构债基线（ADR 0016，`prove_architecture_health.js` 守门）  
 
 深挖（实现期）：
 
@@ -43,6 +45,9 @@ ADR（决策记录，各自独立成立，不互相引用）：
 - [adr/0012-tool-policy-authority.md](adr/0012-tool-policy-authority.md) — 工具策略权威
 - [adr/0013-room-dispatch-and-delivery-idempotency.md](adr/0013-room-dispatch-and-delivery-idempotency.md) — 房间派投与投递幂等
 - [adr/0015-public-charter-site.md](adr/0015-public-charter-site.md) — 公开章程站（`site/`，`ai-bot.cc`）
+- [adr/0016-startup-performance-and-architecture-ratchet.md](adr/0016-startup-performance-and-architecture-ratchet.md) — 启动性能与架构棘轮
+- [adr/0017-self-hosted-space-and-account.md](adr/0017-self-hosted-space-and-account.md) — 自托管空间：账号、多端与数据归属（Amended by 0018）
+- [adr/0018-github-data-plane-cloudflare-control-plane.md](adr/0018-github-data-plane-cloudflare-control-plane.md) — 控制面走 Cloudflare + 阿里云，用户数据面走 GitHub 私有仓（Accepted；配套方案见 [design/cloudflare-github-multidevice-plan.md](design/cloudflare-github-multidevice-plan.md)）
 
 选型调研：
 

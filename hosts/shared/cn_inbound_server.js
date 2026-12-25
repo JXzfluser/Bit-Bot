@@ -149,6 +149,34 @@ function taskCommandStatus(code) {
   return 409;
 }
 
+/* 第 351 轮（345b 手机点批准）：LOOP 收件箱 → 手机 /m 页的读模型 / 状态码（与桌面 IPC 同一份 inbox_service）。 */
+function loopGateRow(x) {
+  const it = x || {};
+  return {
+    id: String(it.id || ""),
+    runId: String(it.runId || ""),
+    loopId: String(it.loopId || ""),
+    title: String(it.title || ""),
+    detail: String(it.detail || "").slice(0, 240),
+    node: String(it.node || ""),
+    nodeTitle: String(it.nodeTitle || ""),
+    /* 非空 = 这是上层流程的一步子流程（批完会自动接着往上跑） */
+    parentRunId: String(it.parentRunId || ""),
+    since: String(it.since || ""),
+    actions: Array.isArray(it.actions) ? it.actions.slice() : [],
+    steps: Array.isArray(it.steps)
+      ? it.steps.map((s) => ({ id: String((s && s.id) || ""), title: String((s && s.title) || ""), status: String((s && s.status) || "pending") }))
+      : [],
+  };
+}
+
+function loopAnswerStatus(code) {
+  const c = String(code || "");
+  if (/_required$/.test(c) || c === "bad_action" || c === "bad_node" || c === "bad_goto") return 400;
+  if (c === "run_not_found" || c === "loop_not_found") return 404;
+  return 409;
+}
+
 /* ---------- 配对落地页（只读）----------
  * 桌面弹窗里那颗按钮叫「复制配对链接」。既然叫链接，点开就必须是一页纸 ——
  * 以前它回的是 unknown_cn_inbound_route 的 JSON 404，用户粘到微信里就是一条
@@ -969,6 +997,12 @@ function createCnInboundServer(opts = {}) {
     }
   }
 
+  /* 第 351 轮（手机点批准）：LOOP run 存在桌面数据根下（主进程传 DATA_ROOT；Box 是 boxRoot/data）。
+     入站服务与桌面共用这一个数据根 —— 手机 /m 页看到的、决定的就是桌面上那几条 run。 */
+  const loopDataRoot =
+    String(opts.loopDataRoot || process.env.BITBOT_LOOP_DATA_ROOT || "") ||
+    path.join(repoRoot, "data");
+
   const nonceStore = p0.createNonceStore();
   // B-4a:设备登记表。**只有公钥**。登记了设备 ⇒ 入站回合必须出示设备凭证
   // (ADR 0008 的共享 turn token 不再授予设备身份);没登记 ⇒ 沿用既有
@@ -1558,6 +1592,116 @@ function createCnInboundServer(opts = {}) {
           return;
         }
         json(res, 404, { ok: false, error: "approval_route_not_found" });
+      }
+
+      // ===== LOOP 流程审批（第 351 轮 · 345b 手机点批准）===================
+      // 桌面上有 LOOP 停在 human gate 时，手机上也能看、也能批（批准 / 打回 / 从某步重跑）。
+      // 三条口径与 /v1/approvals 一致：
+      //   ① 鉴权**只认设备签名**（不回落共享 bearer）—— 决定写进的是这台机器上真跑的流程；
+      //   ② 业务只有一份：hosts/shared/loop/inbox_service.js（桌面 IPC / 运行时方法 / 手机走同一个函数）；
+      //   ③ 不编：没有要决定的就是 count:0 / gates:[]；子流程停门口时出的**是子流程那张卡**
+      //      （上层等子流程的 run 不算审批卡），批完自动把上层接回来（resumed 里如实回）。
+      if (p === "/v1/loop/inbox" || p === "/v1/loop/inbox/answer") {
+        const auth = deviceKeys.verifyDeviceTurn(deviceStoreNow(), req, raw, { nonceStore });
+        if (auth.ok && auth.device_id) deviceKeys.touchDevice(devicesPath, auth.device_id);
+        if (!auth.ok) {
+          json(res, 401, {
+            ok: false,
+            error: auth.error || "unauthorized",
+            ...(auth.error_description ? { error_description: auth.error_description } : {}),
+            ...(auth.next_step ? { next_step: auth.next_step } : {}),
+            ...(auth.device_error ? { device_error: auth.device_error } : {}),
+          });
+          return;
+        }
+        const inbox = require("./loop/inbox_service");
+        if (p === "/v1/loop/inbox") {
+          if (req.method !== "GET") {
+            json(res, 405, { ok: false, error: "method_not_allowed", allow: "GET" });
+            return;
+          }
+          let rep;
+          try {
+            rep = inbox.listInbox({ dataRoot: loopDataRoot, limit: 20 });
+          } catch (_e) {
+            json(res, 500, { ok: false, error: "loop_inbox_unreadable" });
+            return;
+          }
+          const all = Array.isArray(rep && rep.items) ? rep.items : [];
+          const gates = all.filter((x) => x && x.kind === "gate").map(loopGateRow);
+          json(res, 200, {
+            ok: true,
+            device_id: auth.device_id,
+            count: gates.length,
+            gates,
+            counts: (rep && rep.counts) || { gate: gates.length, run_failed: 0, goal_blocked: 0, total: gates.length },
+            at: String((rep && rep.at) || ""),
+            note: "这些是这台机器上停着等你决定的流程。批了就在这台机器上接着跑。",
+          });
+          return;
+        }
+        if (req.method !== "POST") {
+          json(res, 405, { ok: false, error: "method_not_allowed", allow: "POST" });
+          return;
+        }
+        const b = payload && typeof payload === "object" ? payload : {};
+        const runId = String(b.runId || "").trim();
+        const action = String(b.action || "").trim();
+        if (!runId) {
+          json(res, 400, { ok: false, error: "runId_required" });
+          return;
+        }
+        if (action !== "approve" && action !== "send_back" && action !== "rerun_from") {
+          json(res, 400, { ok: false, error: "bad_action", hint: "只支持 approve / send_back / rerun_from" });
+          return;
+        }
+        let r;
+        try {
+          r = await inbox.answerGate({
+            dataRoot: loopDataRoot,
+            runId,
+            action,
+            goto: b.goto ? String(b.goto) : undefined,
+            node: b.node ? String(b.node) : undefined,
+            note: b.note ? String(b.note).slice(0, 120) : undefined,
+          });
+        } catch (_e) {
+          json(res, 500, { ok: false, error: "loop_answer_failed" });
+          return;
+        }
+        if (!r || r.ok !== true) {
+          const code = String((r && r.error) || "loop_answer_failed");
+          json(res, loopAnswerStatus(code), {
+            ok: false,
+            error: code,
+            ...(r && r.hint ? { hint: String(r.hint) } : {}),
+            ...(r && r.childRunId ? { childRunId: String(r.childRunId) } : {}),
+            ...(r && r.status ? { status: String(r.status) } : {}),
+          });
+          return;
+        }
+        const nextGates = ((r.decisions && r.decisions.items) || []).filter((x) => x && x.kind === "gate").map(loopGateRow);
+        appendJsonl(path.join(logDir, "events.jsonl"), {
+          channel: "v1_loop_inbox",
+          device_id: auth.device_id,
+          run_id: runId,
+          action,
+          status: String(r.status || ""),
+          at: new Date().toISOString(),
+        });
+        json(res, 200, {
+          ok: true,
+          runId,
+          action,
+          device_id: auth.device_id,
+          status: String(r.status || ""),
+          /* 子流程批完把上层接回来时：一层层续跑的结果（runId / loopId / status）。空数组 = 没有上层 */
+          resumed: Array.isArray(r.resumed) ? r.resumed.map((x) => ({ runId: String((x && x.runId) || ""), loopId: String((x && x.loopId) || ""), status: String((x && x.status) || "") })) : [],
+          count: nextGates.length,
+          gates: nextGates,
+          counts: (r.decisions && r.decisions.counts) || {},
+        });
+        return;
       }
 
       // ===== 跨端「看任务」（P1 批 3）=====================================
@@ -2931,6 +3075,8 @@ function createCnInboundServer(opts = {}) {
           "POST /v1/turn",
           "GET /v1/events（事件流：SSE，或 ?format=json 读一次；游标 ?since=<seq>，旧名 ?from_seq=<seq>，需设备凭证）",
           "GET /v1/tasks（任务清单：这台机器上正在跑/要你拍板的任务，需设备凭证）",
+          "GET /v1/loop/inbox（流程审批清单：停在人工审批的 LOOP，需设备凭证）",
+          "POST /v1/loop/inbox/answer（流程决定：approve / send_back / rerun_from，需设备凭证）",
           "GET /v1/pair/discover",
           "POST /v1/pair/redeem",
           "GET /health",

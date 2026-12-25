@@ -159,6 +159,10 @@ class TaskCommandClient(private val context: Context, private val hostUrl: Strin
     val bucket: String,
     /** Task 实体的状态;没有实体记录就是空串(**不编**一个状态出来)。 */
     val state: String,
+    /** 第 134 轮：终态统一口径 —— success / failed / running / waiting_for_you / queued（服务端算好）。 */
+    val outcome: String,
+    /** 没跑通时的一句话原因（服务端算好，人话）。 */
+    val outcomeReason: String,
     val title: String,
     val task: String,
     val members: List<String>,
@@ -471,6 +475,8 @@ internal fun parseTaskCommandTasks(rows: JSONArray?): List<TaskCommandClient.Tas
         roomTitle = row.optString("room_title"),
         bucket = row.optString("bucket"),
         state = row.optString("state"),
+        outcome = row.optString("outcome"),
+        outcomeReason = row.optString("outcome_reason"),
         title = row.optString("title"),
         task = row.optString("task"),
         members = readTaskCommandStrings(row.optJSONArray("members")),

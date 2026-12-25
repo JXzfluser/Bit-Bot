@@ -483,6 +483,23 @@ function buildRelayPrompt(input) {
    * 「把 X 拉进 Y 群」⇒ 这一棒直接去建房了（实测 names_not_found）。
    * ⇒ 岗位 prompt 走 roomContext（只进模型请求，不参与内核意图解析）。
    * 见 hosts/shared/room_context.js 的 self_prompt。 */
+  /* Agency activation prompts：短激活帧（不做完整岗位复读，避免建房误判）。
+     Evidence over claims · 不超范围 · 质量闸 ≤3。 */
+  {
+    const nextName = (() => {
+      if (!roster.length) return "";
+      const rest = roster.slice(hop + 1);
+      const n = rest.find((m) => m && (m.name || m.id));
+      return n ? String(n.name || n.id) : "";
+    })();
+    lines.push(
+      "【激活】你是第 " + (hop + 1) + "/" + maxHops + " 棒执行者。" +
+      "只交本棒【固定交付】的成果本身；证据优于自述；契约要求时末尾必须有【交接】四行。" +
+      "不要超出本棒职责，也不要替下一棒做。" +
+      "质量闸最多重交 3 次，仍不过会升级给人。" +
+      (nextName ? (" 下一棒：" + nextName + "。") : " 若能收尾就收尾。"),
+    );
+  }
   lines.push(
     "这一轮只有你在做这件事（第 " + (hop + 1) + " 棒，最多 " + maxHops + " 棒）。群里其他成员不会同时开工，所以不用抢、也不用替他们做。",
   );
@@ -616,10 +633,10 @@ function composeDeliverable(input) {
     ? "本轮 " + done.length + "/" + relay.length + " 位成员交出内容" +
       (failedTurns.length ? "，" + failedTurns.length + " 位没交上（见下表）" : "") + "。" + explainNote
     : done.length
-      ? "本轮 " + relay.length + " 棒接力，" + done.length + " 棒交了内容；最终稿由第 " +
-        (relay.indexOf(done[done.length - 1]) + 1) + " 棒（" +
+      ? "本轮 " + relay.length + " 步接力，" + done.length + " 步交了内容；最终稿由第 " +
+        (relay.indexOf(done[done.length - 1]) + 1) + " 步（" +
         String(done[done.length - 1].name || done[done.length - 1].bot_id || "?") + "）交出。" +
-        (failedTurns.length ? " 另有 " + failedTurns.length + " 棒没交上。" : "") +
+        (failedTurns.length ? " 另有 " + failedTurns.length + " 步没交上。" : "") +
         (explainNote ? " " + explainNote : "")
       : "这一轮没有成员交出可用内容" +
         (explained.length ? "（" + explained.map((r) => String(r.name || r.bot_id || "")).join("、") +
@@ -675,7 +692,7 @@ function composeDeliverable(input) {
         lines.push("## 过程");
         lines.push("");
         for (let i = 0; i < done.length - 1; i++) {
-          lines.push("### 第 " + (i + 1) + " 棒 · " + String(done[i].name || done[i].bot_id || ""));
+          lines.push("### 第 " + (i + 1) + " 步 · " + String(done[i].name || done[i].bot_id || ""));
           lines.push("");
           lines.push(bodyOf(done[i]));
           lines.push("");
@@ -1519,31 +1536,68 @@ function countDeliverableItems(content) {
 function extractUrlTokens(content) {
   const s = String(content || "");
   const out = [];
-  /* markdown 链接 `[文字](url)` 会把两个 URL 连成一个 token ——
-   * 实测那行坏链接抽出来是：
-   *   "https://openai.com/...）与开源推理框架](https://openai.com/...）与开源推理框架)"
-   * ⇒ 先在 `](` 处切开，再逐段抽 URL。
-   * 切完仍会带上 markdown 的收尾 `)` / `]` ⇒ 后面逐条剥掉。 */
-  const segs = String(s).split(/\]\(/);
-  const raws = [];
-  for (const seg of segs) {
-    const m = seg.match(/https?:\/\/[^\s]+/g);
-    if (m) for (const x of m) raws.push(x);
-  }
-  for (const tok of raws) {
-    /* markdown 的收尾 `)` / `]` 是句法，不是 URL 的一部分 */
+  /* 第 135 轮（第八轮走查 G-01）：**先按 Markdown 语法拆**，再扫裸 URL。
+   * 实测误杀：主笔交的是正常 Markdown 链接
+   *   `[https://www.qbitai.com/…/516713.html](https://www.qbitai.com/…/516713.html)`。文中两段引语…
+   * 旧逻辑按 `](` 硬切后，第二段 URL 会一直吞到后面的中文句号和文字
+   * （`。、文、中、两`），把一篇完整成稿判成「2 条坏链接」。
+   * ⇒ 规则改成：
+   *   1) `[文字](目标)` 只校验括号里的**目标**；目标含非 ASCII 才是坏链
+   *      （G2-04 那种 `[url）与中文](url）与中文)` 仍判红）；整段从待扫文本里扣掉。
+   *   2) 剩下的裸 URL 遇到非 ASCII 字符就截断（中文标点/文字是句子，不是 URL），
+   *      再剥掉句尾的 ASCII 标点；截断后不像一个完整 http(s) 链接才判坏。
+   * 这样正常中文散文里的链接不再被误杀，真格式坏链仍能被抓出来。 */
+  const stripTrail = (u) => {
+    let t = String(u || "");
+    while (/[.,;:!?)\]}`'"<>]$/.test(t)) t = t.slice(0, -1);
+    return t;
+  };
+  const looksHttp = (t) => /^https?:\/\/[A-Za-z0-9.-]+(\.[A-Za-z]{2,}|localhost)(:\d+)?([\/?#][\x21-\x7E]*)?$/.test(t);
+  let rest = s;
+  /* 1) Markdown 链接（含 `[文字](url)` 与 `[url](url)`）。 */
+  rest = rest.replace(/\[([^\]]*)\]\(([^)]*)\)/g, (whole, label, dest) => {
+    const rawDest = String(dest || "").trim();
+    const url = stripTrail(rawDest);
+    /* `[url](url)` 写法里，方括号内也是一条 URL：它若被中文污染也如实记一条坏链
+       （正常的 `[url](url)` 方括号内是纯 ASCII，不重复计数，避免 min_urls 翻倍）。 */
+    const lab = String(label || "").trim();
+    if (/^https?:\/\//i.test(lab)) {
+      const labBad = lab.match(/[^\x00-\x7F]/g);
+      if (labBad) {
+        out.push({
+          raw: "[" + lab + "]", url: stripTrail(lab), ok: false,
+          why: "链接里混进了非 ASCII 字符（" + Array.from(new Set(labBad)).slice(0, 4).join("、") +
+            "）—— 这是坏链，不是完整链接",
+        });
+      }
+    }
+    if (rawDest) {
+      const nonAscii = rawDest.match(/[^\x00-\x7F]/g);
+      if (nonAscii) {
+        out.push({
+          raw: whole, url: url || rawDest, ok: false,
+          why: "链接里混进了非 ASCII 字符（" + Array.from(new Set(nonAscii)).slice(0, 4).join("、") +
+            "）—— 这是坏链，不是完整链接",
+        });
+      } else if (/^https?:\/\//i.test(url)) {
+        if (looksHttp(url)) out.push({ raw: whole, url, ok: true, why: "" });
+        else out.push({ raw: whole, url, ok: false, why: "链接格式不完整" });
+      } else if (url) {
+        out.push({ raw: whole, url, ok: false, why: "链接不是完整的 http(s) 地址" });
+      }
+    }
+    return " ";
+  });
+  /* 2) 裸 URL：到第一个非 ASCII 字符就断（中文标点/文字不属于 URL）。 */
+  const bare = rest.match(/https?:\/\/[^\s]+/g) || [];
+  for (const tok of bare) {
     let t = tok;
-    while (t.endsWith(")") || t.endsWith("]")) t = t.slice(0, -1);
+    const cut = t.search(/[^\x21-\x7E]/);
+    if (cut >= 0) t = t.slice(0, cut);
+    t = stripTrail(t);
     if (!t) continue;
-    const nonAscii = t.match(/[^\x00-\x7F]/g);
     out.push({
-      raw: tok,
-      url: t,
-      ok: !nonAscii,
-      why: nonAscii
-        ? "链接里混进了非 ASCII 字符（" + Array.from(new Set(nonAscii)).slice(0, 4).join("、") +
-          "）—— 这是坏链，不是完整链接"
-        : "",
+      raw: tok, url: t, ok: looksHttp(t), why: looksHttp(t) ? "" : "链接格式不完整",
     });
   }
   return out;
@@ -2390,6 +2444,8 @@ function judgeStage(input) {
     out.chars = art.chars;
     const verdict = checkContentRules(art.content, rules, "交付文件");
     if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+    if (verdict.warn) out.warn = verdict.warn;
+    if (verdict.soft_handoff) out.soft_handoff = verdict.soft_handoff;
     /* 文件在、字数够，但汇报里的数字可能与文件对不上（2026-12-05）。 */
     const claims = verifyClaims({ text, content: art.content, artifact: art, targetPath: target });
     if (!claims.pass) { out.pass = false; out.code = claims.code; out.reason = claims.reason; return out; }
@@ -2427,6 +2483,8 @@ function judgeStage(input) {
   }
   const verdict = checkContentRules(text, rules, "交付内容");
   if (!verdict.pass) { out.pass = false; out.code = verdict.code; out.reason = verdict.reason; out.items = verdict.items; return out; }
+  if (verdict.warn) out.warn = verdict.warn;
+  if (verdict.soft_handoff) out.soft_handoff = verdict.soft_handoff;
   const claimsText = verifyClaims({ text, content: text, artifact: null, targetPath: target });
   if (!claimsText.pass) { out.pass = false; out.code = claimsText.code; out.reason = claimsText.reason; return out; }
   out.content = text;
@@ -2495,6 +2553,40 @@ function checkContentRules(content, rules, what) {
   for (const need of (r.must_include || [])) {
     if (!text.includes(String(need))) {
       return { pass: false, code: "missing_content", items, reason: what + "里缺少「" + String(need) + "」" };
+    }
+  }
+  /* 收尾四行（原 Agency handoff）—— 第 133 轮（第七轮价值走查 P0-1）改为软约定：
+     没按格式收尾不再把整棒判死，正文照常验收/落盘，只在 warn 里说明缺收尾。
+     只有 Host 自己的交接解析模块读不到（打包缺文件）才硬失败 —— 那是产品 bug。 */
+  let softHandoff = null;
+  if (r.require_handoff) {
+    let handoff = null;
+    let parserMissing = false;
+    try {
+      handoff = require("../shared/room_context").parseHandoffCard(text);
+    } catch (_) {
+      parserMissing = true;
+    }
+    if (parserMissing) {
+      return {
+        pass: false,
+        code: "handoff_parser_missing",
+        items,
+        reason: "Host 读不到交接解析模块（room_context）——打包缺文件，这是产品的问题",
+      };
+    }
+    if (!handoff) {
+      softHandoff = {
+        kind: "missing",
+        warn: what + "末尾没写收尾四行（完成了 / 证据在 / 还缺 / 下一步只做）；正文照常保留。",
+      };
+    } else if (!handoff.complete) {
+      softHandoff = {
+        kind: handoff.weak_missing ? "weak_missing" : "incomplete",
+        warn: handoff.weak_missing
+          ? what + "收尾里「还缺」写成了无；正文照常保留。"
+          : what + "收尾四行不完整；正文照常保留。",
+      };
     }
   }
   /* must_include_sections：**必含的段落**（不只是必含的词）。
@@ -2573,6 +2665,9 @@ function checkContentRules(content, rules, what) {
       };
     }
   }
+  if (softHandoff) {
+    return { pass: true, code: "ok", items, warn: softHandoff.warn, soft_handoff: softHandoff.kind };
+  }
   return { pass: true, code: "ok", items };
 }
 
@@ -2603,7 +2698,15 @@ function pickStageContract(input) {
       continue;
     }
     const d = c.deliverable || c;
-    if (d && (d.path || d.dir)) return Object.assign({}, d, { rules: d.rules || c.rules || {} });
+    if (d && (d.path || d.dir)) {
+      const rules = Object.assign({}, d.rules || c.rules || {});
+      /* 流水线棒（有 order）默认要【交接】四行 —— 存量群成员契约可能还没
+         带 require_handoff；Agency handoff 文化不该只对新模板生效。 */
+      if (Number.isFinite(Number(d.order)) && rules.require_handoff == null) {
+        rules.require_handoff = true;
+      }
+      return Object.assign({}, d, { rules });
+    }
   }
   return null;
 }

@@ -22,6 +22,8 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source"); /* 第 155 轮：IPC 域拆到 ipc/*.js 后合并读 */ /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 const { createHostFfi } = require("../hosts/shared/host_ffi");
@@ -172,9 +174,9 @@ const realRefusal = (res) => Boolean(res && res.ok !== true && res.error && res.
     : bad("T8 恢复把一次性任务复活成了会重跑的任务", JSON.stringify({ oneBefore, oneAfter, opPause, opResume }));
 
   /* ---- 8：三段接线 ---- */
-  const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+  const mainJs = readMainSource(REPO);
   const preload = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
-  const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
+  const html = readUiSource(REPO);
   const wired = /bitbot:routines:lifecycle/.test(mainJs) && /bitbot:routines:lifecycle/.test(preload);
   wired ? ok("T9 main.js + preload 都暴露了 bitbot:routines:lifecycle")
     : bad("T9 IPC 没接上", JSON.stringify({ main: /bitbot:routines:lifecycle/.test(mainJs), preload: /bitbot:routines:lifecycle/.test(preload) }));

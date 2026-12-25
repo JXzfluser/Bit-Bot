@@ -2,7 +2,7 @@
 
 **Product = MoonBit kernel + multi-end hosts** (ADR 0005). Desktop is the shipping Host window; iOS/Android register the same `MachineKind` surface. Capability matrix: **234** CMs · **U-PASS=234** · **I-PASS=234** (Wave H6; CM-0705 platform-subset wording retained).
 
-See [docs/scaffold-status.md](docs/scaffold-status.md), [docs/capability-matrix.md](docs/capability-matrix.md), [docs/adr/0005-course-correct-moonbit-desktop.md](docs/adr/0005-course-correct-moonbit-desktop.md), [hosts/README.md](hosts/README.md).
+See [docs/ITERATION_DIRECTION.md](docs/ITERATION_DIRECTION.md) (当前迭代方向：模型/工具协议兼容 → 插件能力面 → 任务闭环 → 评测取舍), [docs/scaffold-status.md](docs/scaffold-status.md), [docs/capability-matrix.md](docs/capability-matrix.md), [docs/architecture-and-local-data.md](docs/architecture-and-local-data.md) (架构 + 本地数据落盘 map / local persistence map), [docs/adr/0005-course-correct-moonbit-desktop.md](docs/adr/0005-course-correct-moonbit-desktop.md), [hosts/README.md](hosts/README.md).
 
 **用户向**：[快速上手](docs/user/quickstart.md) · [FAQ](docs/user/faq.md) · [故障排查](docs/user/troubleshooting.md)。
 **参与开发**：[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md)。

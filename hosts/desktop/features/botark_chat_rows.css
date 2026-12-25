@@ -1,0 +1,291 @@
+/* botark_chat_rows.css — 第 203 轮：A16 单聊对话内容区对齐 BotArk MessageList / MessageBubble
+ *
+ * 布局（对齐 /tmp/botark/src/renderer/src/components/chat/MessageList.tsx）：
+ *   ol.mx-auto.max-w-[860px].px-8.py-6 —— 消息列 860 居中，左右 32、上 24
+ *   助手行 = [28px 圆头像左列] [气泡 18px 圆角 / 8px 14px / 14·24 / 6% 墨底] [11px meta：名字·角色·时间 + 操作，hover 显形]
+ *   用户行 = 右对齐墨色气泡 + 下方 meta（时间 + 操作，hover 显形）
+ * 颜色全走 --ark-* token（botark-theme.css），明暗自动翻面。仅单聊范围生效（#main:not(.v16-rooms-scope)）。 */
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log {
+  padding: 24px 32px 28px !important;
+}
+
+/* 第 310 轮：助手行网格/头像/正文形状归 botark_chat_row.css；这里只留引用条的网格占位。 */
+/* 引用条 / 附卡在气泡之上仍按同一列排 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-reply-quote {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-reply-quote { grid-row: 1; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .body { grid-row: 2; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-actions.ark-row-meta { grid-row: 3; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:has(> .msg-reply-quote) > .msg-reactions { grid-row: 4; }
+
+/* meta 行：名字 · 角色 · 时间 + 操作条（同一行，11px，默认静默，hover / 键盘聚焦显形） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-actions.ark-row-meta {
+  grid-column: 2;
+  grid-row: 2;
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap;
+  gap: 2px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 22px;
+  background: transparent !important;
+  border-radius: 0 !important;
+  justify-self: start;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:hover > .msg-actions.ark-row-meta,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row:focus-within > .msg-actions.ark-row-meta {
+  opacity: 1 !important;
+  pointer-events: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-actions.ark-row-meta > .ark-row-meta-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: 6px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-row-meta-lead .msg-grok-name {
+  color: var(--ark-ink-2) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-row-meta-lead .v16-msg-role,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-row-meta-lead .v16-msg-time {
+  color: var(--ark-ink-3) !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  line-height: 16px !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-row-meta-lead .v16-msg-time::before,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .ark-row-meta-lead .v16-msg-role::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--ark-ink-3);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-actions.ark-row-meta > button {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 999px !important;
+  color: var(--ark-ink-3) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-actions.ark-row-meta > button:hover {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-reactions {
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: start;
+}
+
+/* ── 2. 用户行：右对齐气泡 + 下方 meta（时间 + 操作，右对齐） ───────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-items: end;
+  justify-content: end;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 4px;
+  width: 100% !important;
+  max-width: 860px !important;
+  margin: 0 auto 18px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .role { display: none !important; }
+/* 第 310 轮：用户气泡形状归 botark_chat_row.css；这里只留时间/操作/折叠按钮的行内位置。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .v16-user-time {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: end;
+  position: static !important;
+  margin: 0 !important;
+  color: var(--ark-ink-3) !important;
+  font-size: 11px !important;
+  line-height: 16px !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-actions {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+  right: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 22px;
+  background: transparent !important;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:hover > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:focus-within > .msg-actions {
+  opacity: 1 !important;
+  pointer-events: auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-actions > button {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 999px !important;
+  color: var(--ark-ink-3) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-actions > button:hover {
+  background: var(--ark-hover) !important;
+  color: var(--ark-ink) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-status {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+}
+/* 长消息折叠钮：气泡下方一行（气泡在下、按钮再下、时间/操作最下） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-fold-btn {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-fold-btn) > .v16-user-time,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-fold-btn) > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-fold-btn) > .msg-status {
+  grid-row: 3;
+}
+/* 引用条（若有一条用户消息引用了别的消息）：仍在气泡上方；
+   第 204 轮修：原来 .body 也是 grid-row:1 会和引用条叠在同一格 →
+   带引用条时 引用 1 / 气泡 2 / 折叠钮 3 / 时间·操作·状态 4。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-reply-quote {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .body {
+  grid-row: 2;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-fold-btn {
+  grid-row: 3;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .v16-user-time,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-actions,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user:has(> .msg-reply-quote) > .msg-status {
+  grid-row: 4;
+}
+
+/* ── 3. 分日行：上下 20px（BotArk my-5） ───────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg-day-sep {
+  margin: 20px auto !important;
+  max-width: 860px !important;
+}
+
+/* 触屏没有 hover：meta 常显（信息可达优先于 hover 动效） */
+@media (hover: none) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.assistant.ark-row > .msg-actions.ark-row-meta,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg.user > .msg-actions {
+    opacity: 1 !important;
+    pointer-events: auto;
+  }
+}
+
+/* 减弱动效：不做淡入 */
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > .msg .msg-actions {
+    transition: none !important;
+  }
+}
+/* 第 312 轮：用户原样文本 / 文章卡外层 / 正文块级排版全部归 botark_chat_row.css 与 botark_chat_content.css 所有；这里只留 Markdown 外链卡片。 */
+/* 第 310 轮：依据注脚行级样式归 botark_chat_row.css；这里保留 Markdown 外链卡片。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 3px 2px;
+  padding: 5px 10px 5px 8px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+  color: var(--ark-ink) !important;
+  font-size: 12.5px;
+  line-height: 18px;
+  text-decoration: none !important;
+  vertical-align: top;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg:hover {
+  border-color: var(--ark-hairline-strong);
+  background: var(--ark-hover);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-ic:empty { display: none; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-alt {
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log .md-extimg-host {
+  flex: 0 0 auto;
+  color: var(--ark-ink-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 第 304 轮：实时步骤只留当前一步（+ 已进行步数），收成轻量胶囊，不再堆一串重复标签。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #main:not(.v16-rooms-scope) #log > #agent-step-live.agent-steps {
+  align-self: center;
+  width: fit-content;
+  max-width: 860px;
+  margin: 0 auto 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ark-ink) 3%, transparent);
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+#agent-step-live .as-item { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+#agent-step-live .as-item::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  align-self: center;
+  animation: tpPulse 1s ease-in-out infinite;
+}
+#agent-step-live .as-count { color: var(--ark-ink-3); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  #agent-step-live .as-item::before { animation: none; }
+}

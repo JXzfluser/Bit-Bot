@@ -1,0 +1,786 @@
+/* space_sync.css — 多端数据仓库（GitHub 私有仓）连接面样式（第 235 轮，ADR 0018 P2）
+   作用域只限：设置 → 数据仓库（#st-space）与侧栏底部同步状态条（#space-sync-strip）。
+   颜色/圆角/阴影/动效只走 token（--ark-* / --accent / --line），亮暗由 botark-theme.css 两套 token 驱动。 */
+
+/* ---------- 侧栏底部：同步状态条 ---------- */
+#space-sync-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  margin-bottom: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ark-surface, var(--surface));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform var(--ark-dur-fast, 0.12s) var(--ark-ease-spring, ease);
+}
+#space-sync-strip:hover {
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink, var(--ink));
+}
+#space-sync-strip:active {
+  transform: scale(0.96);
+}
+#space-sync-strip:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+#space-sync-strip .space-sync-strip-tx {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#space-sync-strip .space-sync-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#space-sync-strip[data-state="ok"] .space-sync-dot {
+  background: var(--ark-good, var(--accent));
+}
+#space-sync-strip[data-state="ok"] {
+  color: var(--ark-ink, var(--ink));
+}
+#space-sync-strip[data-state="warn"] .space-sync-dot {
+  background: var(--ark-warn, var(--accent));
+}
+#space-sync-strip[data-state="warn"] {
+  color: var(--ark-ink, var(--ink));
+}
+
+/* ---------- 设置 → 账户页内的数据仓库区块（第 297 轮合并） ---------- */
+#st-space {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  max-width: 640px;
+}
+#st-space .space-sync-section-title {
+  margin-bottom: 6px;
+  font-size: var(--fs-15, 15px);
+  font-weight: var(--fw-600);
+  line-height: 22px;
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-lead {
+  margin: 6px 0 12px;
+  font-size: var(--fs-13);
+  line-height: 20px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-card {
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 16px;
+  background: var(--ark-surface, var(--surface));
+  box-shadow: var(--ark-shadow-card, none);
+  padding: 14px;
+  margin-bottom: 10px;
+}
+#st-space .space-sync-card.space-sync-card-guide {
+  border-style: dashed;
+  box-shadow: none;
+}
+#st-space .space-sync-card-title {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+  margin-bottom: 8px;
+}
+#st-space .space-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#st-space .space-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#st-space .space-sync-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#st-space .space-sync-badge[data-state="warn"] {
+  background: color-mix(in srgb, var(--ark-warn, var(--accent)) 14%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-badge[data-state="warn"]::before {
+  background: var(--ark-warn, var(--accent));
+}
+#st-space .space-sync-hint {
+  margin: 8px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+}
+#st-space .space-sync-meta dt {
+  color: var(--ark-ink-3, var(--muted));
+  margin: 0;
+}
+#st-space .space-sync-meta dd {
+  margin: 0;
+  color: var(--ark-ink, var(--ink));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#st-space .space-sync-steps {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: var(--fs-12);
+  line-height: 19px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#st-space .space-sync-steps li {
+  margin-bottom: 4px;
+}
+#st-space .space-sync-link {
+  display: inline-block;
+  margin-bottom: 10px;
+  font-size: var(--fs-12);
+  color: var(--accent);
+  text-decoration: none;
+}
+#st-space .space-sync-link:hover {
+  text-decoration: underline;
+}
+#st-space .space-sync-label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-token {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--ark-hairline-strong, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  color: var(--ark-ink, var(--ink));
+  font-size: var(--fs-13);
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+#st-space .space-sync-token:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+#st-space .space-sync-guard {
+  margin-top: 6px;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  color: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#st-space .space-sync-msg {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-msg[data-kind="err"] {
+  background: color-mix(in srgb, var(--ark-bad, var(--danger)) 10%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-msg[data-kind="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+/* ---------- 账号与成员（第 238 轮） ---------- */
+#st-space .space-sync-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  margin: 10px 0 4px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+}
+#st-space .space-sync-seg-btn {
+  flex: 1;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, transform var(--ark-dur-fast, 0.12s) var(--ark-ease-spring, ease);
+}
+#st-space .space-sync-seg-btn[data-active="1"] {
+  background: var(--ark-surface, var(--surface));
+  color: var(--ark-ink, var(--ink));
+  font-weight: var(--fw-600);
+  box-shadow: var(--ark-shadow-card, none);
+}
+#st-space .space-sync-seg-btn:active {
+  transform: scale(0.96);
+}
+#st-space .space-sync-seg-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#st-space .space-sync-sub-title {
+  margin: 14px 0 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ark-hairline, var(--line));
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+}
+/* BotArk 侧栏底栏（第 240 轮真机走查修复）：旧 #sidebar-footer 在 grok-ui 外壳下整块隐藏，
+   状态条改挂进可见的 #ark-sb-footer（⚙ 设置与账号 右侧、📱/✨ 左侧），胶囊紧凑化、只占剩余宽。 */
+#ark-sb-footer #space-sync-strip {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  margin: 0 2px 0 4px;
+  gap: 6px;
+  font-size: var(--fs-11);
+}
+#st-space .space-sync-who {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-members {
+  margin-top: 8px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  overflow: hidden;
+}
+#st-space .space-sync-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-member + .space-sync-member {
+  border-top: 1px solid var(--ark-hairline, var(--line));
+}
+#st-space .space-sync-member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-500);
+}
+#st-space .space-sync-you {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 20px;
+}
+#st-space .space-sync-code {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--ark-hairline-strong, var(--line));
+  border-radius: 10px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink, var(--ink));
+  font-size: 16px;
+  font-weight: var(--fw-600);
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: all;
+}
+#st-space .space-sync-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: var(--fs-12);
+  color: var(--ark-ink-2, var(--muted));
+  cursor: pointer;
+}
+#st-space .space-sync-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* ---------- 第 245 轮：账号体现（侧栏底栏头像首字 + 角色；账户页签多端账号卡） ---------- */
+#space-sync-strip .space-sync-avatar {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-sync-strip .space-sync-avatar[hidden],
+#space-sync-strip .space-sync-strip-role[hidden] {
+  display: none;
+}
+#space-sync-strip .space-sync-strip-role {
+  flex: none;
+  font-size: 10px;
+  font-weight: var(--fw-500);
+  color: var(--ark-ink-3, var(--muted));
+  white-space: nowrap;
+}
+#space-account-summary {
+  margin: 12px 0 14px;
+  max-width: 640px;
+}
+#space-account-summary .space-account-card {
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 16px;
+  background: var(--ark-surface, var(--surface));
+  box-shadow: var(--ark-shadow-card, none);
+  padding: 14px;
+}
+#space-account-summary .space-account-title {
+  margin-bottom: 8px;
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink-3, var(--muted));
+}
+#space-account-summary .space-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#space-account-summary .space-account-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-account-summary .space-account-name {
+  font-size: 15px;
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+}
+#space-account-summary .space-account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#space-account-summary .space-account-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#space-account-summary .space-account-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#space-account-summary .space-account-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#space-account-summary .space-account-hint {
+  margin: 8px 0 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+#space-account-summary .space-account-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+
+/* 第 246 轮：移动端远程控制弹窗顶部的多端账号带（让远程控制与账号体系是一套身份） */
+#mc-account-band {
+  margin-top: var(--space-3, 12px);
+  padding: 10px 12px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: var(--radius-md, 12px);
+  background: var(--ark-surface, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#mc-account-band .mc-account-band-title {
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink-3, var(--muted));
+}
+#mc-account-band .mc-account-band-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#mc-account-band .mc-account-band-avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#mc-account-band .mc-account-band-name {
+  font-size: var(--fs-13, 13px);
+  font-weight: var(--fw-600);
+  color: var(--ark-ink, var(--ink));
+}
+#mc-account-band .mc-account-band-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ark-hover, var(--fill));
+  color: var(--ark-ink-2, var(--muted));
+  font-size: var(--fs-11);
+  font-weight: var(--fw-600);
+  line-height: 1;
+}
+#mc-account-band .mc-account-band-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ark-ink-3, var(--muted));
+}
+#mc-account-band .mc-account-band-badge[data-state="ok"] {
+  background: color-mix(in srgb, var(--ark-good, var(--accent)) 12%, transparent);
+  color: var(--ark-ink, var(--ink));
+}
+#mc-account-band .mc-account-band-badge[data-state="ok"]::before {
+  background: var(--ark-good, var(--accent));
+}
+#mc-account-band .mc-account-band-btn {
+  margin-left: auto;
+  flex: none;
+}
+#mc-account-band .mc-account-band-devices,
+#mc-account-band .mc-account-band-hint {
+  margin: 0;
+  font-size: var(--fs-12);
+  line-height: 18px;
+  color: var(--ark-ink-2, var(--muted));
+}
+
+
+/* 窄窗（产品 minWidth 480）：弹窗本身可滚动，账号带只留一行身份 + 入口，别把「生成配对码」挤出首屏 */
+@media (max-width: 640px) {
+  #mc-account-band {
+    padding: 8px 10px;
+  }
+  #mc-account-band .mc-account-band-title,
+  #mc-account-band .mc-account-band-devices,
+  #mc-account-band .mc-account-band-hint {
+    display: none;
+  }
+  #mc-account-band .mc-account-band-name {
+    font-size: var(--fs-12);
+  }
+}
+
+
+/* 第 247 轮（botark-design 走查）：model_center.css 的通用 .mc-card/.mc-note/.mc-state 与
+   移动端远程控制弹窗同名类撞车（.mc-state 被压成 nowrap 胶囊 → 状态文字叠到按钮上；
+   .mc-card padding 18/20、.mc-note 变灰块）。这里在 #mobile-control-modal 下按 Sand 口径收回：
+   surface + hairline + 圆角 token，状态行可换行，不叠字；弹窗加宽到 920 让双列有呼吸。 */
+#mobile-control-modal .mc-sheet {
+  --sheet-w: 920px;
+}
+#mobile-control-modal .mc-subtitle {
+  max-width: none;
+}
+#mobile-control-modal .mc-card {
+  gap: var(--space-2);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: none;
+  min-width: 0;
+}
+#mobile-control-modal .mc-note {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  line-height: var(--lh-20);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+#mobile-control-modal .mc-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: var(--lh-20);
+  white-space: normal;
+}
+#mobile-control-modal .mc-state::before {
+  display: none;
+}
+#mobile-control-modal .mc-state .mc-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  line-height: var(--lh-20);
+  overflow-wrap: anywhere;
+}
+#mobile-control-modal .mc-state .mc-state-btn {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-console {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#mobile-control-modal .mc-console-url {
+  background: var(--bg0);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+/* 已登记的设备：两行网格（名称/元信息 + 右侧吊销键），徽标不换行；列表限高滚动，
+   不让 10 条已吊销记录把整张弹窗撑到出视口 */
+#mobile-control-modal .mc-roster {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+#mobile-control-modal .mc-roster-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name action" "meta action";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+#mobile-control-modal .mc-roster-name {
+  grid-area: name;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-600);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: none;
+  font-size: var(--text-xs, 11px);
+  line-height: var(--lh-16, 16px);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-roster-kind,
+#mobile-control-modal .mc-roster-badge.revoked {
+  flex: none;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-seen {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#mobile-control-modal .mc-roster-badge.revoked {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+}
+#mobile-control-modal .mc-roster-revoke {
+  grid-area: action;
+  margin: 0;
+  flex: none;
+  white-space: nowrap;
+}
+
+
+/* 第 248 轮：账户页签里的旧多档案表单退场（只保留通知邮箱），已吊销设备补「移除」入口 */
+#st-account .space-account-legacy-hidden {
+  display: none !important;
+}
+#st-account .space-account-email-hint {
+  margin: 4px 0 10px;
+  font-size: var(--text-xs, 11px);
+  line-height: var(--lh-16, 16px);
+  color: var(--muted);
+}
+#mobile-control-modal .mc-roster-row.is-revoked .mc-roster-revoke {
+  display: none;
+}
+#mobile-control-modal .mc-roster-remove {
+  grid-area: action;
+  margin: 0;
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #space-sync-strip,
+  #st-space .space-sync-token,
+  #st-space .space-sync-seg-btn {
+    transition: none;
+  }
+  #st-space .space-sync-seg-btn:active {
+    transform: none;
+  }
+  #space-sync-strip:active {
+    transform: none;
+  }
+}
+/* ---------- 第 252 轮：账号与同步 · 已登记设备（owner 可移除其它设备） ---------- */
+#st-space .space-sync-devices {
+  margin-top: 8px;
+  border: 1px solid var(--ark-hairline, var(--line));
+  border-radius: 10px;
+  background: var(--ark-surface, var(--surface));
+  overflow: hidden;
+}
+#st-space .space-sync-device {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: var(--fs-12);
+  color: var(--ark-ink, var(--ink));
+}
+#st-space .space-sync-device + .space-sync-device {
+  border-top: 1px solid var(--ark-hairline, var(--line));
+}
+#st-space .space-sync-device-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-500);
+}
+#st-space .space-sync-device.is-revoked .space-sync-device-name {
+  color: var(--ark-ink-3, var(--muted));
+  text-decoration: line-through;
+}
+#st-space .space-sync-device .space-sync-badge.is-revoked {
+  flex: none;
+  color: var(--ark-ink-3, var(--muted));
+}
+#st-space .space-sync-device-act {
+  flex: none;
+  margin-left: auto;
+}

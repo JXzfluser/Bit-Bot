@@ -20,7 +20,7 @@
  *   - 全程只用 createElement / createTextNode 建节点，**不拼 HTML 字符串**，
  *     所以模型输出里的 `<script>`、`<img onerror>` 永远只是文本；
  *   - 链接只认 http(s)（也认 mailto），其余（javascript:、data:、相对路径）退化成文字；
- *   - 图片语法不渲染成 <img>（会触发渲染进程去拉远端），保留成「说明：地址」；
+ *   - 图片语法不渲染成 <img>（会触发渲染进程去拉远端），合法 http(s) 地址降级成外链卡片（.md-extimg），其余保留文本；
  *   - 围栏/行内代码里的字符原样保留，不再解析。
  *
  * 测试口径：renderInto(container, text, doc) 的 doc 可注入，`prove_message_view.js`
@@ -89,7 +89,26 @@
         }
         var img = p.match(/^!\[([^\]\n]+)\]\(([^)\s]*)\)$/);
         if (img) {
-          parent.appendChild(doc.createTextNode(img[1] + "：" + img[2]));
+          /* 第 296 轮：Markdown 图片仍不生成 <img>（不触发远端拉取 / 不泄露访问行为），
+             但把「说明：地址」的裸文本升级成安全的外链卡片：alt + 站点 + 点击交给 Host 用系统浏览器打开。 */
+          var imgSrc = String(img[2] || "");
+          if (safeHref(imgSrc)) {
+            var card = node("a", "md-extimg");
+            card.setAttribute("href", imgSrc);
+            card.setAttribute("rel", "noopener noreferrer");
+            var ic = node("span", "md-extimg-ic");
+            ic.setAttribute("aria-hidden", "true");
+            card.appendChild(ic);
+            card.appendChild(node("span", "md-extimg-alt")).appendChild(doc.createTextNode(img[1]));
+            var host = "";
+            try {
+              host = imgSrc.replace(/^https?:\/\//i, "").split(/[/?#]/)[0] || "";
+            } catch (_) { host = ""; }
+            if (host) card.appendChild(node("span", "md-extimg-host")).appendChild(doc.createTextNode(host));
+            parent.appendChild(card);
+          } else {
+            parent.appendChild(doc.createTextNode(img[1] + "：" + img[2]));
+          }
           continue;
         }
         var m = p.match(/^\[([^\]\n]+)\]\(([^)\s]*)\)$/);
@@ -293,6 +312,56 @@
       if (doc) return createRenderer(d, opts).renderInto(container, text);
       if (!defaultRenderer) defaultRenderer = createRenderer(d, opts);
       return defaultRenderer.renderInto(container, text);
+    },
+
+    /* 带外部内容围栏的一条消息怎么排。
+       选项：{ untrusted: untrustedApi, quoteLabel: string }
+       规则：围栏内的文字**保持纯文本**（放进 quote 块，标来源），围栏外的
+       文字照常按 markdown 排。返回 { quoted }。
+       为什么不是「有围栏就整条退化成纯文本」：一份正常的长交付只要引用了
+       一句外部原话，整篇就会变成 ## 与 ** 原样暴露的文字墙，读者没法看。
+       这里把安全边界画在**围栏那一段**上，而不是整条消息上。 */
+    renderMixedInto: function (container, text, doc, opts) {
+      var d = doc || (typeof document !== "undefined" ? document : null);
+      if (!d) throw new Error("message_view: 没有可用的 document");
+      var o = opts || {};
+      var raw = String(text == null ? "" : text);
+      var api = o.untrusted;
+      var slices = null;
+      if (api && typeof api.parse === "function") {
+        try {
+          slices = api.parse(raw);
+        } catch (e) {
+          slices = null;
+        }
+      }
+      if (!slices || !slices.length) {
+        this.renderInto(container, raw, doc, o);
+        return { quoted: 0 };
+      }
+      var quoted = 0;
+      for (var i = 0; i < slices.length; i += 1) {
+        var sl = slices[i] || {};
+        if (sl.kind === "fenced") {
+          var box = d.createElement("div");
+          box.className = "ub-quote";
+          var src = d.createElement("div");
+          src.className = "ub-quote-src";
+          src.textContent = (o.quoteLabel || "Quoted source") + " · " + (sl.source || "external");
+          var qbody = d.createElement("div");
+          qbody.className = "ub-quote-body";
+          qbody.textContent = String(sl.text || "");
+          box.appendChild(src);
+          box.appendChild(qbody);
+          container.appendChild(box);
+          quoted += 1;
+          continue;
+        }
+        var piece = String(sl.text || "");
+        if (!piece.trim()) continue;
+        this.renderInto(container, piece, doc, o);
+      }
+      return { quoted: quoted };
     },
   };
 });

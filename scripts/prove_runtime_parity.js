@@ -5,7 +5,7 @@
  *
  * 换管道的风险不在"能不能换"，而在"换到一半，有一半按钮悄悄不工作了"。
  * 所以这里把三件事钉成数字：
- *   1. 渲染层（index.html）到底调了哪些 `bitbot.*`，各几次；
+ *   1. 渲染层（index.html + app_main.js + features/*）到底调了哪些 `bitbot.*`，各几次；
  *   2. 这些调用里，多少个已经有运行时方法接得住（或明确归壳）；
  *   3. 还有哪些没接 —— 按调用次数排序打出来，下一批补哪个不用猜。
  *
@@ -15,9 +15,12 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readMainSource } = require("./lib_main_source");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
-const HTML = path.join(REPO, "hosts", "desktop", "index.html");
+/* 渲染层源 = index.html + i18n_dict + app_main.js + features/*（第 151/152 轮外移后，
+   只读 index.html 会量到 0 个调用点 —— 第 161 轮改读合并源）。 */
 const PRELOAD = path.join(REPO, "hosts", "desktop", "preload.js");
 const SERVER = path.join(REPO, "hosts", "shared", "runtime_server.js");
 
@@ -41,6 +44,9 @@ const BINDINGS = {
   "artifacts.reviewByBot": "artifacts.reviewByBot",
   exportText: "exportText",
   "surface.read": "surface.read",
+  "loopInbox.list": "loop.inbox.list",
+  "loopInbox.answer": "loop.inbox.answer",
+  "loopInbox.start": "loop.inbox.start",
   "sessions.list": "sessions.list",
   "sessions.get": "sessions.get",
   "sessions.create": "sessions.create",
@@ -71,6 +77,7 @@ const BINDINGS = {
   cnStatus: "cn.status",
   "plugins.list": "plugins.list",
   "plugins.manifest": "plugins.manifest",
+  "assistant.packs": "assistant.packs",
   "attachments.preview": "attachments.preview",
   "bots.op": "bots.op",
   "bots.setGroup": "bots.setGroup",
@@ -101,6 +108,11 @@ const BINDINGS = {
   productStatus: "product.status",
   llmCatalog: "llm.catalog",
   llmModels: "llm.models",
+  llmQuota: "llm.quota",
+  llmRouter: "llm.router",
+  cockpitRead: "cockpit.read",
+  cockpitSave: "cockpit.save",
+  cockpitHotCollect: "cockpit.hotCollect",
   "bots.setPrompt": "bots.setPrompt",
   "bots.setDeliverable": "bots.setDeliverable",
   "routines.list": "routines.list",
@@ -131,8 +143,23 @@ const BINDINGS = {
   "plugins.manifest.enable": "plugins.manifest",
   "plugins.manifest.disable": "plugins.manifest",
   "plugins.manifest.uninstall": "plugins.manifest",
+  "plugins.manifest.audit": "plugins.manifest",
   "plugins.toolToggle": "plugins.toolToggle",
   "daemon.status": "daemon.status",
+  "wx.list": "wechat.pipeline.list",
+  "wx.board": "wechat.pipeline.board",
+  "wx.article": "wechat.pipeline.get",
+  "wx.attest": "wechat.pipeline.attest",
+  "wx.metrics": "wechat.pipeline.metrics",
+  "wx.link": "wechat.pipeline.link",
+  "wx.sync": "wechat.pipeline.sync",
+  /* wx.run 是 Electron 主进程的公众号/洞察动作门面（new/draft/plan/retro/topicAdd/hotTopic…），
+     落库的选题动作对齐 wechat.topics.add；其余动作走 wechat.pipeline.*。 */
+  "wx.run": "wechat.topics.add",
+  llmUpsertProvider: "llm.upsertProvider",
+  llmSaveSampling: "llm.saveSampling",
+  llmTest: "llm.test",
+  "runbooks.list": "runbooks.list",
 };
 
 /* 事件订阅：渲染层的 onXxx 不是"方法"，是 SSE 上的一条事件名。
@@ -156,9 +183,15 @@ const EVENTS = {
    不被它们稀释。 */
 const SHELL_ONLY = {
   openArtifact: "OS 默认程序打开",
+  openExternal: "交给 OS 浏览器打开外链（服务端没有浏览器）",
+  "links.open": "同上：工作台热点详情「打开原文」走归壳 links.open（IPC → link_open 纪律，仅 http/https；服务端没有浏览器）",
+  "runtime.info": "运行时连没连上，读的是主进程 env，是桌面壳自己的判断",
   "badge.set": "Dock/任务栏角标",
   "attachments.pick": "系统文件选择器",
   "pairing.copy": "剪贴板",
+  copyArticleBody: "主进程剪贴板写正文（服务端没有剪贴板，也不回整篇正文）",
+  clipboardWriteRich: "主进程剪贴板写纯文本/富文本（服务端没有剪贴板；模型中心复制 Agent 接入片段用它）",
+  "wx.status": "公众号配置/能力状态读本机 env 与连接 vault；服务端不持有桌面壳配置，密钥只回掩码视图",
   "pairing.code": "本机配对码（要读硬件）",
   onTurnBusy: "busy 事件（走 SSE，不是方法）",
   "ota.check": "自动更新靠 electron-updater + 打包态",
@@ -185,6 +218,13 @@ const SHELL_ONLY = {
   "secrets.runGate": "跑本机验收脚本（bash 子进程）",
   "onChannelBound": "入站事件，服务端未起入站",
   "onApprovalAlwaysAllow": "由 approvals.decide 的回执替代，不再单播",
+  llmLocalSources: "本机账号 / 本机模型授权接入（Magpie 式）读的是桌面本机应用的登录态与本机服务（Ollama / Magpie 网关），服务端不持有这些凭据",
+  llmGateway: "标准协议出口跑在桌面主进程的 127.0.0.1 回环监听上（OpenAI 兼容 /v1）；网关密钥与监听配置只在本机桌面，服务端不持有",
+  llmAccounts: "多账号会话保持读的是桌面本机 .env.local / 本机登录态与冷却记录，服务端不持有这些凭据",
+  llmExperimental: "个人实验模式（会话凭据导入）写的是桌面本机 .env.local 与 providers.json，服务端不持有本机会话凭据",
+  localAgentsProbe: "本地 Coding Agent（claude/pi/codex/opencode）探测读的是桌面本机可执行文件与版本号，属于桌面工具链；服务端不持有本机 CLI，Phase 0 也不执行任务",
+  localAgentsCreate: "创建外援 Bot（kind=local_agent）写的是桌面本机 data/desktop/bots.json，并依赖本机 CLI 登录态；服务端不持有本机 Agent 配置",
+  llmAgentRoutes: "本机 Coding Agent 的模型选择存桌面本机 data/llm/agent_routes.json，只驱动 127.0.0.1 网关给本机 CLI 的接入片段；服务端不持有本机 Agent 配置",
   "grok.scan": "Grok 迁移读本机桌面数据目录（hosts/desktop/grok_import）",
   "grok.apply": "同上",
   "github.status": "读本机 gh CLI 的登录态（工具链，不是服务状态）",
@@ -209,13 +249,22 @@ const COVERED_FLOOR = 187;
 
 function main() {
   console.log("[1] 读三份事实");
-  const html = fs.readFileSync(HTML, "utf8");
+  const html = readUiSource(REPO);
   const server = fs.readFileSync(SERVER, "utf8");
 
   const methods = new Set();
   const mre = /methods\.set\("([^"]+)"/g;
   let m;
-  while ((m = mre.exec(server))) methods.add(m[1]);
+  /* 方法表来源：runtime_server.js + 按域拆出的 hosts/shared/*_methods.js（ADR 0016 巨型文件棘轮）。 */
+  const methodSources = [server];
+  const sharedDir = path.join(REPO, "hosts", "shared");
+  for (const f of fs.readdirSync(sharedDir).sort()) {
+    if (f.endsWith("_methods.js")) methodSources.push(fs.readFileSync(path.join(sharedDir, f), "utf8"));
+  }
+  for (const src of methodSources) {
+    mre.lastIndex = 0;
+    while ((m = mre.exec(src))) methods.add(m[1]);
+  }
   check("运行时方法表读得出来", methods.size >= 30, methods.size);
 
   console.log("[2] 渲染层到底调了什么（只数调用，不数命名空间）");
@@ -287,13 +336,14 @@ function main() {
   /* 窗口是 sandbox:true —— preload 里 require 仓内模块会直接炸掉整个
      exposeInMainWorld，界面变成「bitbot is undefined」。这条尺子就是为那次
      真踩到的坑立的：口子必须开在 preload 自己身上。 */
-  const sandboxed = /sandbox:\s*true/.test(fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8"));
+  const mainSrc = readMainSource(REPO);
+  const sandboxed = /sandbox:\s*true/.test(mainSrc);
   check("窗口仍是 sandbox:true（所以 preload 不能 require 仓内模块）", sandboxed);
   check("preload 没有 require 仓内共享模块", !/require\(["']\.\.\//.test(preload));
-  check("preload 的运行时配置来自主进程同步口",
-    /sendSync\("bitbot:runtime:config"\)/.test(preload) &&
-    /ipcMain\.on\("bitbot:runtime:config"/.test(
-      fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8")));
+  check("preload 的运行时配置走异步口（ARCH-04：不再 sendSync 阻塞首屏）",
+    /ipcDirect\("bitbot:runtime:config"\)/.test(preload) &&
+    !/sendSync\(/.test(preload) &&
+    /ipcMain\.handle\("bitbot:runtime:config"/.test(mainSrc));
 
   console.log("[6] 订阅的每个事件都得真有人广播");
   const notBroadcast = Object.entries(EVENTS)

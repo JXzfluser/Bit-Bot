@@ -109,6 +109,9 @@ function wxStub(opts = {}) {
         }
         return send({ media_id: "MID1" });
       }
+      if (url.pathname === "/cgi-bin/draft/delete") {
+        return send({ errcode: 0, errmsg: "ok" });
+      }
       if (url.pathname === "/cgi-bin/freepublish/submit") return send({ publish_id: "P1", msg_data_id: "M1" });
       if (url.pathname === "/cgi-bin/freepublish/get") return send({ publish_status: 0, article_id: "A1" });
       if (url.pathname === "/datacube/getarticlesummary") {
@@ -179,6 +182,21 @@ async function main() {
       payload.need_open_comment === 1,
     "W-08 草稿请求体带 title/content/thumb_media_id/评论开关",
     payload,
+  );
+
+  const delRes = await mp.draftDelete("MID_OLD");
+  const delPaths = stub.seen().filter((s) => s.path === "/cgi-bin/draft/delete");
+  check(
+    delRes.ok && delRes.deleted === true && delRes.media_id === "MID_OLD" &&
+      delPaths.length === 1 && delPaths[0].body && delPaths[0].body.media_id === "MID_OLD",
+    "W-08b draftDelete 打 /cgi-bin/draft/delete 且回 deleted",
+    { res: delRes, calls: delPaths },
+  );
+  const delEmpty = await mp.draftDelete("");
+  check(
+    delEmpty.ok === false && delEmpty.code === "no_media_id",
+    "W-08c draftDelete 缺 media_id 直接拒",
+    delEmpty,
   );
 
   /* ---- 4. 40164 要说是 IP 白名单 -------------------------------------- */
@@ -258,6 +276,49 @@ async function main() {
     "W-19 数字没有出处是 warn（不直接用 blocker 拦人）",
     unsourced.warns,
   );
+
+  {
+    const {
+      extractDigestFromDraft,
+      ensureDigest,
+    } = require("../hosts/shared/wechat_pipeline");
+    const bodyWith =
+      GOOD_BODY + "\n\n**摘要**：本机链路六步每步有返回，人只在审稿和群发点头。\n";
+    const dug = extractDigestFromDraft(bodyWith);
+    check(/六步/.test(dug) && dug.length >= 8, "W-19b 正文「摘要：」行能抽出 digest", dug);
+    const filled = ensureDigest({}, bodyWith);
+    check(filled.filled === true && filled.digest === dug, "W-19c ensureDigest 回填 meta", filled);
+    const kept = ensureDigest({ digest: "已有摘要保留不动" }, bodyWith);
+    check(kept.filled === false && kept.digest === "已有摘要保留不动", "W-19d 已有 meta.digest 不覆盖", kept);
+    const noDig = reviewContent({ title: "缺摘要的稿", body: GOOD_BODY, meta: {} });
+    check(noDig.warns.some((x) => x.code === "digest_missing"), "W-19e 无 digest 仍 warn", noDig.warns);
+    const withDig = reviewContent({
+      title: "有摘要的稿",
+      body: bodyWith,
+      meta: ensureDigest({}, bodyWith).meta,
+    });
+    check(
+      !withDig.warns.some((x) => x.code === "digest_missing"),
+      "W-19f 回填后 review 无 digest_missing",
+      withDig.warns,
+    );
+
+    const dRoot = tmpRoot("digest-sync");
+    const pipeD = createWechatPipeline({ dataRoot: dRoot, mp: mpNone });
+    const artD = pipeD.newArticle({ title: "摘要回填样本", kind: "实测" });
+    pipeD.saveDraft(artD.id, bodyWith);
+    const revD = pipeD.reviewArticle(artD.id);
+    const metaD = JSON.parse(
+      fs.readFileSync(path.join(dRoot, "wechat-mp", "articles", artD.id, "meta.json"), "utf8"),
+    );
+    check(
+      revD.digest_filled === true &&
+        String(metaD.digest || "").includes("六步") &&
+        !(revD.warns || []).some((x) => x.code === "digest_missing"),
+      "W-19g reviewArticle 自动写 meta.digest 且无 digest_missing",
+      { digest: metaD.digest, warns: revD.warns, filled: revD.digest_filled },
+    );
+  }
 
   const buried = reviewContent({
     title: "开头全是长段的稿子",
@@ -345,6 +406,28 @@ async function main() {
   pipe.recordMetrics(art.id, { read: 360, share: 9, comment: 3, new_followers: 2 });
   const ev2 = pipe.evaluate(art.id);
   check(ev2.ok && ev2.passed === 4, "W-32 达标时 4/4", ev2);
+
+  /* ---- 9b. 复盘结论（第 259 轮） ---- */
+  {
+    const futureMs = Date.now() + 49 * 3600 * 1000;
+    const r = pipe.retroArticle(art.id, { nowMs: futureMs });
+    check(r.ok === true && r.retro.verdict === "pass", "W-34 达标稿出复盘结论 verdict=pass", r.retro && r.retro.verdict);
+    const retroFile = path.join(pipe.paths.articlesDir, art.id, "retro.json");
+    check(fs.existsSync(retroFile), "W-34b retro.json 落盘");
+    const rr = JSON.parse(fs.readFileSync(retroFile, "utf8"));
+    check(rr.metrics.read === 360 && rr.metrics.share === 9 && rr.metrics.comment === 3 && rr.metrics.followers === 2, "W-34c 只回填已知观测值，缺项不补 0", JSON.stringify(rr.metrics));
+    check(Array.isArray(rr.keep) && rr.keep.some((k) => k.includes("审稿通过")), "W-34d 保留项记审稿通过", rr.keep);
+    check(Boolean(rr.conclusion) && Array.isArray(rr.evidence) && rr.evidence.includes("metrics.json"), "W-34e 结论与人话证据齐全");
+    const st = pipe.loadArticle(art.id);
+    check(st.stage === "retro" && st.history.some((h) => h.stage === "retro"), "W-34f 阶段推进到 retro 并留痕");
+
+    const art2 = pipe.newArticle({ title: "还没回填的稿" });
+    const r2 = pipe.retroArticle(art2.id);
+    check(r2.ok === false && r2.code === "no_metrics", "W-35 无样本不出结论（no_metrics）", r2);
+    check(!fs.existsSync(path.join(pipe.paths.articlesDir, art2.id, "retro.json")), "W-35b 无样本不写 retro.json");
+    /* 清掉这篇空稿：不污染后面漏斗按篇计数（W-55）。 */
+    fs.rmSync(path.join(pipe.paths.articlesDir, art2.id), { recursive: true, force: true });
+  }
 
   const report = pipe.weeklyReport({ from: "2000-01-01", to: "2099-12-31" });
   check(
@@ -498,9 +581,162 @@ async function main() {
     let missing = null;
     try { pipeT.promoteTopic("t-nope"); } catch (e) { missing = String(e.message); }
     check(/没有这个选题/.test(String(missing)), "W-75 立不存在的选题明确报错", missing);
+
+    const t3 = pipeT.addTopic({ title: "给本地 Agent 接工具的门禁复盘", kind: "实测", evidence: "git:test" });
+    const a3 = pipeT.newArticle({ title: t3.title, kind: t3.kind, topicId: t3.id, form: "essay" });
+    const t3r = pipeT.rankTopics().find((x) => x.id === t3.id);
+    check(a3.topic_id === t3.id && t3r && t3r.article_id === a3.id, "W-76 newArticle 带 topicId 时回写选题 article_id（避免 orphan）", { topic: t3r && t3r.article_id, art: a3.topic_id });
   }
 
-  /* ---- 10. 数据不出 dataRoot ------------------------------------------ */
+  /* ---- 9f. 人话状态板：有 media_id 才算「等你发表」 -------------------- */
+  {
+    const bRoot = tmpRoot("board");
+    const pipeB = createWechatPipeline({ dataRoot: bRoot, mp: mpNone });
+    const a1 = pipeB.newArticle({ title: "人话板样本甲", kind: "实测" });
+    pipeB.saveDraft(a1.id, GOOD_BODY);
+    pipeB.reviewArticle(a1.id);
+    pipeB.renderHtml(a1.id);
+    const before = pipeB.statusBoard();
+    check(before.ok === true && /机器还在推进|没有稿件|本机/.test(before.headline + before.text), "W-76 没进草稿箱时不催人发表", before.headline);
+    check((before.need_you || []).length === 0, "W-77 无 media_id 时 need_you 为空", before.need_you);
+    const dir = path.join(bRoot, "wechat-mp", "articles", a1.id);
+    /* 第 82 轮把门面闸接进 statusBoard 之后，这份 fixture 就再也过不了闸：
+       正文 0 张图、meta 里没有封面 → 判「箱里那版缺件」→ need_you 空。
+       闸是对的（人点开确实是纯文字），错的是 fixture：补一张正文图和一个封面。 */
+    const htmlPath = path.join(dir, "article.html");
+    fs.writeFileSync(htmlPath, '<p><img src="cards/cover-01.png" alt="首图"></p>' + fs.readFileSync(htmlPath, "utf8"));
+    const metaPath = path.join(dir, "meta.json");
+    const meta0 = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    meta0.thumb_media_id = "THUMB_FAKE_FOR_BOARD";
+    meta0.digest = "这篇讲一条链路怎么把稿子推到待发，人只做两次判断";
+    fs.writeFileSync(metaPath, JSON.stringify(meta0, null, 2));
+    fs.writeFileSync(path.join(dir, "publish.json"), JSON.stringify({ mode: "draft", media_id: "MEDIA_FAKE_FOR_BOARD", at: new Date().toISOString() }));
+    pipeB.stampStage(a1.id, "publish", "测试进草稿箱");
+    const after = pipeB.statusBoard();
+    check((after.need_you || []).length === 1 && after.need_you[0].title.includes("人话板样本甲"), "W-78 有 media_id 后进入 need_you", after.need_you);
+    check(/草稿箱/.test(after.you_do || "") && !/media_id/i.test(after.text || ""), "W-79 人话步骤指向草稿箱且不甩 media_id", after.you_do);
+    const afterBlob = JSON.stringify({ need_you: after.need_you, reality_check: after.reality_check });
+    check(
+      !/"media_id"\s*:/.test(afterBlob) && !/MEDIA_FAKE_FOR_BOARD/.test(afterBlob),
+      "W-79f statusBoard 条目不携带 raw media_id 字段",
+      after.need_you && after.need_you[0],
+    );
+
+    /* 待发口径诚实：本地标 deleted_from_draft_box 后不再催人发表。 */
+    fs.writeFileSync(
+      path.join(dir, "publish.json"),
+      JSON.stringify({
+        mode: "draft",
+        media_id: "MEDIA_FAKE_FOR_BOARD",
+        at: new Date().toISOString(),
+        deleted_from_draft_box: true,
+        deleted_at: new Date().toISOString(),
+      }),
+    );
+    const gone = pipeB.statusBoard();
+    check(
+      (gone.need_you || []).length === 0,
+      "W-79b 标 deleted_from_draft_box 后不进 need_you",
+      gone.need_you,
+    );
+    const goneRow = (gone.articles || []).find((r) => r && r.id === a1.id);
+    check(
+      goneRow && goneRow.who === "done" && /移除|删除/.test(String(goneRow.status || "")),
+      "W-79c 撤箱稿 who=done，文案标明已移除",
+      goneRow,
+    );
+  }
+
+  /* ---- 9g. 纯函数：草稿箱谓词与 board 同口径 ---- */
+  {
+    const { isInDraftBoxForHuman, isRemovedFromDraftBox } = require("../hosts/shared/wechat_draft_box");
+    check(
+      isInDraftBoxForHuman({ media_id: "M1" }) === true &&
+        isInDraftBoxForHuman({ media_id: "M1", deleted_from_draft_box: true }) === false &&
+        isInDraftBoxForHuman({}) === false,
+      "W-79d isInDraftBoxForHuman 认 media_id 且排除 deleted",
+    );
+    check(
+      isRemovedFromDraftBox({ deleted_from_draft_box: true }) === true &&
+        isRemovedFromDraftBox({ media_id: "M1" }) === false,
+      "W-79e isRemovedFromDraftBox",
+    );
+  }
+
+  /* ---- 9b. 体裁：图卡体（card）不该被长文的硬指标拦下 ---------------- */
+  {
+    const cardBody = [
+      "草稿箱里躺着 9 篇等发表的稿子，5 篇一张图都没有。",
+      "",
+      "不是没人写，是流程里少了「出图」这一关：正文写完就进了草稿箱。",
+      "",
+      "图里那条链路断在第 5 步，看一眼就明白。",
+      "",
+      "你的草稿箱里，最近一篇有图吗？",
+    ].join("\n");
+    const card = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "card", cards: ["a.png"], digest: "草稿箱里 9 篇待发，5 篇没图。" },
+    });
+    check(card.ok === true, "W-47 图卡体 120 字 + 一张图能过审", JSON.stringify(card.blockers));
+    check(card.stats.form === "card", "W-48 stats 记着体裁", card.stats.form);
+    check(!card.blockers.some((b) => b.code === "body_too_short"), "W-49 图卡体不套 600 字门槛");
+
+    const fat = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody + "\n" + "这段是多余的复述。".repeat(80),
+      meta: { form: "card", cards: ["a.png"], digest: "x" },
+    });
+    check(fat.warns.some((w) => w.code === "card_body_overweight"), "W-50 图卡体正文超 420 字要提示在抢图的活");
+
+    const noCards = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "card", digest: "x" },
+    });
+    check(noCards.warns.some((w) => w.code === "no_cards_yet"), "W-51 图卡体没图时先提醒（硬闸在 publish）");
+    check(!noCards.blockers.some((b) => b.code === "no_cards_in_article"), "W-52 审稿阶段不因缺图直接拦死");
+
+    const essay = reviewContent({
+      title: "9 篇待发稿，5 篇一张图都没有",
+      body: cardBody,
+      meta: { form: "essay", digest: "x" },
+    });
+    check(essay.blockers.some((b) => b.code === "body_too_short"), "W-53 长文体 600 字门槛还在（没被放宽）");
+  }
+
+  /* ---- 10. 摘要（列表页第一句）不能是小标题或断句残片 ------------------ */
+  {
+    const root = tmpRoot("digest");
+    const pipe = createWechatPipeline({ dataRoot: root, mp: { ok: true } });
+    const id = pipe.newArticle({ title: "摘要验收" }).id;
+    pipe.saveDraft(id, [
+      "# 摘要验收",
+      "",
+      "## 先说结论",
+      "",
+      "草稿箱里堆着 9 篇等发表的稿子，其中 5 篇一张图都没有。这是流程少了看图这一关。",
+      "",
+      "| 阶段 | 数 |",
+      "| --- | --- |",
+      "| 待发 | 9 |",
+    ].join("\n"));
+    pipe.renderHtml(id);
+    const dig = JSON.parse(fs.readFileSync(path.join(root, "wechat-mp", "articles", id, "meta.json"), "utf8")).digest;
+    check(!/^\s/.test(dig), "W-35 摘要不带前导空格", JSON.stringify(dig));
+    check(!/先说结论/.test(dig), "W-36 摘要不拿小标题当正文", JSON.stringify(dig));
+    check(/。$/.test(dig), "W-37 摘要在句末收口，不在半句处切", JSON.stringify(dig));
+    check(dig.length <= 60, "W-38 摘要 ≤60 字", String(dig.length));
+
+    const id2 = pipe.newArticle({ title: "长句验收" }).id;
+    pipe.saveDraft(id2, "这是一段特别长的开头没有任何标点一直往下写所以只能硬切并且必须留省略号给读者一个交代说明后面还有内容但是列表页放不下这么多字" + "继续写".repeat(20));
+    pipe.renderHtml(id2);
+    const dig2 = JSON.parse(fs.readFileSync(path.join(root, "wechat-mp", "articles", id2, "meta.json"), "utf8")).digest;
+    check(/…$/.test(dig2) && dig2.length <= 60, "W-39 硬切时留省略号且不超长", JSON.stringify(dig2));
+  }
+
+  /* ---- 11. 数据不出 dataRoot ------------------------------------------ */
   const stray = fs.readdirSync(dirPipe).filter((n) => n !== "wechat-mp");
   check(stray.length === 0, "W-34 所有状态都落在 <dataRoot>/wechat-mp 之下", stray);
 

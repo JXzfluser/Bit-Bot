@@ -24,6 +24,35 @@ You can browse and install extra skills here:
 - Try to keep deprecated blocks in file called `deprecated.mbt` in each
   directory.
 
+## Architecture and startup red lines (ADR 0016)
+
+Read `docs/architecture-health.md` and `docs/adr/0016-startup-performance-and-architecture-ratchet.md`
+before touching `hosts/desktop/` or `hosts/shared/`.
+
+- Keep startup free of compilation: `bootBanner()` must not spawn `moon`/kernel, and
+  `warmKernel()` must stay after `createWindow()` (deferred, not blocking first paint).
+- Do not add `ipcRenderer.sendSync` or other sync IPC; `preload.js` must stay at ≤ 1
+  (target 0).
+- Do not grow the known giant files (`hosts/desktop/index.html` inline scripts,
+  `hosts/desktop/main.js`, `hosts/shared/host_ffi.js`, `hosts/desktop/product_surface.js`,
+  `hosts/shared/runtime_server.js`). Split into a module first.
+- No copy-pasted init blocks; keep one log-tee block in `main.js`.
+- Run `node scripts/prove_architecture_health.js` with the other desktop gates; baselines
+  only go down and must be lowered when a refactor shrinks the files.
+- Keep existing proofs green when touching `bootBanner` / `scripts/start-desktop.sh`:
+  `scripts/prove_app_identity.js` (ID-19/ID-20) and `scripts/prove_desktop_start.js` (DS-01..DS-10).
+
+## UI / UX（强制走 Skill）
+
+- Before changing any layout, style, or visible surface under `hosts/desktop/` (content studio,
+  chat, sidebar, dialogs, settings, empty/restricted/error states), read
+  `harness/skills/botark-design/SKILL.md` and follow its workflow. Do not invent a new visual
+  language ad hoc; reuse its tokens, layout skeleton, component recipes, and motion rules.
+- Before delivery, run `node harness/skills/botark-design/scripts/audit_style.js <changed css>`
+  and the UI checklist in `harness/skills/botark-design/references/checklist.md`.
+- When borrowing architecture ideas, use `harness/skills/botark-design/references/architecture.md`
+  as reference only; the red lines above and ADR 0016 still win.
+
 ## Tooling
 
 - `moon fmt` is used to format your code properly.

@@ -58,15 +58,17 @@ pub fn parse_product_verdict(String) -> @runtime.ApprovalVerdict
 
 pub fn parse_skill_seeds(Array[String]) -> Array[DesktopSkillSeed]
 
+pub fn parse_tool_seeds(Array[String]) -> Array[@tools.ToolSpec]
+
 pub fn parse_turn_context(Array[String]) -> DesktopTurnContext
 
 pub fn parse_turn_id_flag(Array[String], default~ : String) -> String
 
 pub fn product_tool_name_canonical(String) -> String
 
-pub fn product_tool_registry() -> @runtime.ToolRegistry
+pub fn product_tool_registry(extra_tools? : Array[@tools.ToolSpec]) -> @runtime.ToolRegistry
 
-pub fn product_tool_schema_json() -> String
+pub fn product_tool_schema_json(extra_tools? : Array[@tools.ToolSpec]) -> String
 
 pub fn product_tool_specs() -> Array[@tools.ToolSpec]
 

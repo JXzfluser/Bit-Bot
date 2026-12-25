@@ -1,0 +1,142 @@
+{
+  "ok": true,
+  "total": 10,
+  "ready": 7,
+  "needs_fix": 3,
+  "unknown": 0,
+  "with_image": 7,
+  "with_thumb": 9,
+  "orphans": 1,
+  "rows": [
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSIs-cFu5_xZorwxZLZD2Mf95UXeP-vfC-YFEE1nLG6DJ",
+      "title": "一篇稿只让我做 2 次判断：六步走到待发",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 26,
+      "digest": "六步里，人只在两个地方出现：选题过不过、这篇发不发。",
+      "chars": 182,
+      "local_id": "20261213-一个人的内容团队-六步走到待发"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSHlm32vlbctkZX6sbV65K7A-4lxRwB7pw-axC6-j_eL2",
+      "title": "9 篇待发稿，5 篇一张图都没有",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 30,
+      "digest": "草稿箱里 9 篇待发稿，5 篇点开是纯文字，连一张图都没有。",
+      "chars": 1025,
+      "local_id": "20261213-为什么我的稿子进了草稿箱-却一张图都没有"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSL9V7VyEiaWTNo4Cm0RBqMRWxobdw1PqpZ4A_3r0ofAP",
+      "title": "一张图看懂我们的 Agent 怎么跑完一件事",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 40,
+      "digest": "这条链路能跑完一件事，靠的不是模型多聪明，而是每一步都真的返回了结果，卡住就停。",
+      "chars": 1381,
+      "local_id": "20261212-一张图看懂我们的-Agent-怎么跑完一件事"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSHN0YbQfbWbfn9Rcq9iUt8yRXbi8hljKlaWHSv-AEhRY",
+      "title": "一个人的内容团队：6 步从找题走到待发",
+      "verdict": "needs_fix",
+      "issues": [
+        "正文一张图都没有（人点开是纯文字）"
+      ],
+      "body_imgs": 0,
+      "has_thumb": true,
+      "digest_len": 29,
+      "digest": "一个人的内容团队，不需要更多模型，需要一条有闸口的流水线。",
+      "chars": 941,
+      "local_id": "20261212-一个人的内容团队-6-步从找题走到待发"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSFLXiftNW_OBTHyQr7rPkWNgdxF1paGDU-lo8UYjgl28",
+      "title": "124 个方法的运行时，为什么我把 UI 做成薄壳",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 39,
+      "digest": "我把桌面、网页、手机三端接到同一套运行时之后，UI 这一层几乎不再存业务状态。",
+      "chars": 721,
+      "local_id": "20261212-124-个方法的运行时-为什么我把-UI-做成薄壳"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSNvc3C6QVFZgJxjdR5SCEL5GpyeY_ox6i-1ZXariKEss",
+      "title": "我的 Bot 卡在 0 条选题：内容自动化最缺的不是模型",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 22,
+      "digest": "卡住我的不是模型能力，是选题这一步没有证据。",
+      "chars": 1507,
+      "local_id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSIC7gkCoDSVKaaWgXCOBiqrS8REUVHVt18QyOmU3BGXb",
+      "title": "我毙掉 2 篇 AI 稿，改出 3 条审稿规矩",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 22,
+      "digest": "上周四晚上，我毙了两篇已经排好版的公众号稿。",
+      "chars": 971,
+      "local_id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSPJAfK-3v9BQuNcwD1oGwGrE3eFNfk6PjxFBjpK879rv",
+      "title": "2 次回滚后，我为什么还留着这版 Skill",
+      "verdict": "needs_fix",
+      "issues": [
+        "正文一张图都没有（人点开是纯文字）"
+      ],
+      "body_imgs": 0,
+      "has_thumb": true,
+      "digest_len": 53,
+      "digest": "上周，我把同一版 Skill 又跑了一遍：20 条 brief，每条 3 次。分数涨了，我还是把它回滚了。",
+      "chars": 1186,
+      "local_id": "20261211-2-次回滚后-我为什么还留着这版-Skill"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSDDLWpL9BOGfMye_315veedJapsYlkHpSugtZUoex2u1",
+      "title": "Agent 接手周报后，我每周省下 90 分钟",
+      "verdict": "ready",
+      "issues": [],
+      "body_imgs": 1,
+      "has_thumb": true,
+      "digest_len": 35,
+      "digest": "把查数、成稿、发群三步交给同一个 Agent，每周能省下 90 分钟。",
+      "chars": 649,
+      "local_id": "20261204-Agent-接手周报后-我每周省下-90-分钟"
+    },
+    {
+      "media_id": "q2WemHPXgiZ-XthM2xoHSJk6Oz3eFAScRrN6d_Hq4Wh14JQXTPWNfJvX-uaf5OLe",
+      "title": "Flash 升了、搜索开了：给做 Agent 的人一",
+      "verdict": "needs_fix",
+      "issues": [
+        "标题像被砍断（末字是「一」，多半是长标题截到上限）",
+        "正文一张图都没有（人点开是纯文字）",
+        "没有封面（点发表会报 no_thumb）",
+        "没有摘要",
+        "本机没有这篇的源（后台幽灵稿，Bot 改不了，不算待发）"
+      ],
+      "body_imgs": 0,
+      "has_thumb": false,
+      "digest_len": 0,
+      "digest": "",
+      "chars": 305,
+      "local_id": ""
+    }
+  ]
+}

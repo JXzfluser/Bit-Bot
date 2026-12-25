@@ -70,7 +70,7 @@ const facts = await win.evaluate(() => {
     id: c.id,
     h: Math.round(c.getBoundingClientRect().height),
   }));
-  const fold = document.getElementById("sec-alt-channels");
+  const fold = document.getElementById("ca-cn-box");
   const foot = document.querySelector(".st-foot");
   const cs = foot ? getComputedStyle(foot) : null;
   return {
@@ -120,7 +120,7 @@ const problems = [];
 if (facts.visibleTab !== "credentials") problems.push("截图不在凭证页签：" + facts.visibleTab);
 if (facts.zones.length !== 2) problems.push("分区卡数量 " + facts.zones.length + " ≠ 2（必填 / 选填）");
 if (facts.foldOpen) problems.push("折叠默认是开的");
-if (facts.foldHiddenControls !== 3) problems.push("折叠里应有 3 个输入，实测 " + facts.foldHiddenControls);
+if (facts.foldHiddenControls !== 14) problems.push("国内通信渠道折叠里应有 14 个输入，实测 " + facts.foldHiddenControls);
 if (facts.footPosition !== "sticky") problems.push("保存条不是 sticky：" + facts.footPosition);
 if (!facts.footVisible) problems.push("保存条不可见");
 if (facts.metaLeak) problems.push("产品态诊断行没留空：" + JSON.stringify(facts.metaLeak));
@@ -130,7 +130,7 @@ if (facts.markBox && facts.markBox.w <= 0) problems.push("折叠指示器没有�
 await win.locator("#settings-panel .bb-sheet").screenshot({ path: OUT });
 /* before 模式只负责留下一张对照图（旧布局没有折叠，断言按 after 的形状写死会误报） */
 if (which === "after") {
-  await win.click("#sec-alt-channels > summary");
+  await win.click("#ca-cn-box > summary");
   await win.waitForTimeout(400);
   const afterOpen = await win.evaluate(() => {
     const f = document.getElementById("sec-alt-channels");
@@ -140,9 +140,9 @@ if (which === "after") {
     };
   });
   console.log("折叠点开：" + JSON.stringify(afterOpen));
-  if (!afterOpen.open || afterOpen.shown !== 3) problems.push("折叠点不开或展开后栏数不对：" + JSON.stringify(afterOpen));
-  await win.locator("#sec-alt-channels").screenshot({ path: path.join(REPO, "artifacts", `gp185-credentials-${which}-fold.png`) });
-  await win.click("#sec-alt-channels > summary");
+  if (!afterOpen.open || afterOpen.shown !== 14) problems.push("折叠点不开或展开后栏数不对：" + JSON.stringify(afterOpen));
+  await win.locator("#ca-cn-box").screenshot({ path: path.join(REPO, "artifacts", `gp185-credentials-${which}-fold.png`) });
+  await win.click("#ca-cn-box > summary");
   await win.waitForTimeout(300);
 }
 /* 暗色：走通用页的真实主题芯片，不塞 class */
@@ -153,7 +153,7 @@ await win.click('#settings-tabs .settings-tab-btn[data-stab="credentials"]');
 await win.waitForTimeout(800);
 await win.locator("#settings-panel .bb-sheet").screenshot({ path: OUT_DARK });
 console.log("shot: " + OUT + "\nshot: " + OUT_DARK);
-console.log(problems.length ? "FAIL: " + problems.join(" ; ") : "PASS: 形状自证 9 条全过（页签/2 卡/折叠默认收+3 栏在内/点得开/sticky/诊断行留空/指示器有尺寸/无横向溢出）");
+console.log(problems.length ? "FAIL: " + problems.join(" ; ") : "PASS: 形状自证 9 条全过（页签/2 卡/折叠默认收+14 栏在内/点得开/sticky/诊断行留空/指示器有尺寸/无横向溢出）");
 
 await app.close().catch(() => {});
 fs.rmSync(ud, { recursive: true, force: true });

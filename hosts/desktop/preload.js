@@ -7,13 +7,16 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
    和几个内建 polyfill 可用）。所以这里就地写一份最小客户端，算法与
    hosts/shared/runtime_client.js 对齐：POST /rpc 带 Bearer；事件先换一次性票，再 GET /events?ticket=。
    共享层那份留给 Node 侧（main / 脚本 / 服务端），两边不互相 require。 */
-/* 配置从主进程同步拿（sandbox 下 process.env 不可靠，主进程才是环境变量的真出处）；
-   主进程还没回话时退回 env，两边都没有就是 disabled。 */
-const RT_CFG = (() => {
-  try {
-    const c = ipcRenderer.sendSync("bitbot:runtime:config");
-    if (c && typeof c === "object") return c;
-  } catch {}
+/* ARCH-04：配置异步从主进程拿（不再 sendSync 阻塞首屏）。preload 评估时先发起
+   读取；首个 invoke / runtime.call 都会 await 同一个 promise，就绪后再决定走
+   HTTP 还是 IPC。sandbox 下 process.env 不可靠，主进程没回话/失败时退回 env，
+   两边都没有就是 disabled（默认行为与改动前一致：原样走 IPC）。 */
+let rtCfg = { url: "", token: "" };
+let rtCfgReady = null;
+let rtCfgSettled = false;
+/* 全文件唯一的直连 IPC 出口：岔路口与异步配置口都走它（门禁数「直连 IPC 1 处」）。 */
+const ipcDirect = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+function envRuntimeCfg() {
   try {
     return {
       url: (process.env && process.env.BITBOT_RUNTIME_URL) || "",
@@ -22,19 +25,36 @@ const RT_CFG = (() => {
   } catch {
     return { url: "", token: "" };
   }
-})();
-const RUNTIME_URL = String(RT_CFG.url || "").replace(/\/+$/, "");
-const RUNTIME_TOKEN = String(RT_CFG.token || "");
+}
+function normalizeRuntimeCfg(c) {
+  const src = c && typeof c === "object" ? c : envRuntimeCfg();
+  return {
+    url: String(src.url || "").replace(/\/+$/, ""),
+    token: String(src.token || ""),
+  };
+}
+function loadRuntimeConfig() {
+  if (!rtCfgReady) {
+    rtCfgReady = ipcDirect("bitbot:runtime:config")
+      .then((c) => { rtCfg = normalizeRuntimeCfg(c); })
+      .catch(() => { rtCfg = normalizeRuntimeCfg(null); })
+      .then(() => { rtCfgSettled = true; return rtCfg; });
+  }
+  return rtCfgReady;
+}
+loadRuntimeConfig();
 const runtimeClient = {
-  get enabled() { return !!(RUNTIME_URL && RUNTIME_TOKEN); },
-  get url() { return RUNTIME_URL; },
+  get enabled() { return !!(rtCfg.url && rtCfg.token); },
+  get url() { return rtCfg.url; },
   get transport() { return this.enabled ? "http" : "none"; },
+  get settled() { return rtCfgSettled; },
   async call(method, ...args) {
+    await loadRuntimeConfig();
     if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
     try {
-      const resp = await fetch(RUNTIME_URL + "/rpc", {
+      const resp = await fetch(rtCfg.url + "/rpc", {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+        headers: { "content-type": "application/json", authorization: "Bearer " + rtCfg.token },
         body: JSON.stringify({ method, args }),
       });
       const data = await resp.json().catch(() => null);
@@ -47,16 +67,17 @@ const runtimeClient = {
     }
   },
   async health() {
+    await loadRuntimeConfig();
     if (!this.enabled) return { ok: false, error: "runtime_not_configured" };
     try {
-      const resp = await fetch(RUNTIME_URL + "/healthz");
+      const resp = await fetch(rtCfg.url + "/healthz");
       return { ok: resp.ok, status: resp.status };
     } catch (e) {
       return { ok: false, error: "runtime_unreachable" };
     }
   },
   subscribe(handler, opts) {
-    if (!this.enabled) throw new Error("runtime_not_configured");
+    if (rtCfgSettled && !this.enabled) throw new Error("runtime_not_configured");
     let es = null;
     let closed = false;
     let retry = null;
@@ -69,11 +90,15 @@ const runtimeClient = {
     /* 一次性票：长期 token 只放在 POST 的请求头里，不落 URL。 */
     const open = async () => {
       if (closed) return;
+      await loadRuntimeConfig();
+      if (closed) return;
+      /* 没配运行时：订阅静默结束（不会冒充已连上，也不空转重试）。 */
+      if (!this.enabled) return;
       let ticket = "";
       try {
-        const r = await fetch(RUNTIME_URL + "/rpc", {
+        const r = await fetch(rtCfg.url + "/rpc", {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer " + RUNTIME_TOKEN },
+          headers: { "content-type": "application/json", authorization: "Bearer " + rtCfg.token },
           body: JSON.stringify({ method: "events.ticket", args: [{}] }),
         });
         const d = await r.json().catch(() => null);
@@ -85,7 +110,7 @@ const runtimeClient = {
         if (!closed) retry = setTimeout(open, 2000);
         return;
       }
-      es = new EventSource(RUNTIME_URL + "/events?ticket=" + encodeURIComponent(ticket));
+      es = new EventSource(rtCfg.url + "/events?ticket=" + encodeURIComponent(ticket));
       if (names && names.length) names.forEach((n) => es.addEventListener(n, onMsg));
       else es.onmessage = onMsg;
       es.onerror = () => {
@@ -148,10 +173,20 @@ const CHANNEL_TO_METHOD = {
   "bitbot:llm:status": "llm.status",
   "bitbot:llm:catalog": "llm.catalog",
   "bitbot:llm:models": "llm.models",
+  "bitbot:llm:quota": "llm.quota",
+  "bitbot:llm:router": "llm.router",
+  "bitbot:llm:localSources": "llm.localSources",
+  "bitbot:cockpit:read": "cockpit.read",
+  "bitbot:cockpit:save": "cockpit.save",
+  "bitbot:cockpit:hotCollect": "cockpit.hotCollect",
+  "bitbot:llm:upsertProvider": "llm.upsertProvider",
+  "bitbot:llm:saveSampling": "llm.saveSampling",
+  "bitbot:llm:test": "llm.test",
   "bitbot:llm:extractTeam": "llm.extractTeam",
   "bitbot:llm:budget": "llm.budget",
   "bitbot:cn:status": "cn.status",
   "bitbot:plugins": "plugins.manifest",
+  "bitbot:assistant:packs": "assistant.packs",
   "bitbot:plugins:list": "plugins.list",
   "bitbot:plugins:op": "plugins.op",
   "bitbot:plugins:toolToggle": "plugins.toolToggle",
@@ -175,6 +210,15 @@ const CHANNEL_TO_METHOD = {
   "bitbot:prompts": "prompts",
   "bitbot:dags": "dags",
   "bitbot:daemon:status": "daemon.status",
+  "bitbot:wx:list": "wechat.pipeline.list",
+  "bitbot:wx:board": "wechat.pipeline.board",
+  "bitbot:wx:article": "wechat.pipeline.get",
+  "bitbot:wx:attest": "wechat.pipeline.attest",
+  "bitbot:wx:metrics": "wechat.pipeline.metrics",
+  "bitbot:wx:link": "wechat.pipeline.link",
+  /* wx.run 是主进程公众号/洞察动作门面；选题入池动作对齐 wechat.topics.add（第 262 轮）。 */
+  "bitbot:wx:run": "wechat.topics.add",
+  "bitbot:wx:sync": "wechat.pipeline.sync",
   "bitbot:daemon:ensure": "daemon.ensure",
   "bitbot:file:readText": "file.readText",
   "bitbot:webfetch": "webfetch",
@@ -190,29 +234,39 @@ const CHANNEL_TO_METHOD = {
   "bitbot:account:signOut": "account.signOut",
   "bitbot:account:switch": "account.switch",
   "bitbot:usage:week": "usage.week",
+  "bitbot:loop-inbox:list": "loop.inbox.list",
+  "bitbot:loop-inbox:answer": "loop.inbox.answer",
+  "bitbot:loop-inbox:start": "loop.inbox.start",
+  "bitbot:loop-inbox:promote": "loop.promote",
   "bitbot:product:status": "product.status",
   "bitbot:bot:abilities:get": "botAbilities.get",
   "bitbot:privacy:status": "privacy.status",
   "bitbot:voice:ingest": "voice.ingest",
   "bitbot:skills:list": "skills.list",
   "bitbot:templates:list": "templates.list",
+  "bitbot:runbooks:list": "runbooks.list",
   "bitbot:templates:create": "templates.create",
   "bitbot:computer:state": "computer.state",
   "bitbot:artifacts:reviewByBot": "artifacts.reviewByBot",
 };
 
 /* 岔路口本身。名字叫 invoke 是为了让 149 个调用点改一个词就换管道；
-   壳专属通道原样落回 ipcRenderer。 */
+   壳专属通道原样落回 ipcRenderer。ARCH-04：先等异步配置就绪再分岔，
+   不靠启动期同步 IPC 抢跑。 */
 function invoke(channel, ...args) {
   const method = CHANNEL_TO_METHOD[channel];
-  if (method && runtimeClient.enabled) {
-    return runtimeClient.call(method, ...args);
-  }
-  return ipcRenderer.invoke(channel, ...args);
+  if (!method) return ipcDirect(channel, ...args);
+  return loadRuntimeConfig().then(() => {
+    if (runtimeClient.enabled) return runtimeClient.call(method, ...args);
+    return ipcDirect(channel, ...args);
+  });
 }
 
 
 contextBridge.exposeInMainWorld("bitbot", {
+  /* 第 289 轮：门禁隔离开关 —— 门禁起 app 时 BITBOT_SKIP_HOME_LANDING=1，
+     首次落地不自动开工作台（e2e 默认要看对话面）；真实用户启动不设，照常落工作台。 */
+  bootEnv: { skipHomeLanding: String((typeof process !== "undefined" && process.env && process.env.BITBOT_SKIP_HOME_LANDING) || "") === "1", platform: String((typeof process !== "undefined" && process.platform) || "") },
   boot: () => invoke("bitbot:boot"),
   turn: (text, opts) => invoke("bitbot:turn", text, opts || {}),
   cancelTurn: () => invoke("bitbot:turn:cancel"),
@@ -220,6 +274,10 @@ contextBridge.exposeInMainWorld("bitbot", {
     invoke("bitbot:readArtifact", artifactPath),
   openArtifact: (artifactPath) =>
     invoke("bitbot:openArtifact", artifactPath),
+  /* 富文本剪贴板：html 保样式、text 兜纯文本 */
+  clipboardWriteRich: (payload) => invoke("bitbot:clipboard-write-rich", payload),
+  /* 复制成稿正文：主进程读文件 + 写剪贴板，正文不回渲染端 */
+  copyArticleBody: (articleId) => invoke("bitbot:copy-article-body", articleId),
   saveArtifact: (artifactPath) =>
     invoke("bitbot:saveArtifact", artifactPath),
   exportText: (filename, content, mime) =>
@@ -232,7 +290,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   sessions: {
     list: () => invoke("bitbot:sessions:list"),
     get: (id) => invoke("bitbot:sessions:get", id),
-    create: (title) => invoke("bitbot:sessions:create", title),
+    create: (title, opts) => invoke("bitbot:sessions:create", title, opts || null),
     setActive: (id) => invoke("bitbot:sessions:setActive", id),
     // GP-102: append value-free rows (secret placeholders carry a handle only).
     append: (id, messages) => invoke("bitbot:sessions:append", id, messages || []),
@@ -321,6 +379,9 @@ contextBridge.exposeInMainWorld("bitbot", {
     retry: (payload) => invoke("bitbot:dags", Object.assign({ op: "retry" }, payload || {})),
     events: (payload) => invoke("bitbot:dags", Object.assign({ op: "events" }, payload || {})),
   },
+  assistant: {
+    packs: () => invoke("bitbot:assistant:packs"),
+  },
   plugins: {
     list: (opts) => invoke("bitbot:plugins:list", opts || {}),
     op: (payload) => invoke("bitbot:plugins:op", payload),
@@ -333,7 +394,9 @@ contextBridge.exposeInMainWorld("bitbot", {
       grant: (payload) => invoke("bitbot:plugins", Object.assign({ op: "grant" }, payload || {})),
       enable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "enable" }, payload || {})),
       disable: (payload) => invoke("bitbot:plugins", Object.assign({ op: "disable" }, payload || {})),
+      setTool: (payload) => invoke("bitbot:plugins", Object.assign({ op: "tool" }, payload || {})),
       uninstall: (payload) => invoke("bitbot:plugins", Object.assign({ op: "uninstall" }, payload || {})),
+      audit: (limit) => invoke("bitbot:plugins", { op: "audit", limit: limit || 20 }),
       pick: () => invoke("bitbot:plugins:pick"),
     },
   },
@@ -343,6 +406,26 @@ contextBridge.exposeInMainWorld("bitbot", {
     repos: (opts) => invoke("bitbot:github:repos", opts || {}),
     createIssue: (payload) => invoke("bitbot:github:createIssue", payload || {}),
     createPR: (payload) => invoke("bitbot:github:createPR", payload || {}),
+  },
+  // 多端数据仓（ADR 0018 P2）：GitHub 私有仓同步连接面；token 只进主进程，不回渲染层。
+  space: {
+    sync: {
+      status: () => invoke("bitbot:space:sync:status"),
+      connect: (payload) => invoke("bitbot:space:sync:connect", payload || {}),
+      now: () => invoke("bitbot:space:sync:now"),
+      disconnect: () => invoke("bitbot:space:sync:disconnect"),
+    },
+    // 控制面（账号/成员/绑定仓库）；控制令牌与 GitHub PAT 分开两把，只存主进程。
+    control: {
+      status: () => invoke("bitbot:space:control:status"),
+      invite: (payload) => invoke("bitbot:space:control:invite", payload || {}),
+      join: (payload) => invoke("bitbot:space:control:join", payload || {}),
+      login: (payload) => invoke("bitbot:space:control:login", payload || {}),
+      bindRepo: (payload) => invoke("bitbot:space:control:bindRepo", payload || {}),
+      revokeDevice: (payload) => invoke("bitbot:space:control:revokeDevice", payload || {}),
+      members: () => invoke("bitbot:space:control:members"),
+      logout: () => invoke("bitbot:space:control:logout"),
+    },
   },
   // Wave M14 — Account panel (GP-74, local profile only).
   account: {
@@ -357,6 +440,9 @@ contextBridge.exposeInMainWorld("bitbot", {
   templates: {
     list: () => invoke("bitbot:templates:list"),
     create: (payload) => invoke("bitbot:templates:create", payload || {}),
+  },
+  runbooks: {
+    list: () => invoke("bitbot:runbooks:list"),
   },
   approvals: {
     rule: (patch) => invoke("bitbot:approvals:rule", patch),
@@ -534,6 +620,13 @@ contextBridge.exposeInMainWorld("bitbot", {
     week: () => invoke("bitbot:usage:week"),
     budget: () => invoke("bitbot:llm:budget"),
   },
+  /* 第 345 轮：LOOP 收件箱（今天需要你决定什么 + 对人审 gate 的批准 / 打回 / 重跑）。 */
+  loopInbox: {
+    list: (payload) => invoke("bitbot:loop-inbox:list", payload || {}),
+    answer: (payload) => invoke("bitbot:loop-inbox:answer", payload || {}),
+    start: (payload) => invoke("bitbot:loop-inbox:start", payload || {}),
+    promote: (payload) => invoke("bitbot:loop-inbox:promote", payload || {}),
+  },
   voice: {
     ingest: (payload) => invoke("bitbot:voice:ingest", payload),
   },
@@ -592,6 +685,15 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   // KP-02：回合开始/结束的忙闲信号。停止按钮显不显示由它决定 —— 不让渲染层
   // 自己从流式片段里猜（群里根本不走 llm-stream，猜出来的必然是错的）。
+  // 第 339 轮：外援跑着的时候就把步骤推过来（主流 Agent 是边跑边看得见）。
+  // 只推「步骤摘要」（工具名/状态/一行输入输出），不推原始事件、不推文件内容。
+  onLocalAgentStep: (cb) => {
+    const handler = (_e, payload) => {
+      try { cb(payload); } catch (_) { /* ignore */ }
+    };
+    ipcRenderer.on("bitbot:localAgent:step", handler);
+    return () => ipcRenderer.removeListener("bitbot:localAgent:step", handler);
+  },
   onTurnBusy: (cb) => {
     const handler = (_e, payload) => {
       try {
@@ -731,11 +833,49 @@ contextBridge.exposeInMainWorld("bitbot", {
     status: () => invoke("bitbot:daemon:status"),
     ensure: () => invoke("bitbot:daemon:ensure"),
   },
+  /* 第 138 轮（G-08）：崩溃恢复提示与上次位置。 */
+  recovery: {
+    take: () => invoke("bitbot:recovery:take"),
+    dismiss: () => invoke("bitbot:recovery:dismiss"),
+    markActive: (payload) => { try { ipcRenderer.send("bitbot:recovery:markActive", payload || {}); } catch (_) {} },
+    onNotice: (cb) => {
+      const handler = (_e, payload) => { try { cb && cb(payload || {}); } catch (_) {} };
+      ipcRenderer.on("bitbot:recovery:notice", handler);
+      return () => ipcRenderer.removeListener("bitbot:recovery:notice", handler);
+    },
+  },
   llmStatus: () => invoke("bitbot:llm:status"),
   llmCatalog: () => invoke("bitbot:llm:catalog"),
   /* 某家 provider 的模型清单（实时 /models → 6h 缓存 → 目录兜底）。 */
   llmModels: (provider, opts) =>
     invoke("bitbot:llm:models", { provider, force: Boolean(opts && opts.force) }),
+  /* 账号与额度：登录态（有没有绑定密钥）+ 供应商余额接口查到的当前额度。 */
+  llmQuota: () => invoke("bitbot:llm:quota"),
+  /* 模型池 + 优先规则：统一模型池、分档位回退链；带 action 时改规则并落盘 routing.json。 */
+  llmRouter: (payload) => invoke("bitbot:llm:router", payload || {}),
+  /* 标准协议出口（第 227 轮）：127.0.0.1 回环 OpenAI 兼容网关；密钥只在桌面主进程，列表只回尾 4 位。 */
+  llmGateway: (payload) => invoke("bitbot:llm:gateway", payload || {}),
+  /* 多账号会话保持（第 227 轮）：账号状态 / 冷却 / 会话刷新；只回掩码，不回明文密钥。 */
+  llmAccounts: (payload) => invoke("bitbot:llm:accounts", payload || {}),
+  /* 个人实验模式（第 228 轮，默认关闭）：会话凭据导入；token 只写 .env.local，回包只给掩码。 */
+  llmExperimental: (payload) => invoke("bitbot:llm:experimental", payload || {}),
+  /* 本机账号 / 本机模型授权接入（第 220 轮，Magpie 式）：探测 + 一键接入 / 断开。 */
+  llmLocalSources: (payload) => invoke("bitbot:llm:localSources", payload || {}),
+  /* 每个本机 Coding Agent 选哪个模型（第 258 轮，Magpie 式 Agents 页）：档位或池 key，落 data/llm/agent_routes.json。 */
+  llmAgentRoutes: (payload) => invoke("bitbot:llm:agentRoutes", payload || {}),
+  /* 本地 Coding Agent 只读探测（第 224 轮，Phase 0）：只回路径 / 版本 / 状态，不执行任务。 */
+  localAgentsProbe: () => invoke("bitbot:localAgents:probe"),
+  localAgentsCreate: (payload) => invoke("bitbot:localAgents:createBot", payload || {}),
+  localAgentRevertFile: (payload) => invoke("bitbot:localAgents:revertFile", payload || {}),
+  localAgentSetPermission: (payload) => invoke("bitbot:localAgents:setPermission", payload || {}),
+  /* 驾驶舱：读起步舱/当前布局；带 action 时 mutate 并原子落盘 cockpit.json。 */
+  cockpitRead: () => invoke("bitbot:cockpit:read"),
+  cockpitSave: (payload) => invoke("bitbot:cockpit:save", payload || {}),
+  /* 抓一轮热点源（第 261 轮）：RSS/JSON → events.json；仅用户点「抓取热点」时调用。 */
+  cockpitHotCollect: (payload) => invoke("bitbot:cockpit:hotCollect", payload || {}),
+  llmUpsertProvider: (payload) => invoke("bitbot:llm:upsertProvider", payload || {}),
+  llmSaveSampling: (payload) => invoke("bitbot:llm:saveSampling", payload || {}),
+  llmTest: (payload) => invoke("bitbot:llm:test", payload || {}),
   // G-31: build-team-from-URL — fetch a page, extract a team via live LLM, scaffold workspace.
   webfetch: (url) => invoke("bitbot:webfetch", { url }),
   llmExtractTeam: (text) => invoke("bitbot:llm:extractTeam", { text }),
@@ -775,6 +915,7 @@ contextBridge.exposeInMainWorld("bitbot", {
   devices: {
     list: () => invoke("bitbot:devices:list"),
     revoke: (deviceId) => invoke("bitbot:devices:revoke", deviceId),
+    remove: (deviceId) => invoke("bitbot:devices:remove", deviceId),
   },
   productStatus: () => invoke("bitbot:product:status"),
   ota: {
@@ -807,10 +948,22 @@ contextBridge.exposeInMainWorld("bitbot", {
   },
   wx: {
     status: () => invoke("bitbot:wx:status"),
+    sync: () => invoke("bitbot:wx:sync"),
+    /* 第 301 轮：主进程弹文件选择器，导入公众号后台导出表（.xlsx/.csv/.tsv）到 history.json。 */
+    importHistory: () => invoke("bitbot:wx:import-history"),
     save: (patch) => invoke("bitbot:wx:save", patch || {}),
     list: () => invoke("bitbot:wx:list"),
+    board: () => invoke("bitbot:wx:board"),
     article: (id) => invoke("bitbot:wx:article", String(id || "")),
     run: (payload) => invoke("bitbot:wx:run", payload || {}),
+    /* 人发完点一下：把「人确认已发」记进 publish.json 并进 track（不调微信接口）。 */
+    attest: (id, opt) => invoke("bitbot:wx:attest", Object.assign({ id: String(id || "") }, opt || {})),
+    /* 人看一眼后台把阅读数填回来：未认证号拿不到 datacube，这个数只能人给。 */
+    metrics: (id, opt) => invoke("bitbot:wx:metrics", Object.assign({ id: String(id || "") }, opt || {})),
+    /* 人把「发出去的那条链接」粘过来：主进程打开核实标题与正文，对得上才记已发。 */
+    link: (id, text) => invoke("bitbot:wx:link", { id: String(id || ""), text: String(text || "") }),
+    /* 首图缩略图：主进程读 cards/cover-01.png 回 data URL（条子上认得出是哪一篇） */
+    cover: (id) => invoke("bitbot:wx:cover", String(id || "")),
   },
   secrets: {
     status: () => invoke("bitbot:secrets:status"),
@@ -839,9 +992,21 @@ contextBridge.exposeInMainWorld("bitbot", {
       url: runtimeClient.url,
       transport: runtimeClient.transport,
       bridged_channels: Object.keys(CHANNEL_TO_METHOD).length,
+      ready: runtimeClient.settled,
     }),
+    /* 需要等配置就绪的调用方 await 这个口（不含 token）。 */
+    ready: () => loadRuntimeConfig().then(() => ({
+      enabled: runtimeClient.enabled,
+      url: runtimeClient.url,
+      transport: runtimeClient.transport,
+    })),
     call: (method, ...args) => runtimeClient.call(method, ...args),
     subscribe: (handler, opts) => runtimeClient.subscribe(handler, opts),
     health: () => runtimeClient.health(),
+  },
+  /* 第 120 轮（走查 W-01）：本地桌面（不连 runtime）时的需求台兜底。
+     显式单独一条通道：不冒充 runtime，调用方自己决定 runtime 不可用时才走它。 */
+  issueDesk: {
+    call: (method, ...args) => invoke("bitbot:issueDesk:call", { method, args }),
   },
 });

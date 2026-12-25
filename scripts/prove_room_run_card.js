@@ -1,9 +1,10 @@
 // 群聊「本轮团队卡」门禁：只汇总已有 transcript，不新造后端字段。
 // 四个信息必须在同一张卡上出现：成员 / 棒数 / 最新产物 / 待拍板。
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const path = require("path");
 const root = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(root, "hosts/desktop/index.html"), "utf8");
+const html = readUiSource(root);
 const css = fs.readFileSync(path.join(root, "hosts/desktop/ui_components.css"), "utf8");
 
 const checks = [];

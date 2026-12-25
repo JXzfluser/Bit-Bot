@@ -5,6 +5,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 const { execProductTool } = require(path.resolve(__dirname, "../hosts/shared/agent_loop_product_wire"));
@@ -42,7 +43,7 @@ async function main() {
   const badLayer = await execProductTool({ name: "remember", arguments: JSON.stringify({ layer: "nope", text: "x" }) }, state);
   check(JSON.parse(badLayer.output).error === "unknown_layer", "MT6 invalid layer rejected", badLayer.output);
 
-  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(process.cwd());
   check(idx.includes('id="br-mem-save"') && idx.includes('window.bitbot.memory.forget({'), "MT7 Bot rail can add and forget memory");
 
   console.log("prove_memory_tool pass=" + pass + " fail=" + fail);

@@ -33,6 +33,16 @@ const path = require("path");
 const { createProductSurface } = require("../hosts/desktop/product_surface");
 const { dispatchRoomTurn } = require("../hosts/shared/room_dispatch");
 
+/* 负向对照的变异副本（.negative_control_*.js）写在源文件同目录，用完即删；
+   被 kill / timeout 时 finally 可能跑不到 ⇒ 退出/信号钩子兜底，别让变异过的产品文件留在仓里。 */
+const NEG_TEMPS = new Set();
+function dropNegTemps() {
+  for (const f of NEG_TEMPS) { try { fs.unlinkSync(f); } catch (_) { /* ignore */ } }
+  NEG_TEMPS.clear();
+}
+process.on("exit", dropNegTemps);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { dropNegTemps(); process.exit(1); });
+
 /* 契约归属(2026-11-21 修):本门禁守的是 **`auto_route` 契约** ——
  * 唯一负责人 + 串行接力 + 看不出该谁做就停下来问(产品源码 hosts/desktop/product_surface.js
  * 3078-3098 行写明这条契约「刻意定」,不许被团队模式盖掉)。
@@ -392,6 +402,7 @@ const kinds = (t) => t.map((e) => e && e.kind);
     } else {
       const tmpPath = path.join(path.dirname(srcPath), ".negative_control_surface.js");
       fs.writeFileSync(tmpPath, mutated, "utf8");
+      NEG_TEMPS.add(tmpPath);
       try {
         delete require.cache[tmpPath];
         const { createProductSurface: broken } = require(tmpPath);
@@ -421,6 +432,7 @@ const kinds = (t) => t.map((e) => e && e.kind);
           : bad("H negative control did not fan out", JSON.stringify(calls));
       } finally {
         try { fs.unlinkSync(tmpPath); } catch (_) { /* 清理失败不影响结论 */ }
+        NEG_TEMPS.delete(tmpPath);
       }
     }
   }
@@ -501,6 +513,7 @@ const kinds = (t) => t.map((e) => e && e.kind);
          同目录 + 用完删除 ⇒ 源文件一个字节不动。 */
       const tmpPath = path.join(path.dirname(srcPath), ".negative_control_prev_deliverable.js");
       fs.writeFileSync(tmpPath, mutated, "utf8");
+      NEG_TEMPS.add(tmpPath);
       delete require.cache[tmpPath];
       const mutatedSurface = require(tmpPath).createProductSurface;
       const { surface: mSurface } = mkSurface(mutatedSurface);
@@ -524,7 +537,9 @@ const kinds = (t) => t.map((e) => e && e.kind);
         ? ok("I-4 负向对照成立：掐掉 prevDeliverable ⇒ 完整上游消失 ⇒ I-1 的判据确实会红")
         : bad("I-4 负向对照**没咬到**", "掐掉字段后 I-1 竟然还绿");
       try { fs.unlinkSync(tmpPath); } catch (_) { /* ignore */ }
+      NEG_TEMPS.delete(tmpPath);
     } catch (e) {
+      dropNegTemps();
       bad("I-4 负向对照跑不起来", String(e && e.message).slice(0, 200));
     }
   }

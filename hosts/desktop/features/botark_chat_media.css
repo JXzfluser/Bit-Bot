@@ -1,0 +1,517 @@
+/* botark_chat_media.css — 第 219 轮：A25 Phase 0 对话富内容阅读（装饰器，不改 app_main DOM 类名）
+ *
+ * 依据 harness/reports/2026-12-19-chat-rich-content-reading-design.md（第 211 轮设计）
+ * Phase 0：不重写 app_main.js，只把既有 .msg.media（图片/图片组/音频/视频/文件/HTML/语音备忘）
+ * 统一成 Sand 对象卡外观：
+ *   1) 技术标签 attachment 只留给读屏（.ark-sr-only），不上屏；
+ *   2) 卡片头 = 32px 类型图标块 + 标题（.ark-obj-head / .ark-obj-ic / .ark-obj-tx）；
+ *   3) 图片组 2 列 4:3 缩略图，超过 4 张第 4 格 +N，其余隐藏；
+ *   4) 文件卡：片段 4 行截断 + 「展开全文」胶囊；动作按钮统一胶囊，保存为主按钮；
+ *   5) 灯箱图片工具条：缩小 / 百分比 / 放大 / 适配窗口（.ark-lb-bar）。
+ * 颜色只用 --ark-* token（亮暗自动翻面）；动效只走 --ark-dur*；reduced-motion 关缩放过渡。 */
+
+/* ── 0. 读屏专用 ───────────────────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .role.ark-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ── 1. 消息行：媒体不再是气泡，是一张对象卡 ───────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > .msg.media.ark-media {
+  max-width: 860px !important;
+  margin: 0 auto 14px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log > .msg.media.ark-media > .body {
+  display: block;
+  max-width: 520px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--ark-surface);
+  border: 1px solid var(--ark-hairline);
+  box-shadow: var(--ark-shadow-card);
+  white-space: normal;
+  font-family: var(--font-ui);
+}
+
+/* ── 2. 对象卡头：图标块 + 标题 ────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-obj-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-obj-ic {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ark-accent) 10%, transparent);
+  color: var(--ark-accent);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-obj-ic svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-obj-tx {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ark-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 3. 单图 / 音频 / 视频 ─────────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media img.delivery-media {
+  display: block;
+  max-width: 100%;
+  max-height: 340px;
+  width: auto;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-main);
+  box-shadow: none;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media audio.delivery-media,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media video.delivery-media {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 2px;
+  border-radius: 12px;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media video.delivery-media {
+  background: var(--ark-ink);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media iframe.delivery-html {
+  display: block;
+  width: 100%;
+  height: 280px;
+  margin-top: 2px;
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-main);
+}
+
+/* ── 4. 图片组：2 列 4:3，超过 4 张第 4 格 +N ───────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .media-grid.ark-imggrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: none;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-imggrid img.delivery-media {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--ark-hover);
+  outline: none;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-imggrid img.delivery-media:hover {
+  outline: 2px solid var(--ark-hairline-strong);
+  outline-offset: 0;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-imggrid img.ark-img-extra {
+  display: none !important;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-img-cell {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-img-cell .ark-img-more {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ark-ink) 55%, transparent);
+  color: var(--ark-main);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ── 5. 文件卡：片段折叠 + 胶囊动作 ────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media pre.fc-snippet {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 92px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ark-ink) 4%, transparent);
+  border: 1px solid var(--ark-hairline);
+  border-radius: 10px;
+  color: var(--ark-ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: zoom-in;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media pre.fc-snippet.is-open {
+  max-height: 240px;
+  overflow: auto;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-snippet-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin-top: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ark-hairline-strong);
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .ark-snippet-toggle:hover {
+  background: var(--ark-hover);
+}
+
+/* ── 6. 动作按钮：统一胶囊，保存为主按钮 ──────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ark-hairline-strong);
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button:hover {
+  background: var(--ark-hover);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button.is-primary {
+  border-color: transparent;
+  background: var(--ark-accent);
+  color: var(--ark-main);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button.is-primary:hover {
+  background: color-mix(in srgb, var(--ark-accent) 88%, var(--ark-ink));
+}
+
+/* ── 7. 语音备忘卡（.voice-memo-card 内仍是旧胶囊按钮） ───────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .voice-memo-card {
+  margin-top: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .voice-memo-card .vm-row {
+  gap: 8px;
+  min-width: 0;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .voice-memo-card .vm-toggle {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ark-hairline-strong);
+  background: var(--ark-main);
+  color: var(--ark-ink);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .voice-memo-card .vm-toggle:hover {
+  background: var(--ark-hover);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .voice-memo-card .vm-transcript {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ark-hairline);
+  color: var(--ark-ink-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ── 8. 阅读面头部与图片查看器（#doc-pane） ─────────────────────────────
+   第 305 轮（botark-design）：头部统一为
+   [32px 圆形返回图标] [标题 15/600 + 元信息 12 弱文] [缩放段控胶囊] [保存主按钮]；
+   图片区只留画布与画框，工具条不再悬在正文顶部挤掉图片底部。 */
+body.grok-ui #doc-pane .dp-bar {
+  min-height: 52px;
+  padding: 10px 20px;
+  gap: 12px;
+  background: var(--ark-surface);
+  border-bottom: 1px solid var(--ark-hairline);
+}
+
+body.grok-ui #doc-pane .dp-back {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane .dp-back::before { content: none; }
+
+body.grok-ui #doc-pane .dp-back:hover {
+  background: var(--ark-hover);
+  color: var(--ark-ink);
+}
+
+body.grok-ui #doc-pane .dp-back:active { transform: scale(.9); }
+
+body.grok-ui #doc-pane .dp-back:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 1px;
+}
+
+body.grok-ui #doc-pane .dp-back-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.grok-ui #doc-pane .dp-back-ic svg { display: block; }
+
+body.grok-ui #doc-pane .dp-back-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.grok-ui #doc-pane .dp-title:has(.dp-title-main) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  color: var(--ark-ink);
+}
+
+body.grok-ui #doc-pane .dp-title-main {
+  max-width: 100%;
+  color: var(--ark-ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.grok-ui #doc-pane .dp-title-meta {
+  max-width: 100%;
+  color: var(--ark-ink-3);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.grok-ui #doc-pane .dp-title-meta:empty { display: none; }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ark-hover);
+}
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button:hover {
+  background: var(--ark-active);
+  color: var(--ark-ink);
+}
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button:active { transform: scale(.9); }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar button svg { display: block; }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-pct {
+  width: 46px;
+  min-width: 46px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink-2);
+}
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-pct:hover { background: var(--ark-active); }
+
+body.grok-ui #doc-pane .dp-bar .ark-lb-bar .ark-lb-sep {
+  width: 1px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0 2px;
+  background: var(--ark-hairline-strong);
+}
+
+body.grok-ui #doc-pane #dp-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) var(--ark-ease), transform var(--ark-dur-fast) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane #dp-save:hover {
+  background: color-mix(in srgb, var(--ark-accent) 88%, var(--ark-ink));
+}
+
+body.grok-ui #doc-pane #dp-save:active { transform: scale(.96); }
+
+body.grok-ui #doc-pane #dp-save[hidden] { display: none; }
+
+body.grok-ui #doc-pane .dp-body.is-media {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 20px 24px 24px;
+  overflow: auto;
+  background: var(--ark-canvas);
+}
+
+body.grok-ui #doc-pane .dp-body.is-media > img.ark-lb-img,
+body.grok-ui #doc-pane .dp-body.is-media > video {
+  flex: 0 0 auto;
+  margin: auto;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 16px;
+  border: 1px solid var(--ark-hairline);
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-card);
+  transform-origin: center center;
+  transition: transform var(--ark-dur) var(--ark-ease);
+}
+
+body.grok-ui #doc-pane .dp-body.is-media > video { background: var(--ark-ink); }
+
+body.grok-ui #doc-pane .dp-body.is-media:has(> .lb-gallery) > img.ark-lb-img {
+  max-height: calc(100% - 72px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui #doc-pane .dp-body.is-media > img.ark-lb-img,
+  body.grok-ui #doc-pane .dp-bar button,
+  body.grok-ui #doc-pane .dp-back,
+  body.grok-ui #doc-pane #dp-save,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.media .fc-actions button {
+    transition: none;
+  }
+}

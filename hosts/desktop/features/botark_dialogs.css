@@ -1,0 +1,287 @@
+/* 第 205 轮（A18）：居中弹窗统一为 BotArk Sand Dialog 语言。
+   依据：harness/skills/botark-design/SKILL.md（铁律 2/3/4/5/7）+
+        references/components.md「对话框 Dialog」「表单 / 设置行」+ references/motion.md「弹窗 420ms shape 弹簧」
+        + /tmp/botark src/renderer/src/components/ui/{Dialog,Button,Field}.tsx。
+   作用面：.bb-modal（居中弹窗）> .bb-sheet；排除右侧抽屉（.bb-modal--right）、整页设置（#settings-sheet）、
+        全屏画布（.cv-sheet）、预览/分享专用 sheet（.rr-artifact-sheet / .rr-share-sheet）。
+   只换材质 / 几何 / 字号 / 焦点环 / 进场弹簧；不改业务逻辑与 id，不新增文案键。
+   颜色全部走 --ark-* token（botark-theme.css），明暗自动跟随。 */
+
+/* ── 1. 遮罩：BotArk bg-black/25（暗色 50%）+ 220ms 淡入 ─────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal {
+  background: var(--ark-scrim);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal.ark-dlg-open {
+  animation: arkDlgScrimIn 220ms ease-out;
+}
+/* 弹窗本体：translateY(12px) scale(.96) → 原位，420ms shape 弹簧（BotArk dialog-rise） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal.ark-dlg-open > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) {
+  animation: arkDlgRise 420ms var(--ark-ease-spring) both;
+}
+@keyframes arkDlgScrimIn {
+  from { opacity: 0; }
+}
+@keyframes arkDlgRise {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+}
+
+/* ── 2. 所有居中 sheet 共用的 Dialog 壳：16px 圆角 + 0.5px 强线 + surface + shadow-dialog ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal > .bb-sheet:not(#settings-sheet) {
+  border-radius: var(--ark-radius-dialog);
+  border: 0.5px solid var(--ark-hairline-strong);
+  background: var(--ark-surface);
+  box-shadow: var(--ark-shadow-dialog);
+  color: var(--ark-ink);
+}
+
+/* ── 3. 标准居中弹窗：20px 内边距、15/600 标题、13px 说明、胶囊按钮、36 高输入框 ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) {
+  padding: 20px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .bb-sheet-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: var(--ark-ink);
+}
+
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .bb-sheet-note,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .bb-sheet-sub,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .bf-sub {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ark-ink-2);
+}
+
+/* 头部行：标题左 / 关闭右，间距 8、下留 12（Dialog header 语义，不改 DOM） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .bb-sheet-head,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal:not(.bb-modal--right) > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) .ark-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex: 0 0 auto;
+}
+
+/* JS 为无头弹窗补的头部（ca-perm / session-rename / session-delete / bot-delete） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .ark-dlg-head {
+  align-items: center;
+}
+/* 头部 flex 里不许把 28×28 的圆形 × 挤扁（560 宽弹窗里标题换行时标题块会撑满） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-close {
+  flex: 0 0 auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .ark-dlg-head > .bb-sheet-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .ark-dlg-head > .ark-dlg-x {
+  flex: 0 0 auto;
+  margin-right: -4px;
+}
+
+/* 分组 / 标签 / 说明：表单三档（13 标签、12 小节与提示） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 16px;
+  margin-bottom: 8px;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-label {
+  font-size: 13px;
+  color: var(--ark-ink);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-label > span {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  margin-bottom: 6px;
+  color: var(--ark-ink);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-hint {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+  margin-top: 6px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-hint-tight {
+  margin: 0 0 10px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ark-ink-2);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-section + .bf-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ark-hairline);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-foot {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ark-hairline);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-status {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ark-ink-2);
+}
+
+/* 输入 / 下拉 / 文本域：h36、10px 圆角、强 hairline、聚焦 accent 边 + 3px 12% 光环 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-input,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-field,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-control,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .gp-select {
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 12px !important;
+  border: 1px solid var(--ark-hairline-strong) !important;
+  border-radius: 10px !important;
+  background: var(--ark-surface) !important;
+  color: var(--ark-ink) !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  box-shadow: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet textarea.bf-input,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet textarea.bb-field,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet textarea.bb-control {
+  height: auto;
+  min-height: 120px;
+  padding: 10px 12px !important;
+  line-height: 20px !important;
+  resize: vertical;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-input::placeholder,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-field::placeholder,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-control::placeholder {
+  color: var(--ark-ink-3);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-input:focus,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-field:focus,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-control:focus,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .gp-select:focus {
+  border-color: var(--ark-accent) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ark-accent) 12%, transparent) !important;
+}
+
+/* 按钮：胶囊；次按钮 = hover tint 底；主按钮保持主题实心；按压 scale(.96)（用 scale 属性，不动 transform） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn:not(.bb-close) {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ark-hairline);
+  background: transparent;
+  color: var(--ark-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) ease, color var(--ark-dur-fast) ease,
+    border-color var(--ark-dur-fast) ease, opacity var(--ark-dur-fast) ease,
+    scale 290ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn:not(.bb-close):hover {
+  background: var(--ark-hover);
+  border-color: transparent;
+  color: var(--ark-ink);
+  box-shadow: none;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn:not(.bb-close):active:not(:disabled) {
+  scale: 0.96;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn:not(.bb-close):disabled {
+  opacity: 0.35;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-sm:not(.bb-close) {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-primary:not(.bb-close) {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-primary:not(.bb-close):hover {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+  opacity: 0.9;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-danger:not(.bb-close),
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-danger-soft:not(.bb-close) {
+  background: color-mix(in srgb, var(--ark-bad) 10%, transparent);
+  border-color: transparent;
+  color: var(--ark-bad);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-danger:not(.bb-close):hover,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn-danger-soft:not(.bb-close):hover {
+  background: color-mix(in srgb, var(--ark-bad) 16%, transparent);
+  border-color: transparent;
+  color: var(--ark-bad);
+}
+
+/* 按钮组：右下、gap 8、上留 16 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-actions {
+  gap: 8px;
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+/* 新建 / 编辑 Bot：标准 Dialog 宽 560（BotArk Dialog 默认 w-[min(92vw,560px)]） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet.bf-sheet {
+  width: min(92vw, 560px);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bf-body {
+  margin-top: 14px;
+  gap: 16px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet #bc-tpl-btns .bc-tpl-btn {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--ark-hairline-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ark-ink);
+  font-size: 12px;
+  box-shadow: none;
+  transition: background-color var(--ark-dur-fast) ease, border-color var(--ark-dur-fast) ease;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet #bc-tpl-btns .bc-tpl-btn:hover {
+  background: var(--ark-hover);
+  border-color: var(--ark-hairline-strong);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet #bc-tpl-btns .bc-tpl-btn.is-on {
+  background: var(--ark-active);
+  border-color: var(--ark-ink-2);
+}
+
+/* 列表型弹窗（待发清单 / 定时任务）的行卡：12px 圆角 + hairline，与 Sand 卡片一致 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .ps-row,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .rs-row {
+  border: 1px solid var(--ark-hairline);
+  border-radius: 12px;
+  background: var(--ark-surface);
+}
+
+/* ── 4. 触屏 / 减弱动效兜底 ──────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal.ark-dlg-open,
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-modal.ark-dlg-open > .bb-sheet:not(#settings-sheet):not(.cv-sheet):not(.rr-artifact-sheet):not(.rr-share-sheet) {
+    animation: none;
+  }
+  body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) .bb-sheet .bb-btn:not(.bb-close) {
+    transition: none;
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "com.example.mcp-echo",
+  "name": "MCP Echo Tool",
+  "version": "1.0.0",
+  "description": "P0 示例：把插件声明的 MCP server 工具映射成 DeepSeek/OpenAI tools[]，由 Agent 回合调用。",
+  "permissions": ["mcp"],
+  "mcpServers": {
+    "echo": {
+      "command": "node",
+      "args": ["server.js"]
+    }
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "echo_text",
+        "description": "通过本地 MCP server 回显一段文本",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string", "description": "要回显的文本" }
+          },
+          "required": ["text"]
+        }
+      },
+      "handler": {
+        "type": "mcp",
+        "server": "echo",
+        "tool": "echo",
+        "timeout_ms": 5000
+      }
+    }
+  ]
+}

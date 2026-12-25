@@ -18,6 +18,8 @@ const fs = require("fs");
 const path = require("path");
 
 const REPO = path.resolve(__dirname, "..");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source");
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log("  ✓ " + m); };
 const bad = (m) => { fail++; console.log("  ✗ " + m); };
@@ -25,8 +27,8 @@ const bad = (m) => { fail++; console.log("  ✗ " + m); };
 console.log("M29 §2.4 群聊入口 proof");
 
 /* ---------- 1) 静态层 ---------- */
-const htmlPath = path.join(REPO, "hosts/desktop/index.html");
-const html = fs.readFileSync(htmlPath, "utf8");
+/* 第 150+ 轮界面拆文件：静态断言读 index.html + i18n + app_main.js + features 合并源。 */
+const html = readUiSource(REPO);
 
 /id="room-banner"/.test(html) && /id="room-banner-title"/.test(html) &&
   /id="room-banner-meta"/.test(html) && /id="room-banner-exit"/.test(html)
@@ -45,13 +47,13 @@ const html = fs.readFileSync(htmlPath, "utf8");
    总时限，参数是 payload 对象；只要「composer 群聊分支 → sendRoomTurn(finalText)」
    与「sendRoomTurn 里以 { room_id, text } 调 orchestrate」两段都在即可。 */
 /if \(composerRoom\) \{[\s\S]{0,700}await sendRoomTurn\(finalText\)/.test(html) &&
-  /roomOrchestrateWithDeadline\(\{ room_id: roomId, text \}\)/.test(html) &&
+  /const payload = \{ room_id: roomId, text \};[\s\S]{0,300}await roomOrchestrateWithDeadline\(payload\)/.test(html) &&
   /window\.bitbot\.rooms\.orchestrate\(payload\)/.test(html) &&
   !/finalText = "room " \+ composerRoom\.id/.test(html)
   ? ok("composer 群聊提交走 Host rooms.orchestrate IPC（roomTurn 单一写入点，不再拼 kernel 短语）")
   : bad("composer room orchestrate path missing");
 
-const mainSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+const mainSrc = readMainSource(REPO);
 const preloadSrc = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
 // 群回合的实现搬到共享层:桌面与 CLI/移动端必须用同一份(否则一个端回、
 // 另一个端不回 —— Q-6)。断言随之指向新位置,严格程度不变。
@@ -59,7 +61,7 @@ const runtimeSrc = fs.readFileSync(path.join(REPO, "hosts/shared/room_runtime.js
 const dispatchSrc = fs.readFileSync(path.join(REPO, "hosts/shared/room_dispatch.js"), "utf8");
 /ipcMain\.handle\("bitbot:rooms:orchestrate"/.test(mainSrc) &&
   /dispatchRoomTurn\(\{/.test(mainSrc) &&
-  /surface\.roomTurn\(roomId, text, now, messageId\)/.test(dispatchSrc) &&
+  /surface\.roomTurn\(roomId, text, now, messageId/.test(dispatchSrc) &&
   /surface\.appendRoomTranscript\(roomId, entry\)/.test(dispatchSrc) &&
   /surface\.orchestrateRoom\(\{/.test(dispatchSrc) &&
   /deps: \{\s*runResponderTurn: runRoomResponderTurn/.test(mainSrc)
@@ -156,7 +158,7 @@ gp145Judged(html)
       : ok("负向对照：摘掉 activateSessionById 的退群 → 判据翻假");
   }
 }
-/orchestrate: \(payload\) => ipcRenderer\.invoke\("bitbot:rooms:orchestrate"/.test(preloadSrc) &&
+/orchestrate: \(payload\) => invoke\("bitbot:rooms:orchestrate"/.test(preloadSrc) &&
   /onRoomOrchestrating:/.test(preloadSrc) && /onRoomUpdated:/.test(preloadSrc) &&
   /onRoomsChanged:/.test(preloadSrc) && /"bitbot:rooms-changed"/.test(preloadSrc)
   ? ok("preload 暴露 rooms.orchestrate + 三个群回合事件（运行态/新行/目录变化，渲染层不自己拼状态）")
@@ -260,7 +262,7 @@ const ffiSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf
 /async function renderRoomTranscript\(roomId\)/.test(html) &&
   /kind === "final_report"/.test(html) &&
   /kind === "bot_reply_error"/.test(html) &&
-  /function renderRoomFinalReport\(e\)/.test(html) &&
+  /function renderRoomFinalReport\(e[,)]/.test(html) &&
   /* 签名从 (e, isError) 长到 (e, isError, artifact, isLastArtifact)：原来钉死
      右括号，等于给函数签名的自由度上了一把不该上的锁 —— 判据改成「函数在、
      前两个参数仍是 e/isError」。 */
@@ -301,7 +303,9 @@ const ffiSrc = fs.readFileSync(path.join(REPO, "hosts/shared/host_ffi.js"), "utf
   "roomFailNotMember", "roomFailRoomGone", "roomFailEmpty", "roomFailBusy",
   "roomTextClipped", "roomUnknownMention", "roomReportDeduped",
   "roomTranscriptReadFail", "roomListReadFail"]
-  .every((k) => new RegExp(k + ': "').test(html))
+  /* ADR 0016 P1（第 149 轮）：三语词典已外移，i18n 键断言读 index.html + i18n_dict.js；
+     注意不要改 html 本身 —— 负向对照会把 html 写回 index.html 再恢复。 */
+  .every((k) => new RegExp(k + ': "').test(readUiSource(REPO)))
   ? ok("35 个群聊文案在 zh-CN / zh-TW / en 三套 i18n 齐全")
   : bad("i18n keys missing in some locale");
 
@@ -322,7 +326,6 @@ process.on("exit", () => {
     if (botsBefore === null) fs.rmSync(BOTS, { force: true });
     else fs.writeFileSync(BOTS, botsBefore);
   } catch (_) {}
-  try { fs.writeFileSync(htmlPath, html); } catch (_) {}
 });
 
 (async () => {
@@ -426,13 +429,12 @@ process.on("exit", () => {
     const marker = "await sendRoomTurn(finalText);";
     const broken = html.replace(marker, "// sabotaged");
     if (broken !== html) {
-      fs.writeFileSync(htmlPath, broken);
-      const fresh = fs.readFileSync(htmlPath, "utf8");
-      !/if \(composerRoom\) \{[\s\S]{0,700}await sendRoomTurn\(finalText\)/.test(fresh)
+      /* 只在内存里做对照，不再改写磁盘上的界面文件（拆文件后写 index.html 反而会伤源）。 */
+      !/if \(composerRoom\) \{[\s\S]{0,700}await sendRoomTurn\(finalText\)/.test(broken)
         ? ok("负向对照：禁用群聊发送调用后 composer 不再路由到群聊（断言会红）")
-        : bad("negative control did not change the file");
+        : bad("negative control did not change the source");
     } else {
-      bad("negative control marker not found in index.html");
+      bad("negative control marker not found in merged UI source");
     }
 
     console.log("\nprove_m29_roomchat: PASS=" + pass + " FAIL=" + fail);

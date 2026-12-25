@@ -32,7 +32,14 @@
 #   bash scripts/pack-box.sh [--out <dir>] [--profile release|debug]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-export PATH="${HOME}/.moon/bin:${PATH}"
+# moon 从 PATH 上来：调用方可以用自己指定的版本（`PATH=/tmp/moon-x/bin:$PATH`）。
+# 以前这里无条件把 ~/.moon/bin 顶到最前面 —— 机器上那份是旧工具链时，明明 PATH
+# 前面有新版本也会被换掉，于是包直接打不出来：2026-10-12 的 moon 对
+# `pub extend OrdinaryStoreIo with Eq` 报 172 个 trait 错误，一个二进制都没产出，
+# 而错误信息里一个字都没提「你用错版本了」。只有 PATH 上完全没有 moon 时才补默认位置。
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 
 OUT=""
 PROFILE="${BITBOT_KERNEL_BUILD:-release}"
@@ -85,14 +92,39 @@ for f in agent_loop_ffi.js agent_loop_product_wire.js agent_loop_stream_stub.js 
          desktop_pairing.js lan_candidates.js machine_presence.js kernel_server.js event_log.js event_mirror.js event_read_model.js host_env.js \
          effect_kinds.js remote_turn.js effect_gate.js team_paths.js task_view.js mobile_console.js fold_state.js \
          agent_activity.js agent_state.js agent_workspace.js artifact_graph.js artifact_review.js \
-         code_tools.js code_task.js llm_budget.js plugin_manifest.js task_dag.js agent_memory.js prompt_registry.js \
+         code_tools.js code_task.js llm_budget.js llm_providers.js llm_adapters.js llm_router.js llm_quota.js llm_thinking.js llm_local_tools.js llm_catalog_store.js llm_workbuddy_cloud.js llm_workbuddy_account.js plugin_manifest.js assistant_pack.js task_dag.js agent_memory.js prompt_registry.js \
          room_delivery.js room_worktree.js bot_abilities.js connections.js wechat_mp.js \
-         wechat_pipeline.js wx_card_render.js wx_card.js feed_ingest.js \
+         wechat_pipeline.js wechat_remote_sync.js wechat_remote_methods.js wx_card_render.js wx_card.js feed_ingest.js \
+         wechat_insight.js wechat_ops.js hot_events.js wechat_review.js wechat_readiness.js wechat_human_board.js \
+         wechat_handoff.js wechat_face.js wechat_cover.js wechat_pick.js wechat_account.js \
+         wechat_wip.js wechat_reads.js wechat_link.js \
+         wechat_draft_box.js wechat_draft_audit.js topic_dedup.js table_import.js \
+         team_roster.js goal_store.js routine_store.js routine_log_rotation.js \
+         cu_freefall/host_adapter.js cu_freefall/driver.js cu_freefall/swift_helper.js \
+         cu_freefall/commands.js cu_freefall/events.js cu_freefall/keys.js cu_freefall/safety.js \
          client_core/reducer.js; do
   [[ -f "$ROOT/hosts/shared/$f" ]] || { echo "missing shared file: $f" >&2; exit 1; }
   mkdir -p "$(dirname "$OUT/shared/$f")"
   cp -f "$ROOT/hosts/shared/$f" "$OUT/shared/$f"
 done
+
+# --- 内置助理包（第 126 轮）：listPacks 只读扫描 hosts/shared/assistant_packs ---
+if [[ -d "$ROOT/hosts/shared/assistant_packs" ]]; then
+  mkdir -p "$OUT/shared/assistant_packs"
+  cp -R "$ROOT/hosts/shared/assistant_packs/." "$OUT/shared/assistant_packs/"
+fi
+
+# --- Freefall 电脑操控：扁平 Box 也要带上 JS 闭包与预编译 universal helper ---
+mkdir -p "$OUT/shared/cu_freefall/bin"
+cp -f "$ROOT/hosts/shared/cu_freefall/bin/bitbot_cu_mac" "$OUT/shared/cu_freefall/bin/bitbot_cu_mac"
+
+# --- 角色卡：md 在仓库里，包里带同源的 JSON -------------------------------
+# `harness/team/*.md` 不进包（Box 是平铺的一台机器，没有仓库布局）；
+# team_roster 在目录读不到时用这份 bundle。bundle 由
+# `node scripts/team_roles.js --emit` 生成，和 md 不一致时门禁红。
+[[ -f "$ROOT/hosts/shared/team_cards.json" ]] || {
+  echo "missing hosts/shared/team_cards.json —— 先跑 node scripts/team_roles.js --emit" >&2; exit 1; }
+cp -f "$ROOT/hosts/shared/team_cards.json" "$OUT/shared/team_cards.json"
 
 # --- root/ : what the Host looks up one level up (flat bundle) ------------
 # 包根 = 仓库 hosts/desktop 的那几个文件：平铺包里 host_ffi.js 用 ../<名字> 就能拿到
@@ -125,6 +157,13 @@ chmod +x "$OUT/start.sh"
 # 构造 product surface 就抛 Cannot find module —— 手机拉待批只能拿到 503
 # approval_queue_unavailable（GP-184 就是这么撞上的）。所以打包收尾把包内每个
 # .js 的相对 require 逐个解析一遍：缺文件当场红，别让半台 Box 出厂。
+#
+# 平铺布局还有第二种破损：包根文件照仓库写法 `require("../shared/X")`，从包根出发
+# 指向**包外**。`room_orchestrator` 找 `room_context` 就是这么写的，而且写在 try/catch
+# 里 —— Box 上交接四行写全了也判 missing_handoff。先在包里把这类路径改指到包内副本
+# （只改包内确实有的），再让自检判「漏拷」。
+node "$ROOT/scripts/box_relink_shared.js" "$OUT"
+node "$ROOT/scripts/box_relink_shared.js" "$OUT" --check
 node "$ROOT/scripts/check_box_requires.js" "$OUT"
 
 # --- manifest -------------------------------------------------------------

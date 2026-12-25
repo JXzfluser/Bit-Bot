@@ -9,6 +9,9 @@ const codeTools = require("./code_tools");
 const agentMemory = require("./agent_memory");
 const codeTask = require("./code_task");
 const agentWorkspace = require("./agent_workspace");
+const llmLocalTools = require("./llm_local_tools");
+const pluginToolRuntime = require("./plugin_tool_runtime");
+const toolCallLeak = require("./tool_call_leak");
 
 /* GP-96/97 §5.7 进度：AgentLoop 时代的回合不再走「一次批量 effects」，于是
    executeHostEffects 里那个进度发射器**一次都没被喂到** —— 桌面 UI 的 #turn-progress
@@ -197,12 +200,18 @@ function readAgentContext(ffi, slot, machineId, opts) {
   return out;
 }
 
+function cleanContextForRead(text, slot) {
+  if (staleRoomContext(text, slot)) return "";
+  const s = toolCallLeak.sanitizeAgentContext(text);
+  return s.cleaned ? s.text : text;
+}
+
 function readAgentContextRaw(ffi, slot, machineId) {
   const { file, legacyFile } = agentContextPath(ffi, slot, machineId);
   try {
     if (fs.existsSync(file)) {
       const text = fs.readFileSync(file, "utf8");
-      return staleRoomContext(text, slot) ? "" : text;
+      return cleanContextForRead(text, slot);
     }
     // 迁移:老槽位**没有机器归属**(那时候根本没记是谁写的),所以规则是
     // 「谁先读谁继承」—— 读完就搬走,第二台机器就看不到了。
@@ -216,7 +225,7 @@ function readAgentContextRaw(ffi, slot, machineId) {
       } catch (_) {
         /* 搬不动就还是读老的 —— 宁可继续用旧槽位,也不能把历史弄丢 */
       }
-      return staleRoomContext(text, slot) ? "" : text;
+      return cleanContextForRead(text, slot);
     }
     return "";
   } catch (_) {
@@ -228,7 +237,8 @@ function writeAgentContext(ffi, slot, text, machineId) {
   const { file } = agentContextPath(ffi, slot, machineId);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, String(text || ""), "utf8");
+    const s = toolCallLeak.sanitizeAgentContext(text);
+    fs.writeFileSync(file, s.cleaned ? s.text : String(text || ""), "utf8");
     return true;
   } catch (_) {
     /* a context that cannot be persisted must not fail the turn */
@@ -414,6 +424,67 @@ async function execCodeTool(name, args, state) {
   return null;
 }
 
+/* 公众号工具结果的「瘦身」规则：白名单已废。
+   以前的写法是手写一份字段白名单（id/stage/chars/...）。工具一加新 action
+   （history/insight/plan），返回的字段不在白名单里就被静默丢掉 —— 模型只看到
+   {ok, action, code, hint, dry_run} 这个空壳，明明 Host 侧已经算出了读数、
+   缺口题和结论。这不只是漏字段，是「加了能力，模型永远看不见」的隐性技术债。
+   现在改成按预算放行：除了密钥类字段，其余都交给模型，只对超长字符串、
+   超长数组和总字节数做裁剪，并且裁剪是显式的（带 _truncated 标记）。 */
+const WECHAT_SECRET_KEY = /secret|token|password|passwd|cookie|authorization|api_?key|appsecret/i;
+
+function slimWechatPayload(src, opts = {}) {
+  const maxStr = Number(opts.maxStr) || 1200;
+  const maxArr = Number(opts.maxArr) || 20;
+  const maxBytes = Number(opts.maxBytes) || 12000;
+  const notes = [];
+  const walk = (value, depth) => {
+    if (value === null || value === undefined) return value;
+    if (typeof value === "string") {
+      if (value.length <= maxStr) return value;
+      notes.push(`string>${maxStr}`);
+      return value.slice(0, maxStr) + `…(共 ${value.length} 字)`;
+    }
+    if (typeof value === "number" || typeof value === "boolean") return value;
+    if (depth >= 6) return "[deep]";
+    if (Array.isArray(value)) {
+      const kept = value.slice(0, maxArr).map((v) => walk(v, depth + 1));
+      if (value.length > maxArr) {
+        notes.push(`array>${maxArr}`);
+        return kept.concat([`…(共 ${value.length} 条)`]);
+      }
+      return kept;
+    }
+    if (typeof value === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (WECHAT_SECRET_KEY.test(k)) continue;
+        out[k] = walk(v, depth + 1);
+      }
+      return out;
+    }
+    return String(value);
+  };
+  let slimmed = walk(src && typeof src === "object" ? src : {}, 0);
+  let text = JSON.stringify(slimmed);
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    /* 还太大：先丢最长的数组（articles/topics 这类），只留条数。 */
+    const shrunk = {};
+    for (const [k, v] of Object.entries(slimmed)) {
+      if (Array.isArray(v) && v.length > 3) {
+        shrunk[k] = [`…(${v.length} 条，已按体积省略)`];
+        notes.push(`dropped:${k}`);
+      } else {
+        shrunk[k] = v;
+      }
+    }
+    slimmed = shrunk;
+    text = JSON.stringify(slimmed);
+  }
+  if (notes.length) slimmed._truncated = Array.from(new Set(notes));
+  return slimmed;
+}
+
 /**
  * C-2 B-class product tools. The Host runs these SYNCHRONOUSLY, so the model
  * observes the REAL result — a search that found nothing, a fetch that was
@@ -422,22 +493,85 @@ async function execCodeTool(name, args, state) {
  *
  * Nothing here invents success. Every failure path reports the real reason.
  */
+function wechatReadonlyAction(args) {
+  const action = String((args && args.action) || "").trim().toLowerCase();
+  return ["status", "topic_list", "list", "history", "insight", "plan", "review", "report"].includes(action);
+}
+
 async function execHostProductTool(name, args, argsJson, state) {
   const tool = canonProductTool(name);
   if (tool === "wechat_mp") {
+    /* 第 143 轮（I-03）：桌面端先过同一张审批条（只读动作由 Host 静默放行；
+       会改东西的动作弹一次白话确认）。没弹审批就卡住时，超时原因也不会再误报「等确认」。 */
+    let approvedByHost = false;
+    if (typeof state.requestApproval === "function") {
+      try {
+        const verdict = await state.requestApproval({
+          name: "wechat_mp",
+          arguments: String(argsJson || "{}"),
+          turnId: state.turnId,
+        });
+        if (!verdict || verdict.verdict !== "allow") {
+          const cancelled = verdict && verdict.verdict === "cancel";
+          return {
+            output: JSON.stringify({
+              ok: false,
+              action: String((args && args.action) || ""),
+              error: cancelled ? "approval_cancelled" : "user_denied",
+              hint: cancelled
+                ? "用户取消了这次公众号操作；如实告诉用户你停在这里，别换个方式重试。"
+                : "用户没有允许这次公众号操作；如实告诉用户你停在这里，别换个方式重试。",
+            }),
+          };
+        }
+        approvedByHost = true;
+      } catch (err) {
+        return {
+          output: JSON.stringify({
+            ok: false,
+            error: "approval_failed",
+            hint: String((err && err.message) || err).slice(0, 160),
+          }),
+        };
+      }
+    }
     let rows = [];
+    const timeoutMs = Math.max(1000, Number(process.env.BITBOT_WECHAT_TOOL_TIMEOUT_MS || 60000) || 60000);
+    let timer = null;
     try {
-      rows = await state.ffi.executeHostEffects(
+      const run = state.ffi.executeHostEffects(
         [{ kind: "mcp_call", command: "wechat_mp|" + String(argsJson || "{}"), needs_host_ffi: true }],
         {
           turnId: state.turnId,
           sessionId: state.sessionId,
           botId: state.botId,
           onProgress: state.onProgress,
+          read_only: wechatReadonlyAction(args),
+          approved: approvedByHost,
         },
       );
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve([{
+          ok: false,
+          kind: "mcp_call",
+          error: "tool_timeout",
+          stdout: JSON.stringify({
+            ok: false,
+            wechat: {
+              ok: false,
+              action: String((args && args.action) || ""),
+              code: "tool_timeout",
+              hint: "这个公众号动作超过 " + Math.round(timeoutMs / 1000) + " 秒没返回，先停下来了；可以稍后再试一次。",
+            },
+          }),
+        }]), timeoutMs);
+        if (timer && typeof timer.unref === "function") timer.unref();
+      });
+      rows = await Promise.race([run, timeout]);
     } catch (err) {
       return { output: JSON.stringify({ ok: false, error: String((err && err.message) || err).slice(0, 200) }) };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     const row = Array.isArray(rows) ? rows[0] : null;
     let detail = {};
@@ -455,10 +589,17 @@ async function execHostProductTool(name, args, argsJson, state) {
       hint: wx.hint || "",
       dry_run: wx.dry_run === true,
     };
-    /* path / article_id / width / height / card_kind 是贴图这一类的成品坐标：
+    /* 按预算放行，不再手写白名单：新 action 的字段要能自动到模型眼前。
+       path/article_id/width/height/card_kind 这些贴图坐标也在其中，
        少了 path，模型只能报「bytes=150902，没给路径」—— 图明明已经落盘了。 */
-    for (const k of ["id", "stage", "chars", "passed", "blockers", "warns", "stats", "bytes", "media_id", "publish_id", "count", "topics", "articles", "evaluate", "markdown", "capabilities", "credentials", "sample", "topic", "path", "article_id", "width", "height", "card_kind", "kind"]) {
-      if (wx[k] !== undefined) slim[k] = wx[k];
+    const passthrough = slimWechatPayload(wx);
+    for (const [k, v] of Object.entries(passthrough)) {
+      if (k === "ok" || k === "action" || k === "code" || k === "hint" || k === "dry_run") continue;
+      slim[k] = v;
+    }
+    /* insight/plan 的人话结论必须原样到模型手里，它才可能照着讲给用户。 */
+    if (typeof slim.text === "string" && slim.text.length > 4000) {
+      slim.text = slim.text.slice(0, 4000) + "…(已截断)";
     }
     if (!row) return { output: JSON.stringify({ ok: false, error: "no_result_recorded" }) };
     /* 出了真文件的工具（现在只有贴图）要把这一条「交付」交回去：
@@ -795,6 +936,13 @@ async function execProductTool(req, state) {
   ) {
     return await execHostProductTool(name, args, argsJson, state);
   }
+  // 已启用插件的 DeepSeek/OpenAI 兼容工具：在 Host 侧同步执行，模型拿到真结果。
+  try {
+    const pluginHit = await pluginToolRuntime.execute(state.dataRoot, name, args);
+    if (pluginHit.handled) return { output: pluginHit.output };
+  } catch (_) {
+    /* 插件执行失败不扩大成整轮失败：落到下面的 refused，模型能看到拒绝原因 */
+  }
   return { output: "exec refused: " + name };
 }
 
@@ -813,6 +961,29 @@ async function decideApproval(state, req, opts) {
       state.pendingMailAction = canonicalAction("send_mail", argsJson);
     }
   };
+  /* 第 322 轮：Goal 每日推进无人值守，但只自动放行「公众号内容流水线」的
+     可逆动作（选题/立稿/落稿/审稿/排版/推草稿箱/回填），群发 live 与
+     其它工具（Shell、邮件、文件删除）必须仍由人确认。 */
+  if (options.autoApproveContent === true && canonProductTool(name) === "wechat_mp") {
+    let action = "";
+    try { action = String((JSON.parse(argsJson || "{}") || {}).action || "").trim().toLowerCase(); } catch (_) {}
+    const CONTENT_ACTIONS = new Set([
+      "status", "topic_list", "list", "history", "insight", "plan", "review", "report",
+      "topic_add", "new", "draft", "title", "set_title", "rename", "design", "card",
+      "publish", "cover", "track",
+    ]);
+    if (CONTENT_ACTIONS.has(action)) {
+      grant();
+      if (options.approvalGate && state.turnId) {
+        options.approvalGate.record({
+          turnId: state.turnId,
+          action: state.pendingShellAction,
+          source: "goal_tick_content",
+        });
+      }
+      return { verdict: "allow", auto: "goal_tick_content" };
+    }
+  }
   if (typeof options.requestApproval === "function") {
     let verdict = "deny";
     try {
@@ -895,6 +1066,7 @@ function createProductSession(ffi, llmOpts) {
     // sessionId 只用于给进度行打标 —— 没有它，桌面渲染层会按「当前会话」误显示别人的进度。
     sessionId: String((opts && opts.sessionId) || ""),
     onProgress: typeof opts.onProgress === "function" ? opts.onProgress : null,
+    requestApproval: typeof opts.requestApproval === "function" ? opts.requestApproval : null,
     llmHops: 0,
     hopProgress: _createProgressEmitter
       ? _createProgressEmitter({
@@ -922,19 +1094,76 @@ function createProductSession(ffi, llmOpts) {
         const hopIndex = state.llmHops;
         const hopEffect = { kind: "llm_chat", command: "agent-loop" };
         if (state.hopProgress) state.hopProgress.start(hopIndex, hopEffect);
-        const res = await ffi.executeLlmChat("agent-loop", {
+        const kernelTools = Array.isArray(req.tools) ? req.tools : [];
+        let pluginTools = [];
+        try {
+          pluginTools = pluginToolRuntime.schemaTools(state.dataRoot);
+        } catch (_) {
+          pluginTools = [];
+        }
+        const seenToolNames = new Set(kernelTools.map((t) => t && t.function && t.function.name).filter(Boolean));
+        const mergedTools = kernelTools.concat(pluginTools.filter((t) => {
+          const n = t && t.function && t.function.name;
+          return n && !seenToolNames.has(n);
+        }));
+        const llmBase = {
           ...chatOpts,
           messages: Array.isArray(req.messages) ? req.messages : [],
           // KP-10：技能正文由内核随请求交出（argv --seed-skill → 这一跳）。
           // Host 只负责把它和记忆/群上下文一样拼进 system —— 内容不归 renderer。
           skills: Array.isArray(req.skills) ? req.skills : [],
-          agentLoopTools: true,
-          // The kernel owns the tool catalog: it sends the schema the model
-          // must see, so the provider payload can never drift from what the
-          // kernel can actually dispatch.
-          tools: Array.isArray(req.tools) ? req.tools : undefined,
-        });
-        const calls = Array.isArray(res.tool_calls) ? res.tool_calls : [];
+          // 内核 product schema + 已启用插件 tools（执行在 Host，权限/审计由 plugin_tool_runtime 负责）。
+          tools: mergedTools.length ? mergedTools : undefined,
+        };
+        /* 第 264 轮：本地小模型（本机 Ollama 的 gemma2:2b 只有 completion 能力）
+           带 tools 的请求会被供应商 400（"… does not support tools"），而内核每一跳
+           都带工具清单 ⇒ 这类模型在对话里根本用不了。不假装它支持工具，只降级：
+             · 缓存里已记着这个 provider::model 不支持工具 → 直接不带 tools；
+             · 第一次撞上「不支持工具」原文 → 记缓存 + 同一跳去掉 tools 重试一次；
+             · 其它失败（401/429/500/超时…）原样上报：不重试、不吞错。 */
+        const runLlmHop = (withTools) =>
+          ffi.executeLlmChat("agent-loop", {
+            ...llmBase,
+            agentLoopTools: Boolean(withTools),
+            ...(withTools ? {} : { tools: undefined }),
+          });
+        const activeCfg = typeof ffi.resolveLlmConfig === "function" ? ffi.resolveLlmConfig() : null;
+        const activeProv = String((activeCfg && activeCfg.provider_id) || "");
+        const activeModel = String((activeCfg && activeCfg.model) || "");
+        let toolsOff = Boolean(
+          activeProv && activeModel && !llmLocalTools.toolsAllowedFor(state.dataRoot, activeProv, activeModel),
+        );
+        let res = await runLlmHop(!toolsOff);
+        if (res && !res.ok && !toolsOff) {
+          const why = String(res.error || res.stderr || "");
+          if (llmLocalTools.isToolUnsupportedError(why)) {
+            const prov = String(res.provider_id || activeProv || "");
+            const model = String(res.model || activeModel || "");
+            llmLocalTools.rememberNoTools(state.dataRoot, prov, model, why);
+            state.toolDegraded = { provider_id: prov, model: model };
+            toolsOff = true;
+            res = await runLlmHop(false);
+          }
+        }
+        const calls = Array.isArray(res.tool_calls) ? res.tool_calls.slice() : [];
+        let visibleContent = String(res.stdout || "");
+        /* 文本形态工具调用兜底（第 322 轮）：只在本轮没拿到原生 tool_calls、
+           且整段正文就是「已知工具名 + JSON」时接管；白名单来自本轮真正
+           下发的 tools，避免模型幻觉出目录外的工具名。 */
+        if (res.ok && !calls.length && visibleContent) {
+          const names = (mergedTools.length ? mergedTools : [])
+            .map((t) => t && ((t.function && t.function.name) || t.name))
+            .filter(Boolean);
+          const salvaged = names.length ? toolCallLeak.extractTextToolCall(visibleContent, names) : null;
+          if (salvaged) {
+            calls.push({
+              id: "textcall_" + Date.now().toString(36),
+              type: "function",
+              function: { name: salvaged.name, arguments: salvaged.arguments },
+            });
+            visibleContent = salvaged.text;
+          }
+        }
         if (!res.ok) {
           // GP-165：上游模型失败不是「模型说的话」。以前把 error 原文塞进
           // content，内核就会把它当成 assistant 正文 deliver 出去，群协作也
@@ -952,12 +1181,16 @@ function createProductSession(ffi, llmOpts) {
         if (state.hopProgress)
           state.hopProgress.done(hopIndex, hopEffect, { ok: true });
         return {
-          content: String(res.stdout || ""),
-          calls: calls.map((c) => ({
-            id: String((c && c.id) || ""),
-            name: String((c && c.name) || ""),
-            arguments: String((c && (c.arguments || c.arguments_json)) || ""),
-          })),
+          content: visibleContent,
+          calls: calls.map((c) => {
+            const fn = c && c.function && typeof c.function === "object" ? c.function : {};
+            const argsRaw = c && (c.arguments != null ? c.arguments : (c.arguments_json != null ? c.arguments_json : fn.arguments));
+            return {
+              id: String((c && c.id) || ""),
+              name: String((c && c.name) || fn.name || ""),
+              arguments: String(argsRaw == null ? "" : argsRaw),
+            };
+          }),
         };
       }
       if (op === "exec_tool") return execProductTool(req, state);
@@ -1033,6 +1266,7 @@ function projectAgentStep(line) {
 
 module.exports = {
   __budgetForTurn: withBudget,
+  __slimWechatPayload: slimWechatPayload,
   createProductSession,
   execProductTool,
   decideApproval,

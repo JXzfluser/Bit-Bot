@@ -6,34 +6,50 @@
    · 「展开全文」是纯文本 + ↓，看起来像正文而不是开关
    原则：一个阅读列、一套 28/30px 圆角按钮、卡片承载「产物」，按钮只表达动作。 */
 
-/* ── 1. 阅读列：稍宽一点，节奏更松 ─────────────────────────────────────── */
+/* ── 1. 阅读列：跟 --chat-measure（默认 720）对齐 ───────────────────────── */
 body.grok-ui #log {
-  max-width: 800px !important;
-  padding: 24px 20px 14px !important;
+  max-width: min(100%, var(--chat-measure, 720px)) !important;
+  padding: 22px 20px 16px !important;
+  /* 第 94 轮：滚动条 6px 只吃右边 ⇒ #log 的居中列比 #composer 偏 3px
+     （实测消息 522 / 输入卡 525）。两边都留槽，同一条 704px 中轴。 */
+  scrollbar-gutter: stable both-edges;
 }
 body.grok-ui #log .msg { margin-bottom: 18px; }
 
-/* ── 2. 用户气泡：18px 圆角 + 极轻投影，不再像一块实心黑砖 ───────────── */
+/* ── 2. 用户气泡：浅底深字 + 阅读列字号（压过 ref 黑砖默认） ───────────── */
 body.grok-ui .msg.user {
-  padding: 9px 14px;
-  border-radius: 18px;
-  background: var(--user-bubble, var(--ink));
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.10);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-body.grok-ui .msg.user .body { font-size: 14.5px; line-height: 1.62; }
+body.grok-ui .msg.user .body,
+body.grok-ui #log .msg.user .body,
+body.grok-ui #log .msg.user.room-user .body {
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: var(--chat-size, 15px) !important;
+  line-height: var(--lh-24) !important;
+  background: var(--ref-user-bubble, #f1f2f4) !important;
+  color: var(--ref-user-ink, #1c1c1c) !important;
+  padding: 10px 14px !important;
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-md) var(--radius-xl) !important;
+  width: fit-content !important;
+  max-width: min(78%, var(--chat-user-max, 520px)) !important;
+  box-shadow: none !important;
+}
 
 /* 说话人一行：名字 13/600，时间 11 等宽数字，别和正文抢注意力 */
 body.grok-ui #log .room-speaker { gap: 8px; margin-bottom: 6px; }
-body.grok-ui #log .room-speaker .rs-name { font-size: 13px; font-weight: 600; }
+body.grok-ui #log .room-speaker .rs-name { font-size: var(--fs-13); font-weight: var(--fw-600); }
 body.grok-ui #log .room-speaker .rs-time {
-  font-size: 11px; color: var(--faint, var(--muted)); font-variant-numeric: tabular-nums;
+  font-size: var(--fs-12); color: var(--faint, var(--muted)); font-variant-numeric: tabular-nums;
 }
 
 /* ── 3. 产物行：三行并成一张卡，行间用发丝线，不再各套一圈描边 ─────────── */
 body.grok-ui .room-report.room-solo .body {
   padding: 0 !important;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   overflow: hidden;
 }
@@ -59,26 +75,26 @@ body.grok-ui .room-report .rr-deliverable:hover { background: color-mix(in srgb,
 body.grok-ui .room-report:not(.room-solo) .rr-deliverable {
   margin-top: 8px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
 }
 
 body.grok-ui .room-report .rr-deliverable-label {
   flex: 0 0 auto;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   white-space: nowrap;
 }
 body.grok-ui .room-report .rr-deliverable-name {
   flex: 1 1 auto;
   min-width: 0;
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -86,7 +102,7 @@ body.grok-ui .room-report .rr-deliverable-name {
 body.grok-ui .room-report .rr-deliverable-meta {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -100,12 +116,12 @@ body.grok-ui .rr-deliverable-open {
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-500);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -137,7 +153,7 @@ body.grok-ui .room-report .rr-rerun .rr-deliverable-label {
   padding: 0;
   background: transparent;
   color: var(--faint, var(--muted));
-  font-weight: 400;
+  font-weight: var(--fw-400);
 }
 body.grok-ui .room-report .rr-rerun .rr-deliverable-open {
   border-color: transparent;
@@ -159,20 +175,20 @@ body.grok-ui .room-next {
   margin: 4px 0 20px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
 }
 body.grok-ui .room-next .rn-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 body.grok-ui .room-next .rn-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 body.grok-ui .room-next .rn-kicker {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-600);
   letter-spacing: .04em;
 }
-body.grok-ui .room-next .rn-meta { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-body.grok-ui .room-next .rn-line { color: var(--ink); font-size: 13px; line-height: 1.5; }
-body.grok-ui .room-next .rn-hint { color: var(--warn-ink, var(--muted)); font-size: 11.5px; }
+body.grok-ui .room-next .rn-meta { color: var(--muted); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+body.grok-ui .room-next .rn-line { color: var(--ink); font-size: var(--fs-13); line-height: var(--lh-20); }
+body.grok-ui .room-next .rn-hint { color: var(--warn-ink, var(--muted)); font-size: var(--fs-12); }
 body.grok-ui .room-next .rn-actions { display: flex; flex: 0 0 auto; gap: 8px; flex-wrap: wrap; }
 
 body.grok-ui .rn-btn {
@@ -181,12 +197,12 @@ body.grok-ui .rn-btn {
   height: 30px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-500);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -216,12 +232,12 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long
   height: 26px !important;
   padding: 0 10px !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  border-radius: var(--radius-pill) !important;
   background: var(--ref-hover, color-mix(in srgb, var(--ink) 6%, transparent)) !important;
   color: var(--ref-ink-2, var(--muted)) !important;
   font-family: inherit;
-  font-size: 12px !important;
-  font-weight: 500 !important;
+  font-size: var(--fs-12) !important;
+  font-weight: var(--fw-500) !important;
   line-height: 1 !important;
   cursor: pointer;
   transition: background .12s ease, color .12s ease;
@@ -233,7 +249,7 @@ body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.room-long
 body.grok-ui #log .room-long-toggle::after,
 body.grok-ui #log .room-long-more::after {
   content: "▾";
-  font-size: 10px;
+  font-size: var(--fs-11);
   line-height: 1;
   color: inherit;
   opacity: .75;
@@ -245,7 +261,7 @@ body.grok-ui .msg.room-confirm {
   padding: 12px 14px;
   border: 1px solid var(--warn-line, var(--line));
   border-left-width: 3px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
 }
 
@@ -263,18 +279,18 @@ body.grok-ui .room-report .rr-head {
   flex-wrap: wrap;
   margin-bottom: 6px;
 }
-body.grok-ui .room-report .rr-title { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+body.grok-ui .room-report .rr-title { font-size: var(--fs-13); font-weight: var(--fw-600); letter-spacing: -.01em; }
 body.grok-ui .room-report .rr-count {
   padding: 1px 8px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
-body.grok-ui .room-report .rr-head .rr-sec-text { font-size: 12px; }
-body.grok-ui .room-report .rr-head .rs-time { margin-left: auto; color: var(--faint, var(--muted)); font-size: 11px; }
-body.grok-ui .room-report .rr-task { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+body.grok-ui .room-report .rr-head .rr-sec-text { font-size: var(--fs-12); }
+body.grok-ui .room-report .rr-head .rs-time { margin-left: auto; color: var(--faint, var(--muted)); font-size: var(--fs-12); }
+body.grok-ui .room-report .rr-task { color: var(--muted); font-size: var(--fs-12); margin: 2px 0 6px; }
 
 body.grok-ui .room-report .rr-sec {
   display: flex;
@@ -282,11 +298,11 @@ body.grok-ui .room-report .rr-sec {
   align-items: baseline;
   padding: 7px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--fs-13);
 }
 body.grok-ui .room-report .rr-sec:first-of-type { border-top: 0; }
-body.grok-ui .room-report .rr-sec-name { font-size: 12.5px; font-weight: 600; }
-body.grok-ui .room-report .rr-sec-text { color: var(--muted); line-height: 1.6; }
+body.grok-ui .room-report .rr-sec-name { font-size: var(--fs-13); font-weight: var(--fw-600); }
+body.grok-ui .room-report .rr-sec-text { color: var(--muted); line-height: var(--lh-24); }
 
 /* ── 9. 同一成员连说：不重复头像与名字，间距收紧（Slack / iMessage 同形）── */
 body.grok-ui #log .msg.same-speaker { margin-top: -10px; }
@@ -296,7 +312,7 @@ body.grok-ui #log .msg.same-speaker > .room-speaker { display: none !important; 
 body.grok-ui #agents .sess-row,
 body.grok-ui #bot-list .sess-row,
 body.grok-ui #room-list .sess-row {
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   transition: background .12s ease;
 }
 body.grok-ui #agents .sess-row:hover,
@@ -312,21 +328,21 @@ body.grok-ui #agents .sess-row.active {
 body.grok-ui #agents .sess-row .name,
 body.grok-ui #bot-list .sess-row .name,
 body.grok-ui #room-list .sess-row .name {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-600);
   letter-spacing: -.005em;
 }
 body.grok-ui #agents .sess-row .meta,
 body.grok-ui #bot-list .sess-row .meta,
 body.grok-ui #room-list .sess-row .meta {
-  font-size: 11.5px;
+  font-size: var(--fs-12);
   color: var(--muted);
   margin-top: 2px;
 }
 body.grok-ui #agents .sess-row .v16-row-time,
 body.grok-ui #bot-list .sess-row .v16-row-time,
 body.grok-ui #room-list .sess-row .v16-row-time {
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--faint, var(--muted));
   font-variant-numeric: tabular-nums;
 }
@@ -343,7 +359,7 @@ body.grok-ui .lb-gallery {
   margin: 14px auto 4px;
   padding: 6px 8px;
   border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
   backdrop-filter: blur(10px);
@@ -361,7 +377,7 @@ body.grok-ui .lb-gallery .lbg-nav {
   border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--fs-20);
   line-height: 1;
   cursor: pointer;
   display: grid;
@@ -373,7 +389,7 @@ body.grok-ui .lb-gallery .lbg-count {
   min-width: 46px;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
 body.grok-ui .lb-gallery .lbg-thumbs {
@@ -393,7 +409,7 @@ body.grok-ui .lb-gallery .lbg-thumb {
   height: 38px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   cursor: pointer;
@@ -407,3 +423,144 @@ body.grok-ui .lb-gallery .lbg-thumb.is-active {
   border-color: var(--ink);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--surface) 90%, transparent) inset;
 }
+
+/* ── 阅读列收口（2026-12-12）：压过 ref-surface 高特异 14.5/黑泡 ───────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log :is(.bb-md, .msg .body),
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.assistant .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body {
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: var(--chat-size, 15px) !important;
+  line-height: var(--chat-leading, 1.72) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user.room-user > .body,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #log .msg.user > .body.bb-md {
+  background: var(--ref-user-bubble, #f1f2f4) !important;
+  color: var(--ref-user-ink, #1c1c1c) !important;
+  max-width: min(78%, var(--chat-user-max, 520px)) !important;
+  width: fit-content !important;
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-md) var(--radius-xl) !important;
+  padding: 10px 14px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer textarea#text,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #composer #text {
+  font-family: var(--font-chat, var(--font-ui)) !important;
+  font-size: var(--chat-size, 15px) !important;
+  line-height: var(--lh-20) !important;
+}
+
+/* ── 对话正文排版（2026-12-13）──────────────────────────────────────────
+   用户的原话是「对话款的内容布局太拉了」。现场是这样的：一份团队交付
+   带着 **粗体**、## 标题、表格竖线、--- 分隔线，原样糊成一整块；行宽拉到
+   八百多像素，一段能横穿半个窗口；段落之间没有间距，读者只能靠找句号断句。
+   这里只做三件事：给正文一个可读的行宽、把 markdown 的块级节奏补回来、
+   让表格/代码/引用各有各的形状。不改结构，不动交互。 */
+#log .msg .body.bb-md {
+  max-width: 74ch;
+  white-space: normal;
+  font-size: var(--fs-15);
+  line-height: var(--lh-24);
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+#log .msg .body.bb-md > :first-child { margin-top: 0; }
+#log .msg .body.bb-md > :last-child { margin-bottom: 0; }
+
+#log .msg .body.bb-md p { margin: 0 0 12px; }
+#log .msg .body.bb-md p + p { margin-top: 2px; }
+
+#log .msg .body.bb-md h1,
+#log .msg .body.bb-md h2,
+#log .msg .body.bb-md h3,
+#log .msg .body.bb-md h4 {
+  margin: 26px 0 10px;
+  line-height: var(--lh-16);
+  font-weight: var(--fw-600);
+  letter-spacing: -0.01em;
+}
+#log .msg .body.bb-md h1 { font-size: var(--fs-20); }
+#log .msg .body.bb-md h2 { font-size: var(--fs-20); }
+#log .msg .body.bb-md h3 { font-size: var(--fs-15); }
+#log .msg .body.bb-md h4 { font-size: var(--fs-15); color: #4a463f; }
+
+#log .msg .body.bb-md ul,
+#log .msg .body.bb-md ol { margin: 0 0 14px; padding-left: 22px; }
+#log .msg .body.bb-md li { margin: 5px 0; }
+#log .msg .body.bb-md li > p { margin: 0 0 6px; }
+
+#log .msg .body.bb-md hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+#log .msg .body.bb-md blockquote {
+  margin: 14px 0;
+  padding: 6px 14px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+
+#log .msg .body.bb-md .md-tablewrap {
+  margin: 14px 0;
+  overflow-x: auto;
+}
+#log .msg .body.bb-md table.md-table {
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+  min-width: 60%;
+}
+#log .msg .body.bb-md table.md-table th,
+#log .msg .body.bb-md table.md-table td {
+  border: 1px solid var(--line);
+  padding: 7px 11px;
+  text-align: left;
+  vertical-align: top;
+}
+#log .msg .body.bb-md table.md-table th {
+  background: var(--fill);
+  font-weight: var(--fw-600);
+}
+#log .msg .body.bb-md code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: var(--radius-md);
+  background: rgba(0, 0, 0, 0.05);
+}
+#log .msg .body.bb-md pre {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  background: rgba(0, 0, 0, 0.045);
+  overflow-x: auto;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
+}
+#log .msg .body.bb-md pre code { padding: 0; background: transparent; }
+
+/* 外部原文：只围住「引用」那一块，不再把整条消息变成纯文本墙。 */
+#log .msg .body.bb-md .ub-quote {
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--fill);
+}
+#log .msg .body.bb-md .ub-quote-src {
+  margin-bottom: 6px;
+  font-size: var(--fs-12);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+#log .msg .body.bb-md .ub-quote-body {
+  max-height: 460px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: var(--fs-13);
+  line-height: var(--lh-24);
+  color: #4a463f;
+}
+
+/* 长交付里的链接别再撑破版心。 */
+#log .msg .body.bb-md a.msg-link { word-break: break-all; }

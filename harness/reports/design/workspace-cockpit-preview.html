@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的工作台 · 自定义驾驶舱 预览</title>
+<style>
+:root{
+  --accent:#1e86fc; --accent-ink:#1680f3;
+  --ok:#14c16f; --warn:#f59312; --danger:#e72e3b; --offline:#959595;
+  --r-card:16px; --r-pill:999px;
+  --spring:linear(0, 0.051, 0.169, 0.315, 0.464, 0.6, 0.716, 0.81, 0.882, 0.935, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1);
+}
+/* 派生色挂在 body 上：var(--ink) 按当前主题（light / dark）求值 */
+body{
+  --bg0:#f5f5f5; --surface:#ffffff; --card:#ffffff; --ink:#1c1c1c;
+  --muted:color-mix(in srgb, var(--ink) 52%, transparent);
+  --faint:color-mix(in srgb, var(--ink) 34%, transparent);
+  --line:color-mix(in srgb, var(--ink) 8%, transparent);
+  --line-strong:color-mix(in srgb, var(--ink) 14%, transparent);
+  --hover:color-mix(in srgb, var(--ink) 6%, transparent);
+  --active:color-mix(in srgb, var(--ink) 9%, transparent);
+  --sunken:color-mix(in srgb, var(--ink) 4%, transparent);
+  --accent-soft:color-mix(in srgb, #1e86fc 12%, transparent);
+  --ok-ink:#17784f; --warn-ink:#95620a; --danger-ink:#c32f37;
+  --shadow-soft:0 1px 2px rgb(0 0 0/.04);
+  --shadow-float:0 2px 8px -1px rgb(0 0 0/.06), 0 1px 2px rgb(0 0 0/.04);
+  --shadow-pop:0 10px 20px -3px rgb(0 0 0/.1), 0 4px 6px -4px rgb(0 0 0/.1);
+}
+body.dark{
+  --bg0:#0e0e0e; --surface:#161616; --card:#1c1c1c; --ink:#f5f5f5;
+  --accent-soft:color-mix(in srgb, #1e86fc 18%, transparent);
+  --ok-ink:#29cb78; --warn-ink:#fb9500; --danger-ink:#ff6463;
+  --shadow-soft:0 1px 2px rgb(0 0 0/.4);
+  --shadow-float:0 2px 10px -1px rgb(0 0 0/.5);
+  --shadow-pop:0 12px 28px -4px rgb(0 0 0/.6);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg0); color:var(--ink);
+  font:13px/22px -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:flex;height:100%;min-width:0}
+
+/* ---------- 左侧栏（示意：真实应用里是全局会话栏） ---------- */
+.side{width:220px;flex:none;background:var(--bg0);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px 10px}
+.side-brand{display:flex;align-items:center;gap:8px;padding:6px 8px 14px;font-weight:600;font-size:14px}
+.side-brand i{width:26px;height:26px;border-radius:8px;background:var(--ink);color:var(--surface);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:13px}
+.nav a svg{width:16px;height:16px;flex:none;opacity:.75}
+.nav a:hover{background:var(--hover)}
+.nav a.on{background:var(--active);font-weight:500}
+.nav a span.count{margin-left:auto;font-size:11px;color:var(--muted)}
+.side-sec{margin:16px 10px 6px;font-size:11px;color:var(--muted)}
+.side-track{display:flex;flex-direction:column;gap:2px}
+.side-track a{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:12.5px}
+.side-track a:hover{background:var(--hover)}
+.dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--offline)}
+.dot.ok{background:var(--ok)} .dot.busy{background:var(--accent)} .dot.warn{background:var(--warn)}
+
+/* ---------- 主区 ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--surface)}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line)}
+.top-l{display:flex;align-items:center;gap:8px;flex:none}
+.top-l h1{margin:0;font-size:15px;font-weight:600}
+.seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:var(--r-pill);background:var(--hover);margin-left:4px}
+.seg button{height:28px;padding:0 12px;border-radius:var(--r-pill);font-size:12.5px;color:var(--muted);transition:background .12s,color .12s}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--surface);color:var(--ink);font-weight:500;box-shadow:var(--shadow-float)}
+body.dark .seg button.on{background:var(--card)}
+.top-r{margin-left:auto;display:flex;align-items:center;gap:8px}
+.iconbtn{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--muted);transition:background .12s,transform .12s}
+.iconbtn:hover{background:var(--hover);color:var(--ink)}
+.iconbtn:active{transform:scale(.9)}
+.iconbtn svg{width:16px;height:16px}
+.pill{height:32px;padding:0 14px;border-radius:var(--r-pill);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:6px;transition:background .12s,transform .12s,opacity .12s}
+.pill:active{transform:scale(.96)}
+.pill.ghost{color:var(--ink);border:1px solid var(--line-strong);background:var(--surface)}
+.pill.ghost:hover{background:var(--hover)}
+.pill.ghost.on{background:var(--active);border-color:var(--line-strong)}
+.pill.primary{background:var(--accent);color:#fff}
+.pill.primary:hover{background:var(--accent-ink)}
+.pill.sm{height:28px;padding:0 12px;font-size:12px}
+.pill.plain{color:var(--muted)} .pill.plain:hover{background:var(--hover);color:var(--ink)}
+
+.scroll{flex:1;overflow:auto;padding:20px}
+.col{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+
+/* 问候 + 摘要 */
+.greet{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.greet h2{margin:0;font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.greet p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.greet .facts{display:flex;gap:8px;flex-wrap:wrap}
+.factchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--r-pill);background:var(--sunken);font-size:12px;color:var(--ink)}
+.factchip b{font-weight:600}
+
+/* 快速委托 */
+.capture{border:1px solid var(--line);background:var(--card);border-radius:var(--r-card);padding:14px;box-shadow:var(--shadow-soft);display:flex;flex-direction:column;gap:10px}
+.cap-row{display:flex;align-items:center;gap:8px}
+.cap-input{flex:1;min-width:0;height:36px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--sunken);display:flex;align-items:center;gap:8px;color:var(--compact, var(--muted));font-size:13px}
+.cap-input svg{width:14px;height:14px;flex:none;opacity:.6}
+.cap-tag{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:var(--r-pill);background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;font-weight:500;cursor:pointer}
+.cap-hint{font-size:11.5px;color:var(--faint);padding-left:2px}
+
+/* 12 列 bento */
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:start}
+.card{grid-column:span 4;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px;box-shadow:var(--shadow-soft);min-width:0;display:flex;flex-direction:column;gap:10px;position:relative;transition:box-shadow .12s,border-color .12s}
+.card[data-span="4"]{grid-column:span 4}
+.card[data-span="6"]{grid-column:span 6}
+.card[data-span="8"]{grid-column:span 8}
+.card[data-span="12"]{grid-column:span 12}
+body.editing .card{border-style:dashed;border-color:var(--line-strong)}
+.card-head{display:flex;align-items:center;gap:8px;min-height:24px}
+.card-ico{width:24px;height:24px;border-radius:8px;background:var(--sunken);display:grid;place-items:center;flex:none;color:var(--muted)}
+.card-ico svg{width:14px;height:14px}
+.card-title{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-head .grow{flex:1;min-width:0}
+.card-more{margin-left:auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:var(--faint);flex:none}
+.card-more:hover{background:var(--hover);color:var(--ink)}
+.badge{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:var(--r-pill);font-size:11px;font-weight:500;white-space:nowrap;flex:none}
+.badge.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok-ink)}
+.badge.warn{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn-ink)}
+.badge.busy{background:var(--accent-soft);color:var(--accent-ink)}
+.badge.mute{background:var(--sunken);color:var(--muted)}
+.badge.danger{background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--danger-ink)}
+
+/* 航道卡元素 */
+.goal{font-size:12px;color:var(--muted);margin:0}
+.miles{display:flex;align-items:center;gap:0;margin-top:2px}
+.mile{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--faint);white-space:nowrap}
+.mile i{width:8px;height:8px;border-radius:50%;background:var(--line-strong);flex:none;box-shadow:0 0 0 3px var(--card)}
+.mile.done{color:var(--muted)} .mile.done i{background:var(--ok)}
+.mile.now{color:var(--ink);font-weight:500} .mile.now i{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.milegrow{flex:1;height:2px;background:var(--line);margin:0 8px;min-width:14px}
+.logs{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:8px}
+.log{display:flex;gap:10px;font-size:12.5px;line-height:20px;padding:3px 0}
+.log time{flex:none;width:44px;color:var(--faint);font-size:11.5px;line-height:20px}
+.log span{min-width:0;color:var(--ink)}
+.log span em{font-style:normal;color:var(--muted)}
+.card-foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+.card-foot .meta{font-size:11.5px;color:var(--faint);display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-foot .acts{margin-left:auto;display:flex;gap:6px;flex:none}
+
+/* 待拍板 */
+.todo{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.todo:first-of-type{border-top:0;padding-top:0}
+.todo .t-ico{width:26px;height:26px;border-radius:8px;background:var(--sunken);display:grid;place-items:center;flex:none;color:var(--muted)}
+.todo .t-ico svg{width:14px;height:14px}
+.todo .t-body{min-width:0;flex:1}
+.todo .t-title{font-size:13px;font-weight:500;line-height:20px}
+.todo .t-meta{font-size:11.5px;color:var(--muted);line-height:18px}
+
+/* 自选行情 */
+.quote{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.quote:first-of-type{border-top:0;padding-top:0}
+.quote .q-name{min-width:0;flex:1}
+.quote .q-name b{display:block;font-size:12.5px;font-weight:500;line-height:18px}
+.quote .q-name small{font-size:11px;color:var(--faint)}
+.quote .q-price{font-size:13px;font-weight:600;text-align:right;line-height:18px;min-width:62px}
+.quote .q-chg{font-size:11.5px;font-weight:500;min-width:52px;text-align:right;border-radius:6px;padding:1px 6px}
+.q-chg.up{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.q-chg.down{color:var(--danger-ink);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+
+/* 指标磁贴 */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--sunken);border-radius:12px;padding:8px 10px;min-width:0}
+.tile .t-k{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .t-v{font-size:16px;font-weight:600;line-height:24px}
+.tile .t-v.accent{color:var(--accent)}
+.tile .t-v.ok{color:var(--ok-ink)}
+/* 流程步骤 */
+.flow{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.step{font-size:11px;color:var(--muted);padding:2px 8px;border-radius:var(--r-pill);background:var(--sunken);white-space:nowrap}
+.step.done{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.step.now{color:var(--accent-ink);background:var(--accent-soft);font-weight:500}
+.flow i{width:10px;height:1px;background:var(--line-strong);flex:none}
+/* 经验笔记 */
+.lessons{display:flex;flex-direction:column;gap:8px}
+.lesson{padding:8px 10px;border-radius:12px;background:var(--sunken);display:flex;flex-direction:column;gap:4px}
+.lesson p{margin:0;font-size:12.5px;line-height:19px}
+.lesson .l-meta{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tag{display:inline-flex;height:18px;align-items:center;padding:0 7px;border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--line);font-size:10.5px;color:var(--muted)}
+/* 数据源 */
+.src{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 0;border-top:1px solid var(--line)}
+.src:first-of-type{border-top:0;padding-top:0}
+.src .s-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src .s-time{font-size:11px;color:var(--faint)}
+/* 时间线（追踪视图里的卡） */
+.tl{display:flex;flex-direction:column;gap:0}
+.tl-item{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.tl-item:first-child{border-top:0}
+.tl-item time{flex:none;width:76px;color:var(--faint);font-size:11.5px}
+.tl-item .tl-body{min-width:0;font-size:12.5px;line-height:19px}
+.tl-item .tl-body b{font-weight:500}
+.tl-item .tl-body small{display:block;color:var(--muted);font-size:11.5px}
+
+/* 编辑态控制 */
+.editctl{display:none;gap:4px;margin-left:auto;flex:none}
+body.editing .editctl{display:flex}
+body.editing .card-more{display:none}
+.ebtn{height:24px;padding:0 8px;border-radius:var(--r-pill);font-size:11px;color:var(--muted);background:var(--sunken)}
+.ebtn:hover{background:var(--hover);color:var(--ink)}
+
+/* 空态 / 添加卡抽屉 */
+.picker{position:fixed;top:0;right:0;bottom:0;width:340px;background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow-pop);transform:translateX(100%);transition:transform .42s var(--spring);z-index:30;display:flex;flex-direction:column}
+.picker.open{transform:none}
+.picker-h{height:52px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line);font-weight:600;font-size:15px}
+.picker-h .iconbtn{margin-left:auto}
+.picker-b{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.pk{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);text-align:left;transition:background .12s,transform .12s}
+.pk:hover{background:var(--hover)} .pk:active{transform:scale(.98)}
+.pk .pk-ico{width:30px;height:30px;border-radius:9px;background:var(--sunken);display:grid;place-items:center;flex:none;color:var(--muted)}
+.pk .pk-ico svg{width:15px;height:15px}
+.pk b{display:block;font-size:13px;font-weight:500;line-height:18px}
+.pk small{display:block;font-size:11.5px;color:var(--muted);line-height:17px}
+.pk .pk-add{margin-left:auto;color:var(--accent);font-size:18px;flex:none}
+.picker-sec{font-size:11px;color:var(--faint);padding:8px 2px 2px}
+
+/* 右抽屉：航道详情 */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:360px;background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow-pop);transform:translateX(100%);transition:transform .42s var(--spring);z-index:35;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer-h{height:52px;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:1px solid var(--line);font-weight:600;font-size:14px}
+.drawer-h .iconbtn{margin-left:auto}
+.drawer-b{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.d-sec{font-size:11px;color:var(--faint);letter-spacing:.02em;margin-bottom:6px}
+.d-box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.d-item{display:flex;gap:8px;font-size:12.5px;line-height:20px;padding:4px 0}
+.d-item time{flex:none;width:66px;color:var(--faint);font-size:11px;line-height:20px}
+.drawer-veil,.picker-veil{position:fixed;inset:0;background:rgb(0 0 0/.18);opacity:0;pointer-events:none;transition:opacity .2s;z-index:25}
+.drawer-veil.on,.picker-veil.on{opacity:1;pointer-events:auto}
+
+/* 标注 */
+.anno{display:none;margin-top:2px;padding:7px 9px;border-radius:10px;background:var(--accent-soft);color:var(--accent-ink);font-size:11.5px;line-height:17px}
+.anno b{font-weight:600}
+body.annotate .anno{display:block}
+
+/* 底部预览工具条 */
+.toolbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px;border-radius:var(--r-pill);background:color-mix(in srgb, var(--surface) 92%, transparent);backdrop-filter:blur(12px);border:1px solid var(--line-strong);box-shadow:var(--shadow-pop);z-index:50}
+.toolbar button{height:28px;padding:0 12px;border-radius:var(--r-pill);font-size:12px;color:var(--muted)}
+.toolbar button:hover{background:var(--hover);color:var(--ink)}
+.toolbar button.on{background:var(--active);color:var(--ink);font-weight:500}
+.toolbar .sep{width:1px;height:16px;background:var(--line-strong);margin:0 2px}
+
+@media (max-width:1100px){
+  .side{display:none}
+  .card,.card[data-span="4"],.card[data-span="6"],.card[data-span="8"]{grid-column:span 6}
+  .card[data-span="12"]{grid-column:span 12}
+}
+@media (max-width:760px){
+  .card,.card[data-span="4"],.card[data-span="6"],.card[data-span="8"],.card[data-span="12"]{grid-column:span 12}
+  .top{flex-wrap:wrap;height:auto;padding:10px 12px;gap:8px}
+  .seg{order:3;margin-left:0;width:100%;overflow:auto}
+  .col{padding:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== 左侧栏（示意） ===== -->
+  <aside class="side" aria-label="导航示意">
+    <div class="side-brand"><i>B</i> Bit Bot</div>
+    <nav class="nav">
+      <a href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H8l-4 3z"/></svg>对话</a>
+      <a class="on" href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>工作台</a>
+      <a href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 19V9M12 19V5M19 19v-7"/></svg>指挥台<span class="count">2</span></a>
+      <a href="#" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h9l4 4v12H6z"/><path d="M9 12h7M9 16h5"/></svg>需求台<span class="count">1</span></a>
+    </nav>
+    <div class="side-sec">我的航道</div>
+    <div class="side-track">
+      <a href="#" onclick="return false"><span class="dot busy"></span>AI 热点追踪 · 具身智能</a>
+      <a href="#" onclick="return false"><span class="dot ok"></span>公众号运营</a>
+      <a href="#" onclick="return false"><span class="dot warn"></span>A股短线复盘</a>
+    </div>
+  </aside>
+
+  <!-- ===== 主区 ===== -->
+  <main class="main">
+    <header class="top">
+      <div class="top-l"><h1>工作台</h1></div>
+      <div class="seg" role="tablist" aria-label="驾驶舱视图" id="views"></div>
+      <div class="top-r">
+        <button class="iconbtn" id="refreshBtn" title="刷新数据源" aria-label="刷新数据源"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+        <button class="pill ghost sm" id="editBtn">编辑布局</button>
+        <button class="pill primary sm" id="addBtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>加卡片</button>
+      </div>
+    </header>
+    <div class="scroll">
+      <div class="col">
+        <section class="greet">
+          <div>
+            <h2 id="greetTitle">晚上好，3 条新进展，2 件等你拍板</h2>
+            <p id="greetSub">公众号 2 篇待发 · 热点追踪 6 天 · 复盘等你确认</p>
+          </div>
+          <div class="facts">
+            <span class="factchip"><span class="dot busy"></span>3 条航道在跑</span>
+            <span class="factchip"><span class="dot warn"></span>1 个数据源延迟</span>
+            <span class="factchip"><b>2</b> 件待拍板</span>
+          </div>
+        </section>
+
+        <section class="capture" aria-label="快速委托">
+          <div class="cap-row">
+            <div class="cap-input" role="textbox" aria-label="一句话交给 Bot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>一句话交给 Bot：例如「盯住今天的 AI 热点，有结果再叫我」</div>
+            <button class="pill primary">交给 Bot</button>
+          </div>
+          <div class="cap-row">
+            <span class="cap-tag" data-demo="track">＋ 新建航道</span>
+            <span class="cap-tag">📈 盘后复盘自选股</span>
+            <span class="cap-tag">📰 追一条热点</span>
+            <span class="cap-tag">✎ 记一条经验</span>
+            <span class="cap-hint" style="margin-left:auto">说一句话，Bot 会自己挑卡片、建航道、定期回报</span>
+          </div>
+          <div class="anno"><b>灵活性 · 统一入口：</b>不再为每个场景做一套页面。一句话进来，内核 Bot 决定是记经验、建航道还是刷新某张卡；驾驶舱的每一张卡都能被「委托」驱动。</div>
+        </section>
+
+        <div class="grid" id="grid"></div>
+
+        <div class="anno" style="margin:0 2px"><b>可扩展性 · 声明式：</b>整页由 <code>cockpit.json</code> 描述（视图 → 卡片 → 数据源），卡片类型 / 数据源 / 卡片动作三类注册表可插拔；Bot 通过 <code>cockpit.*</code> 工具写回航道进展与经验，驾驶舱会随做事自动长出来。</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 添加卡片抽屉 -->
+<div class="picker-veil" id="pickerVeil"></div>
+<aside class="picker" id="picker" aria-label="添加卡片">
+  <div class="picker-h">加一张卡片<button class="iconbtn" id="pickerClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="picker-b" id="pickerBody"></div>
+</aside>
+
+<!-- 右抽屉：航道详情 -->
+<div class="drawer-veil" id="drawerVeil"></div>
+<aside class="drawer" id="drawer" aria-label="航道详情">
+  <div class="drawer-h"><span id="drawerTitle">航道详情</span><button class="iconbtn" id="drawerClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="drawer-b" id="drawerBody"></div>
+</aside>
+
+<!-- 预览工具条（仅设计稿） -->
+<div class="toolbar" role="toolbar" aria-label="预览选项">
+  <button id="tLight" class="on">亮</button>
+  <button id="tDark">暗</button>
+  <span class="sep"></span>
+  <button id="tAnno">标注</button>
+  <span class="sep"></span>
+  <button id="tReset">重置布局</button>
+</div>
+
+<script>
+/* ================= 数据模型（设计稿内置示例数据） ================= */
+const ICON = {
+  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  track:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18l5-6 4 3 6-8"/><circle cx="19" cy="7" r="1.6"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 19V9M12 19V5M19 19v-7"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h9l4 4v12H6z"/><path d="M9 12h7M9 16h5"/></svg>',
+  stock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l5-5 3 3 7-8"/><path d="M15 7h4v4"/></svg>',
+  wechat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16v11H9l-5 3z"/><path d="M8 10h8M8 13h5"/></svg>',
+  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>',
+  db:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l5 5 9-10"/></svg>',
+  link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>'
+};
+const VIEWS = [
+  {id:'all', label:'总览'},
+  {id:'invest', label:'投资'},
+  {id:'content', label:'内容'},
+  {id:'track', label:'追踪'},
+  {id:'learn', label:'经验'}
+];
+const DEFAULT_WIDGETS = [
+  {id:'w-track-ai', type:'track', title:'AI 热点追踪 · 具身智能', icon:'track', span:8, views:['all','track'],
+    goal:'目标：跟到有可写成稿的明确结果（新品发布 / 融资 / 政策落地）',
+    status:{tone:'busy', text:'追踪中'}, since:'已追踪 6 天',
+    miles:[{label:'立项',s:'done'},{label:'持续观察',s:'now'},{label:'信号确认',s:'todo'},{label:'出结论',s:'todo'}],
+    logs:[
+      {t:'今天 19:40', s:'3 家机器人公司发布量产计划，<em>与上周猜测的 B 方案一致</em>'},
+      {t:'昨天 21:10', s:'专家访谈里提到成本曲线拐点，<em>已记入证据</em>'}
+    ],
+    meta:'下一次巡检 明天 08:30 · 有新信号会通知你',
+    actions:[{label:'记进展',kind:'ghost',do:'toast'},{label:'看全部',kind:'ghost',do:'drawer:ai'}]},
+  {id:'w-decide', type:'decide', title:'待我拍板', icon:'check', span:4, views:['all','content','track'],
+    todos:[
+      {id:'d1', title:'《一个人用 AI 做出小产品》待发', meta:'公众号 · 已进微信草稿箱 · 等你点发表', action:'看稿'},
+      {id:'d2', title:'A股复盘：明日是否继续持有？', meta:'投资 · 昨日结论 · 等你确认', action:'拍板'}
+    ]},
+  {id:'w-watch', type:'watch', title:'自选行情', icon:'stock', span:4, views:['all','invest'],
+    rows:[
+      {name:'中信建投', code:'601066', price:'24.86', chg:'+1.82%', dir:'up'},
+      {name:'铜陵有色', code:'000630', price:'4.21', chg:'-0.94%', dir:'down'},
+      {name:'北汽蓝谷', code:'600733', price:'7.35', chg:'+2.66%', dir:'up'}
+    ],
+    meta:'盘后复盘 18:00 已跑 · 仅记录，不构成投资建议', actions:[{label:'刷新行情',kind:'plain',do:'toast'}]},
+  {id:'w-wechat', type:'wechat', title:'公众号运营', icon:'wechat', span:4, views:['all','content'],
+    tiles:[{k:'待发',v:'6',cls:'accent'},{k:'本周已发',v:'2',cls:'ok'},{k:'阅读样本',v:'1',cls:''}],
+    flow:['选题','写稿','审稿','草稿箱','发布','回填'], flowNow:3,
+    meta:'昨晚 23:10 更新 · 同源内容工作台数据', actions:[{label:'看稿子',kind:'ghost',do:'toast'}]},
+  {id:'w-stock-track', type:'track', title:'A股短线复盘', icon:'spark', span:4, views:['all','invest'],
+    goal:'目标：每天盘后 3 问复盘，积 20 个交易日样本',
+    status:{tone:'warn', text:'等待观察'}, since:'第 12 / 20 天',
+    miles:[{label:'建仓纪律',s:'done'},{label:'连续复盘',s:'now'},{label:'月度复盘',s:'todo'}],
+    logs:[{t:'今天 15:30', s:'今日回撤 −1.2%，<em>触发「不追涨」规则，明日等回踩</em>'}],
+    meta:'下一次检查 明天 09:35', actions:[{label:'写复盘',kind:'ghost',do:'toast'},{label:'看全部',kind:'ghost',do:'drawer:stock'}]},
+  {id:'w-learn', type:'learn', title:'经验 · 最近沉淀', icon:'file', span:8, views:['all','learn','content','invest','track'],
+    items:[
+      {text:'发稿前先跑事实核查，再进草稿箱；返工少一半。', tag:'公众号', src:'来自 2 次返工'},
+      {text:'热点追踪超过 3 天没新信号，就降频到每天一次，别急着下结论。', tag:'追踪', src:'来自 具身智能追踪'},
+      {text:'盘后复盘固定 3 问，不盘中临时改主意。', tag:'投资', src:'来自 A股复盘'}
+    ], meta:'共 14 条 · Bot 下次接活前会自动参考这些经验'},
+  {id:'w-sources', type:'sources', title:'数据源', icon:'db', span:4, views:['all','content','invest','track'],
+    rows:[
+      {name:'内容工作台（稿子/草稿箱）', state:'ok', text:'就绪 · 刚刚'},
+      {name:'自选行情', state:'ok', text:'就绪 · 5 分钟前'},
+      {name:'热点 RSS × 12', state:'warn', text:'延迟 · 2 小时前'}
+    ], meta:'点任一数据源看最近一次拉取与失败原因', actions:[{label:'全部刷新',kind:'plain',do:'toast'}]},
+  {id:'w-tl', type:'timeline', title:'AI 热点追踪 · 时间线', icon:'clock', span:12, views:['track'],
+    items:[
+      {t:'第 6 天 19:40', b:'3 家机器人公司发布量产计划', s:'与上周猜测的 B 方案一致；已附来源 3 条'},
+      {t:'第 5 天 21:10', b:'专家访谈：成本曲线拐点', s:'提到单价 2 年内可能到 10 万以内'},
+      {t:'第 4 天 10:00', b:'巡检：无新增，降频', s:'连续 2 次无新信号，自动降频到每天一次'},
+      {t:'第 1 天 09:00', b:'建航道：具身智能', s:'来源 12 个 RSS + 3 个公众号 + 手动补充'}
+    ]}
+];
+const PICKER_TYPES = [
+  {type:'track', title:'航道进展', desc:'一件长期的事：目标、里程碑、进展、下次检查', icon:'track'},
+  {type:'metric', title:'指标磁贴', desc:'2–3 个数字，例如待发 / 已发 / 阅读', icon:'chart'},
+  {type:'timeline', title:'时间线', desc:'按时间列出某条航道的全部进展', icon:'clock'},
+  {type:'watch', title:'自选行情', desc:'股票/基金自选列表 + 涨跌', icon:'stock'},
+  {type:'heat', title:'热点追踪', desc:'关键词趋势 + 相关词 + 最新进展', icon:'spark'},
+  {type:'decide', title:'待我拍板', desc:'需要你点头才能继续的事', icon:'check'},
+  {type:'learn', title:'经验笔记', desc:'从做过的事里沉淀的教训，可搜索', icon:'file'},
+  {type:'sources', title:'数据源健康', desc:'每个数据源上次拉取时间与状态', icon:'db'},
+  {type:'link', title:'外链清单', desc:'常用链接与素材入口', icon:'link'},
+  {type:'custom', title:'自定义图表', desc:'用脚本或表格数据画小图', icon:'chart'}
+];
+let state = { view:'all', widgets: JSON.parse(JSON.stringify(DEFAULT_WIDGETS)), editing:false };
+
+/* ================= 渲染 ================= */
+const grid = document.getElementById('grid');
+function esc(s){return String(s).replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+
+function renderViews(){
+  const box = document.getElementById('views');
+  box.innerHTML = VIEWS.map(v=>`<button role="tab" data-v="${v.id}" aria-selected="${state.view===v.id}" class="${state.view===v.id?'on':''}">${v.label}</button>`).join('');
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{ state.view=b.dataset.v; renderAll(); });
+}
+
+function cardHead(w, extra){
+  const spanBtns = state.editing ? `<div class="editctl">
+      <button class="ebtn" data-act="span" data-w="${w.id}" title="切换宽度">宽 ${w.span===12?'全':w.span===8?'2/3':w.span===6?'1/2':'1/3'}</button>
+      <button class="ebtn" data-act="hide" data-w="${w.id}" title="从当前驾驶舱隐藏">隐藏</button>
+    </div>` : `<button class="card-more" data-act="menu" data-w="${w.id}" aria-label="更多"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>`;
+  return `<div class="card-head">
+    <span class="card-ico">${ICON[w.icon]||ICON.grid}</span>
+    <div class="grow"><div class="card-title">${esc(w.title)}</div>${w.subtitle?`<div class="card-sub">${esc(w.subtitle)}</div>`:''}</div>
+    ${extra||''}${spanBtns}
+  </div>`;
+}
+function foot(w){
+  if(!w.meta && !(w.actions&&w.actions.length)) return '';
+  return `<div class="card-foot"><span class="meta">${w.status?.tone?`<span class="dot ${w.status.tone==='busy'?'busy':w.status.tone==='ok'?'ok':'warn'}"></span>`:''}${w.meta||''}</span>
+    <span class="acts">${(w.actions||[]).map(a=>`<button class="pill ${a.kind==='plain'?'plain':'ghost'} sm" data-act="action" data-do="${a.do}" data-w="${w.id}">${esc(a.label)}</button>`).join('')}</span></div>`;
+}
+function bodyFor(w){
+  switch(w.type){
+    case 'track': return `
+      <p class="goal">${w.goal}</p>
+      <div class="miles" aria-label="里程碑">${w.miles.map((m,i)=>{
+        const cls = m.s==='done'?'done':m.s==='now'?'now':'';
+        return (i?`<span class="milegrow"></span>`:'')+`<span class="mile ${cls}"><i></i>${m.label}</span>`;
+      }).join('')}</div>
+      <div class="logs">${w.logs.map(l=>`<div class="log"><time>${l.t.includes(' ')?l.t.split(' ')[0]:l.t}</time><span>${l.s}</span></div>`).join('')}</div>
+      ${w.anno?`<div class="anno"><b>航道卡 · 长期推进：</b>${w.anno}</div>`:''}`;
+    case 'decide': return w.todos.map(t=>`
+      <div class="todo"><span class="t-ico">${ICON.check}</span><div class="t-body"><div class="t-title">${esc(t.title)}</div><div class="t-meta">${esc(t.meta)}</div></div>
+      <button class="pill ghost sm" data-act="toast">${esc(t.action)}</button></div>`).join('') +
+      `<div class="anno"><b>待我拍板：</b>只收「不点头就不会继续」的事；普通进展不进这里，避免变成第二条待办流。</div>`;
+    case 'watch': return `
+      <div>${w.rows.map(r=>`<div class="quote"><div class="q-name"><b>${esc(r.name)}</b><small>${esc(r.code)}</small></div><div class="q-price">${esc(r.price)}</div><span class="q-chg ${r.dir}">${esc(r.chg)}</span></div>`).join('')}</div>
+      <div class="anno"><b>数据源绑定：</b>卡片只订阅「自选行情」数据源；过期或拉取失败时卡片角上出现小黄点，不整页报错。</div>`;
+    case 'wechat': return `
+      <div class="tiles">${w.tiles.map(t=>`<div class="tile"><div class="t-k">${esc(t.k)}</div><div class="t-v ${t.cls||''}">${esc(t.v)}</div></div>`).join('')}</div>
+      <div class="flow">${w.flow.map((f,i)=>(i?'<i></i>':'')+`<span class="step ${i<w.flowNow?'done':i===w.flowNow?'now':''}">${f}</span>`).join('')}</div>
+      <div class="anno"><b>存量收编：</b>原「内容工作台（今天/稿子/草稿箱）」不推倒，收成「内容」视图里的预置航道与卡片，数据同源不新增接口。</div>`;
+    case 'learn': return `
+      <div class="lessons">${w.items.map(l=>`<div class="lesson"><p>${esc(l.text)}</p><div class="l-meta"><span class="tag">${esc(l.tag)}</span>${esc(l.src)}</div></div>`).join('')}</div>
+      <div class="anno"><b>经验沉淀：</b>每条经验来自真实航道（做完自动生成复盘草稿，人确认后入库）；下次 Bot 接活会先检索相关经验。</div>`;
+    case 'sources': return `
+      <div>${w.rows.map(r=>`<div class="src"><span class="dot ${r.state}"></span><span class="s-name">${esc(r.name)}</span><span class="s-time">${esc(r.text)}</span></div>`).join('')}</div>
+      <div class="anno"><b>数据源适配器：</b>同一张卡可换源；源用脚本 / 工具 / RSS / 手动录入 / 某个 Bot 的输出，调度与新鲜度由主进程统一管。</div>`;
+    case 'timeline': return `
+      <div class="tl">${w.items.map(it=>`<div class="tl-item"><time>${esc(it.t)}</time><div class="tl-body"><b>${esc(it.b)}</b><small>${esc(it.s)}</small></div></div>`).join('')}</div>`;
+    case 'metric': return `<div class="tiles">${(w.tiles||[{k:'指标 A',v:'12'},{k:'指标 B',v:'3'}]).map(t=>`<div class="tile"><div class="t-k">${esc(t.k)}</div><div class="t-v ${t.cls||''}">${esc(t.v)}</div></div>`).join('')}</div>`;
+    case 'heat': return `<div class="tiles"><div class="tile"><div class="t-k">讨论热度</div><div class="t-v accent">1,284</div></div><div class="tile"><div class="t-k">相关词</div><div class="t-v">12</div></div><div class="tile"><div class="t-k">新信号</div><div class="t-v ok">3</div></div></div>
+      <div class="flow"><span class="step now">具身智能</span><span class="step">人形机器人</span><span class="step">量产</span><span class="step">成本曲线</span></div>
+      <div class="anno"><b>热点卡：</b>只展示「和我目标相关的词」；热度只是辅助，是否继续看航道里的信号与证据。</div>`;
+    case 'link': return `<div class="lessons"><div class="lesson"><p>行业新闻汇总表</p><div class="l-meta"><span class="tag">外链</span>昨天更新</div></div><div class="lesson"><p>复盘模板 · 3 问</p><div class="l-meta"><span class="tag">文档</span>每周更新</div></div></div>`;
+    default: return `<div class="tiles"><div class="tile"><div class="t-k">本周</div><div class="t-v">42</div></div><div class="tile"><div class="t-k">上周</div><div class="t-v">36</div></div><div class="tile"><div class="t-k">变化</div><div class="t-v ok">+17%</div></div></div>`;
+  }
+}
+function renderGrid(){
+  const list = state.widgets.filter(w=>w.views.includes(state.view));
+  grid.innerHTML = list.map(w=>`<article class="card" data-span="${w.span}" data-id="${w.id}">
+    ${cardHead(w, w.status?`<span class="badge ${w.status.tone}"><span class="dot ${w.status.tone==='busy'?'busy':w.status.tone==='ok'?'ok':'warn'}" style="background:currentColor"></span>${w.status.text}</span>${w.since?`<span class="card-sub">${w.since}</span>`:''}`:'')}
+    ${bodyFor(w)}
+    ${foot(w)}
+  </article>`).join('') || `<div class="card" data-span="12" style="align-items:center;padding:40px 16px;border-style:dashed;text-align:center">
+      <div style="font-size:13.5px;font-weight:500">这个视图还没有卡片</div>
+      <div style="font-size:12px;color:var(--muted);max-width:320px">点右上角「加卡片」从 10 种卡片里挑，或直接说一句话让 Bot 帮你搭一个驾驶舱。</div>
+      <button class="pill primary sm" data-act="openpicker">＋ 加卡片</button></div>`;
+  // 标注
+  const extra = {
+    'w-track-ai':'「目标 + 里程碑 + 最近进展 + 下次检查」是长期事项的最小骨架：几天甚至几周没结果时，打开就知道停在哪、下一步等什么。',
+    'w-stock-track':'同一种航道卡承载投资复盘；状态「等待观察」+ 下次检查时间，比一个模糊的 spinner 更让人放心。',
+    'w-learn':'经验不是日记：每条都挂来源航道与标签，结束航道时自动起草复盘，人点一下确认入库。'
+  };
+  if(state.widgets.find(w=>w.id==='w-track-ai')) state.widgets.find(w=>w.id==='w-track-ai').anno = extra['w-track-ai'];
+  renderAnnos();
+}
+function renderAnnos(){
+  // 二次注入：部分卡片的 anno 文案依赖 id（简单起见在此按 id 渲染）
+  const map = {
+    'w-track-ai':'<b>航道卡 · 长期推进：</b>「目标 + 里程碑 + 最近进展 + 下次检查」是长期事项的最小骨架；几天没结果时，打开就知道停在哪、下一步等什么。',
+    'w-stock-track':'<b>同一张卡，换条航道：</b>投资复盘不需要单独页面；状态「等待观察」+ 下次检查时间，比一个模糊的进行中更让人放心。',
+    'w-learn':'<b>经验沉淀：</b>每条经验都挂来源航道与标签；航道结束自动起草复盘，人确认后入库。'
+  };
+  const order = { 'w-stock-track':'w-track-ai' };
+  Object.entries(map).forEach(([id,html])=>{
+    const card = grid.querySelector(`.card[data-id="${id}"]`);
+    if(!card || card.querySelector('.anno')) return;
+    const d = document.createElement('div'); d.className='anno'; d.innerHTML=html;
+    card.appendChild(d);
+  });
+}
+function renderAll(){ renderViews(); renderGrid(); renderPicker(); document.getElementById('editBtn').classList.toggle('on', state.editing); document.getElementById('editBtn').textContent = state.editing?'完成':'编辑布局'; }
+
+/* ================= 添加卡片抽屉 ================= */
+function renderPicker(){
+  const b = document.getElementById('pickerBody');
+  b.innerHTML = `<div class="picker-sec">从模板加（加到当前视图：${VIEWS.find(v=>v.id===state.view).label}）</div>` +
+    PICKER_TYPES.map((p,i)=>`<button class="pk" data-add="${i}"><span class="pk-ico">${ICON[p.icon]}</span><span><b>${p.title}</b><small>${p.desc}</small></span><span class="pk-add">＋</span></button>`).join('') +
+    `<div class="picker-sec">整舱模板（新建视图）</div>` +
+    [['📈 股票复盘','自选行情 + 复盘航道 + 经验'],['📰 热点追踪','热点卡 + 航道进展 + 时间线 + 数据源'],['✍ 公众号运营','运营漏斗 + 待拍板 + 产物'],['🧠 学习研究','航道 + 时间线 + 经验笔记']].map(t=>`<button class="pk" data-add="-1"><span class="pk-ico">${ICON.grid}</span><span><b>${t[0]}</b><small>${t[1]}</small></span><span class="pk-add">＋</span></button>`).join('');
+  b.querySelectorAll('[data-add]').forEach(btn=>btn.onclick=()=>{
+    const idx = Number(btn.dataset.add);
+    if(idx<0){ document.getElementById('picker').classList.remove('open'); document.getElementById('pickerVeil').classList.remove('on'); toast('模板已装：新视图「'+btn.querySelector('b').textContent+'」已加入'); return; }
+    const p = PICKER_TYPES[idx];
+    const w = {id:'w-'+Date.now(), type:p.type, title:p.title, icon:p.icon, span:4, views: state.view==='all'?['all']:['all',state.view], meta:'刚添加 · 点右上角可改宽度 / 隐藏',
+      tiles: p.type==='metric'?[{k:'本周',v:'12'},{k:'进行中',v:'3'},{k:'完成',v:'8'}]:undefined,
+      items: p.type==='timeline'?[{t:'刚刚',b:'新建卡片',s:'等待绑定数据源'}]:p.type==='learn'?[{text:'在这里记一条经验…', tag:'新', src:'来自 驾驶舱'}]:undefined,
+      todos: p.type==='decide'?[{id:'dn',title:'新事项等你看',meta:'刚添加',action:'查看'}]:undefined,
+      rows: p.type==='watch'?[{name:'示例股票',code:'000000',price:'--',chg:'0.00%',dir:'up'}]:p.type==='sources'?[{name:'还未绑定数据源',state:'warn',text:'点开选择'}]:undefined,
+      logs: p.type==='track'?[{t:'今天',s:'新建航道，等待第一次进展'}]:undefined, miles: p.type==='track'?[{label:'开始',s:'now'},{label:'结论',s:'todo'}]:undefined, goal: p.type==='track'?'目标：写一句这件事要做到什么程度':undefined, status: p.type==='track'?{tone:'busy',text:'追踪中'}:undefined,
+      actions: p.type==='track'?[{label:'记进展',kind:'ghost',do:'toast'}]:undefined };
+    state.widgets.push(w); renderGrid(); toast('已添加「'+p.title+'」');
+  });
+}
+function openPicker(){ document.getElementById('picker').classList.add('open'); document.getElementById('pickerVeil').classList.add('on'); }
+function closePicker(){ document.getElementById('picker').classList.remove('open'); document.getElementById('pickerVeil').classList.remove('on'); }
+
+/* ================= 右抽屉：航道详情 ================= */
+const DRAWERS = {
+  ai:{title:'AI 热点追踪 · 具身智能', html:`
+    <div><div class="d-sec">目标</div><div class="d-box">跟到有可写成稿的明确结果（新品发布 / 融资 / 政策落地），最长 14 天。</div></div>
+    <div><div class="d-sec">当前状态</div><div class="d-box" style="display:flex;align-items:center;gap:8px"><span class="badge busy">追踪中</span><span style="font-size:12px;color:var(--muted)">第 6 天 · 下次巡检 明天 08:30</span></div></div>
+    <div><div class="d-sec">全部进展</div><div class="d-box">
+      <div class="d-item"><time>今天 19:40</time><span>3 家机器人公司发布量产计划，与 B 方案一致</span></div>
+      <div class="d-item"><time>昨天 21:10</time><span>专家访谈提到成本曲线拐点，已记入证据</span></div>
+      <div class="d-item"><time>第 4 天</time><span>连续 2 次无新信号 → 自动降频到每天一次</span></div>
+    </div></div>
+    <div><div class="d-sec">下一步 / 交给 Bot</div><div style="display:flex;gap:8px"><button class="pill primary sm">催一次巡检</button><button class="pill ghost sm">结束并写复盘</button></div></div>`},
+  stock:{title:'A股短线复盘', html:`
+    <div><div class="d-sec">目标</div><div class="d-box">每天盘后固定 3 问复盘，积累 20 个交易日样本，再决定是否调整方法。</div></div>
+    <div><div class="d-sec">最近一条</div><div class="d-box">今天 15:30：今日回撤 −1.2%，触发「不追涨」规则，明日等回踩。</div></div>
+    <div><div class="d-sec">提醒</div><div class="d-box" style="font-size:12px;color:var(--muted)">驾驶舱只做记录与复盘，不构成投资建议。</div></div>`}
+};
+function openDrawer(key){ const d = DRAWERS[key]; if(!d) return; document.getElementById('drawerTitle').textContent = d.title; document.getElementById('drawerBody').innerHTML = d.html; document.getElementById('drawer').classList.add('open'); document.getElementById('drawerVeil').classList.add('on'); }
+function closeDrawer(){ document.getElementById('drawer').classList.remove('open'); document.getElementById('drawerVeil').classList.remove('on'); }
+
+/* ================= 交互绑定 ================= */
+function toast(msg){
+  let t = document.getElementById('toast');
+  if(!t){ t=document.createElement('div'); t.id='toast'; t.style.cssText='position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:8px 14px;border-radius:999px;font-size:12px;box-shadow:var(--shadow-pop);z-index:60;transition:opacity .2s'; document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity='1'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.opacity='0',1800);
+}
+grid.addEventListener('click', e=>{
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const act = b.dataset.act;
+  if(act==='span'){ const w=state.widgets.find(x=>x.id===b.dataset.w); const order=[4,6,8,12]; w.span = order[(order.indexOf(w.span)+1)%order.length]; renderGrid(); }
+  else if(act==='hide'){ state.widgets = state.widgets.filter(x=>x.id!==b.dataset.w); renderGrid(); toast('已从该视图隐藏（可在「加卡片」里再加回）'); }
+  else if(act==='menu'){ toast('卡片菜单：改宽度 / 配置数据源 / 隐藏 / 复制到其他视图'); }
+  else if(act==='openpicker'){ openPicker(); }
+  else if(act==='action'){ const d=b.dataset.do||''; if(d.startsWith('drawer:')) openDrawer(d.split(':')[1]); else toast('已交给 Bot：'+(b.textContent||'').trim()); }
+  else if(act==='toast'){ toast('已交给 Bot：'+(b.textContent||'').trim()); }
+});
+document.querySelector('.capture').addEventListener('click', e=>{ if(e.target.closest('[data-demo]')) openPicker(); });
+document.getElementById('editBtn').onclick = ()=>{ state.editing=!state.editing; document.body.classList.toggle('editing', state.editing); renderAll(); if(state.editing) toast('编辑布局：点卡片右上角改宽度或隐藏，改完点「完成」'); };
+document.getElementById('addBtn').onclick = openPicker;
+document.getElementById('pickerClose').onclick = closePicker;
+document.getElementById('pickerVeil').onclick = closePicker;
+document.getElementById('drawerClose').onclick = closeDrawer;
+document.getElementById('drawerVeil').onclick = closeDrawer;
+document.getElementById('refreshBtn').onclick = ()=>{ toast('已刷新 3 个数据源 · 1 个源仍延迟'); };
+document.getElementById('tLight').onclick = ()=>{ document.body.classList.remove('dark'); document.getElementById('tLight').classList.add('on'); document.getElementById('tDark').classList.remove('on'); };
+document.getElementById('tDark').onclick = ()=>{ document.body.classList.add('dark'); document.getElementById('tDark').classList.add('on'); document.getElementById('tLight').classList.remove('on'); };
+document.getElementById('tAnno').onclick = ()=>{ document.body.classList.toggle('annotate'); document.getElementById('tAnno').classList.toggle('on', document.body.classList.contains('annotate')); };
+document.getElementById('tReset').onclick = ()=>{ state = { view:'all', widgets: JSON.parse(JSON.stringify(DEFAULT_WIDGETS)), editing:false }; document.body.classList.remove('editing','annotate'); document.getElementById('tAnno').classList.remove('on'); closePicker(); closeDrawer(); renderAll(); toast('已重置为初始示例'); };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){ closePicker(); closeDrawer(); } });
+renderAll();
+</script>
+</body>
+</html>

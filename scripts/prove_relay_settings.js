@@ -17,6 +17,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const REPO = path.resolve(__dirname, "..");
 const SETTINGS = require(path.join(REPO, "hosts/shared/relay/relay_settings.js"));
@@ -183,7 +184,8 @@ async function main() {
 
   /* RS2-10 静态 join：HTML 表单 + 三语 + 明文零回填。 */
   {
-    const html = fs.readFileSync(HTML, "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const ids = ["mc-relay-card", "mc-relay-host", "mc-relay-port", "mc-relay-box",
                  "mc-relay-mode", "mc-relay-box-token", "mc-relay-client-token",
                  "mc-relay-save", "mc-relay-disable", "mc-relay-status"];
@@ -238,7 +240,8 @@ async function main() {
   /* RS2-12 新增的 UI JS 真的能编译 —— 静态锚点只证「代码在」，
    * 写错一行 JS 整个面板就哑了，这种坏法 RS2-10 的那些 includes 抓不到。 */
   {
-    const html = fs.readFileSync(HTML, "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const start = html.indexOf("(function initRelaySettings()");
     const end = start >= 0 ? html.indexOf("})();", start) : -1;
     let err = "";
@@ -260,7 +263,8 @@ async function main() {
    * 弹窗里零令牌控件 —— 6 位配对码才是主路。这一片把中转表单移到独立弹窗
    * 就是为了守住它，本门也自己钉一次，免得以后搬回去只有另一个门会红。 */
   {
-    const html = fs.readFileSync(HTML, "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
     const m0 = html.indexOf('<div id="mobile-control-modal"');
     const m1 = html.indexOf('<div id="relay-settings-modal"', m0);
     const mainModal = m0 >= 0 && m1 > m0 ? html.slice(m0, m1) : "";

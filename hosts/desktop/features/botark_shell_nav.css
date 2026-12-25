@@ -1,0 +1,364 @@
+/* botark_shell_nav.css — 第 203 轮：A17 左侧栏统一为 BotArk 单栏（Sand 语言）
+ *
+ * BotArk（components/layout/AppShell.tsx / sidebar/Sidebar.tsx）：
+ *   只有一条 280px 侧栏（底 --bg0 canvas + 右侧 1px hairline），没有第二条图标轨。
+ *   顶行 54px 让出 macOS 红绿灯 78px；行高 36；主行 13 / 副行 11 / 时间 11；分组标题 12 muted。
+ * 这里把 #app-rail 收掉（--ref-rail-w: 0，侧栏从 x=0 起），并在侧栏工作台行下面放 4 个去处行
+ * （#ark-sb-nav，见 botark_shell_nav.js），整条侧栏回到同一套节奏。颜色全走 --ark-* token。 */
+
+/* ── 1. 壳列宽：左轨并入侧栏 ───────────────────────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) {
+  --ref-rail-w: 0px !important;
+  --ref-sidebar-w: 280px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents {
+  width: 280px !important;
+  min-width: 280px !important;
+  border-left: 0 !important;
+  border-top: 0 !important;
+  border-right: 1px solid var(--ark-hairline) !important;
+  border-radius: 0 !important;
+  background: var(--ark-canvas) !important;
+}
+
+/* ── 2. 顶行：54px 动作行（红绿灯让位 78px） ───────────────────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top {
+  height: 54px !important;
+  padding: 0 10px 0 78px !important;
+  gap: 6px !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+}
+/* 搜索：32 高胶囊（hover tint 底），和 BotArk 的圆形搜索钮同位同尺寸。
+   第 227 轮（新用户首屏）：本选择器 #agents#agents 权重最高，占位尾字被裁的真因就在这——
+   padding 10→8、gap 6→4，把 4px 还给 #sb-search 输入区（见 botark_inputs.css 键帽注释）。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents #sb-search-row {
+  height: 32px !important;
+  padding: 0 8px !important;
+  gap: 4px !important;
+  background: var(--ark-hover) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents #sb-search {
+  font-size: 12px !important;
+}
+/* 新建：32px 圆钮只留「+」（BotArk 右上加号圆钮），文案收进 aria-label/title */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents .v16-sb-top #sess-new#sess-new {
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 0.5px solid var(--ark-hairline-strong) !important;
+  border-radius: 999px !important;
+  background: var(--ark-main) !important;
+  color: var(--ark-ink) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  flex: 0 0 32px !important;
+  transition: background var(--ark-dur-fast) var(--ark-ease);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents .v16-sb-top #sess-new#sess-new .sess-new-label {
+  display: none !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents .v16-sb-top #sess-new#sess-new::before {
+  content: "+";
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1;
+  margin-top: -1px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents .v16-sb-top #sess-new#sess-new:hover {
+  background: var(--ark-surface) !important;
+}
+
+/* ── 3. 去处行（#ark-sb-nav）：与工作台行同一套行语言 ───────────────────── */
+#ark-sb-nav {
+  order: -2;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 8px 6px;
+}
+.ark-sb-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ark-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ark-dur) var(--ark-ease);
+}
+.ark-sb-nav-row:hover { background: var(--ark-hover); }
+.ark-sb-nav-row.is-active { background: var(--ark-active); }
+.ark-sb-nav-ic {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--ark-ink-2);
+}
+.ark-sb-nav-ic svg { width: 16px; height: 16px; }
+.ark-sb-nav-row.is-active .ark-sb-nav-ic { color: var(--ark-ink); }
+.ark-sb-nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ark-sb-nav-badge { flex: 0 0 auto; }
+.ark-sb-nav-badge[hidden] { display: none; }
+.ark-sb-nav-row:disabled { opacity: 0.42; cursor: default; }
+
+/* ── 4. 列表行回到 BotArk 字阶（主行 13 / 副行 11 / 时间 11） ────────────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row {
+  min-height: 48px !important;
+  padding: 6px 8px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar {
+  width: 32px !important;
+  height: 32px !important;
+  flex: 0 0 32px !important;
+  font-size: 11px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-avatar svg { width: 15px !important; height: 15px !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-main .meta,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-main .v16-row-role {
+  font-size: 11px !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row .time,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row .v16-row-time {
+  font-size: 11px !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row:hover { background: var(--ark-hover) !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.v16-active,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row.active,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row[aria-current="true"] {
+  background: var(--ark-active) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-row {
+  height: 36px !important;
+  border-radius: 10px !important;
+  transition: background var(--ark-dur-fast) var(--ark-ease);
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-row:hover { background: var(--ark-hover) !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-recent-sessions .sb-recent-row.active {
+  background: var(--ark-active) !important;
+}
+
+/* 分组头（群聊协作 / Bot）：只留一颗箭头（原生 marker 关掉，修「▾▾」双箭头） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary {
+  list-style: none !important;
+  padding: 8px 8px 4px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  cursor: default;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary::marker { content: "" !important; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary::-webkit-details-marker { display: none !important; }
+/* 折叠箭头：只留 index.html 画的三角（::before currentColor），文字字形「▾」收成 0 号，
+   否则 ui_ref_shell 的 font-size: --fs-11 压过 font-size:0 → 三角 + 字形并排成「▾▾」。 */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents#agents #sb-bots-rooms > summary > #bot-collapse-btn.sb-caret-btn {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: var(--ark-ink-3) !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #sb-bots-rooms > summary > #sb-ws-name,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-group-title,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-group-title,
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title {
+  color: var(--ark-ink-3) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 16px !important;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #v16-bot-group-title { margin-top: 12px !important; }
+
+/* ── 5. 底栏品牌标：黑底白 B（和旧左轨顶标同一枚，不再蓝块叠黑块） ──────── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .ark-foot-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ark-ink) !important;
+  box-shadow: none !important;
+  color: var(--ark-main) !important;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .ark-foot-mark::after { content: "B"; }
+/* ── 6. 第 206 轮：去处图标段控（#ark-nav-dock）─────────────────────────────
+   用户反馈「左侧一堆大字导航奇怪、能简洁就用图标」「要像豆包那样把东西收进对话」。
+   5 个去处（工作台/对话/指挥台/需求台/连接应用）从 5 条 36px 大字行收成侧栏顶一条 32px
+   图标段控：BotArk 分段控件配方（--ark-hover 槽 + 选中块 --ark-surface + bubble 阴影），
+   文字收进 tooltip 与 aria-label（DOM 里保留 .ark-*-label 给 i18n 与读屏）。 */
+#ark-nav-dock {
+  order: -3;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 2px 10px 8px;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--ark-hover);
+}
+#ark-nav-dock #ark-ws-nav,
+#ark-nav-dock #ark-sb-nav {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  order: 0;
+  background: transparent;
+}
+/* 4 个去处均分剩下 4 份，和「工作台」那一份等宽（5 格等分 259px → 每格 ~49px） */
+#ark-nav-dock #ark-sb-nav { flex: 4 1 0; }
+#ark-nav-dock #ark-ws-nav {
+  position: relative;
+  flex: 1 1 0;
+  height: 32px;
+  justify-content: center;
+  border-radius: 11px;
+  color: var(--ark-ink-2);
+  transition: background var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), box-shadow var(--ark-dur-fast) var(--ark-ease);
+}
+#ark-nav-dock #ark-ws-nav svg,
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-ic svg {
+  width: 17px;
+  height: 17px;
+  color: inherit;
+}
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-row {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ark-ink-2);
+  transition: background var(--ark-dur-fast) var(--ark-ease), color var(--ark-dur-fast) var(--ark-ease), box-shadow var(--ark-dur-fast) var(--ark-ease);
+}
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-ic { color: inherit; }
+#ark-nav-dock #ark-ws-nav:hover,
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-row:hover {
+  background: var(--ark-active);
+  color: var(--ark-ink);
+}
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-row:active,
+#ark-nav-dock #ark-ws-nav:active { scale: 0.96; }
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-row.is-active,
+#ark-nav-dock #ark-ws-nav.is-active,
+body.ark-studio-inline #ark-nav-dock #ark-ws-nav {
+  background: var(--ark-surface);
+  color: var(--ark-ink);
+  box-shadow: var(--ark-shadow-bubble);
+}
+#ark-nav-dock #ark-ws-nav:focus-visible,
+#ark-nav-dock #ark-sb-nav .ark-sb-nav-row:focus-visible {
+  outline: 2px solid var(--ark-accent);
+  outline-offset: 1px;
+}
+/* 文字收进读屏与 tooltip：视觉上 1px 不可见，data-i18n 仍随语言更新 */
+#ark-nav-dock .ark-nav-label,
+#ark-nav-dock .ark-sb-nav-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* 角标缩成右上小胶囊（数字 10px），不再撑开行 */
+#ark-nav-dock .ark-nav-badge,
+#ark-nav-dock .ark-sb-nav-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  flex: 0 0 auto;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--ark-accent);
+  color: var(--ark-main);
+  box-shadow: 0 0 0 1.5px var(--ark-hover);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+#ark-nav-dock .ark-nav-badge[hidden],
+#ark-nav-dock .ark-sb-nav-badge[hidden] { display: none; }
+
+/* ── 7. 群聊头像：32px 实心圆（原来是浅灰圆角方 + 左上 13px 小色块，像「空框里一个点」） */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row .sess-avatar.v16-room-mosaic {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px !important;
+  background: var(--av, var(--ark-ink-3)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--ark-hairline-strong);
+  overflow: hidden;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .sess-row .sess-avatar.v16-room-mosaic .v16-mosaic-cell {
+  display: none !important;
+}
+
+/* ── 8. 底栏只留图标：⚙（设置与账号）在左，📱 ✨ 在右，不再「设置与账号」大字行 ── */
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .ark-sb-footer {
+  gap: 2px;
+  padding: 8px 10px 10px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .ark-sb-footer #ark-sb-settings {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  margin-right: auto;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 999px;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #ark-sb-settings .ark-foot-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #ark-sb-settings .ark-foot-mark { display: none; }
+body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents #ark-sb-settings:hover .ark-foot-ico { color: var(--ark-ink); }

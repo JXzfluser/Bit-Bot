@@ -96,8 +96,9 @@ async function main() {
   else bad("Node 版本", `${process.versions.node}（需要 ≥ 20）`);
 
   let moon = "";
+  const moonCmd = process.env.MOON_BIN || "moon";
   try {
-    moon = execFileSync("moon", ["version"], { encoding: "utf8", timeout: 5000 }).trim().split("\n")[0];
+    moon = execFileSync(moonCmd, ["version"], { encoding: "utf8", timeout: 5000 }).trim().split("\n")[0];
   } catch (_) {
     moon = "";
   }

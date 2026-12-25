@@ -320,14 +320,22 @@ else ok("[AC-03] C 类 " + cGates + " = 上限 " + PINNED_C_GATES + "（持平�
  *   同一条教训也说明 AC-01 的门发现正则（只认字面 prove|diagnose）对 27 条 e2e 门是瞎的 ——
  *   那一半的锚点覆盖仍未量，写在这里不当已知。
  *
- *   接线口径：矩阵里字面出现 / 循环展开后出现 / workflow 或 package.json 里出现 /
+ *   接线口径：矩阵里字面出现 / 循环展开后出现 / gate.js GATES 表登记
+ *   （窄门入口 `node scripts/gate.js --all` 会跑它 —— 第 161 轮补：此前 34 扇只在
+ *   gate.js 登记的门被读成孤门）/ workflow 或 package.json 里出现 /
  *   被某个已接线的脚本在非注释行里按文件名调用（传递接线）。
  *   注释里提一句不算跑过 —— 上一版就是这样把 e2e_desktop_token_parity 当成「docs 引用」的。
  *
  * AC-08：反向对照 —— 把一条已知孤门假装塞进矩阵，孤门数必须 -1 且它自己出清单。 */
 {
   const dir = path.join(REPO, "scripts");
-  const gateNames = fs.readdirSync(dir).filter((f) => /^(prove|e2e|diagnose)_[\w.-]+\.(mjs|js|sh)$/.test(f));
+  /* 共享辅助文件（gate_tiers.json 的 runner_helpers，如 e2e_shell_ready.mjs）不是门禁：不参与孤门计数。 */
+  let helperSet = new Set();
+  try {
+    const mt = JSON.parse(fs.readFileSync(path.join(dir, "gate_tiers.json"), "utf8"));
+    helperSet = new Set((mt.runner_helpers || []).map((h) => path.basename(String(h.file || ""))));
+  } catch (_) { /* 清单读不到时 gate_roster_check 会报，这里不重复 */ }
+  const gateNames = fs.readdirSync(dir).filter((f) => /^(prove|e2e|diagnose)_[\w.-]+\.(mjs|js|sh)$/.test(f) && !helperSet.has(f));
 
   function wiredSet(matrixText) {
     const wired = new Set();
@@ -359,6 +367,14 @@ else ok("[AC-03] C 类 " + cGates + " = 上限 " + PINNED_C_GATES + "（持平�
   }
   const wfDir = path.join(REPO, ".github/workflows");
   for (const f of fs.readdirSync(wfDir)) ciText += fs.readFileSync(path.join(wfDir, f), "utf8");
+
+  /* 窄门入口：scripts/gate.js 的 GATES 表（`node scripts/gate.js --all` 逐条跑）。
+     与矩阵字面接线同等看待 —— 它们真的会被跑，只是 runner 不是矩阵。 */
+  const gateJsWired = [];
+  try {
+    const gsrc = fs.readFileSync(path.join(dir, "gate.js"), "utf8");
+    for (const m of gsrc.matchAll(/^\s{2}prove_[a-z0-9_]+:\s*"([\w.-]+\.(?:mjs|js|sh))"/gm)) gateJsWired.push(m[1]);
+  } catch (_) { /* 没有 gate.js 就没有这条来源 */ }
 
   /* 传递接线：从矩阵/workflow 直接接的门出发，看它们的源码里有没有按文件名跑别的门。
      只看非注释行，行首 /* 与 // 都不算。
@@ -400,7 +416,7 @@ else ok("[AC-03] C 类 " + cGates + " = 上限 " + PINNED_C_GATES + "（持平�
     return seen;
   }
 
-  const wired = expand(new Set([...wiredSet(s0), ...gateNames.filter((n) => ciText.includes(n))]));
+  const wired = expand(new Set([...wiredSet(s0), ...gateJsWired, ...gateNames.filter((n) => ciText.includes(n))]));
   const orphans = gateNames.filter((n) => !wired.has(n));
   const orphanClauses = orphans.reduce((a, n) => a + (fs.existsSync(path.join(dir, n)) ? gateStats("scripts/" + n).clauses : 0), 0);
   console.log("  · 矩阵+CI 接线的门 " + wired.size + " 个 / scripts 下共 " + gateNames.length
@@ -429,7 +445,7 @@ else ok("[AC-03] C 类 " + cGates + " = 上限 " + PINNED_C_GATES + "（持平�
        挑门时用「这个名字在矩阵里只出现一次」剪枝 —— 出现多次的删一行不影响接线。 */
     const direct = wiredSet(s0);
     const occ = (name) => (s0.match(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) || []).length;
-    const ciSeeds = gateNames.filter((n) => ciText.includes(n));
+    const ciSeeds = gateNames.filter((n) => ciText.includes(n)).concat(gateJsWired);
     let found = null;
     for (const g of direct) {
       if (occ(g) !== 1) continue;
@@ -450,7 +466,7 @@ else ok("[AC-03] C 类 " + cGates + " = 上限 " + PINNED_C_GATES + "（持平�
   } else {
     const probe = orphans[0];
     const mutated = s0 + '\nnode scripts/' + probe + ' > /tmp/ac08-mutation.log 2>&1\n';
-    const w2 = expand(new Set([...wiredSet(mutated), ...gateNames.filter((n) => ciText.includes(n))]));
+    const w2 = expand(new Set([...wiredSet(mutated), ...gateJsWired, ...gateNames.filter((n) => ciText.includes(n))]));
     const o2 = gateNames.filter((n) => !w2.has(n));
     if (o2.length === orphans.length - 1 && !o2.includes(probe)) {
       ok("[AC-08] 反向对照：把 " + probe + " 假装接进矩阵 → 孤门 " + orphans.length + " 掉到 " + o2.length

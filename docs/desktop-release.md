@@ -163,3 +163,15 @@ APK 现在由桌面进程 `fs.createReadStream` 直发。桌面关机、隧道�
 
 清单字段已经按这个方向给好（`version/version_code/size/sha256/url/channel/signed`），
 换成远端源时安装页与手机端逻辑不用改，只换 `url` 与 `hosted_by`。
+
+## 更新源：GitHub Releases 优先，阿里云 OSS/CDN 作为后续加速备选（第 249 轮按用户决定调整）
+
+**结论：当前直接用 GitHub Releases 发桌面更新包，零新增云资源。**
+第 249 轮核对：代码仓 `JXzfluser/Bit-Bot` 是 **public**，`hosts/desktop/package.json` 的 `build.publish` 已是 `{ provider: "github", owner: "JXzfluser", repo: "Bit-Bot" }`，打包时 electron-builder 会生成 `resources/app-update.yml`，`hosts/desktop/ipc/ota.js` 检测到内置 github feed 即直接可用，不需要 token、域名或额外 Bucket。用户对话数据仍在私有仓 `JXzfluser/bitbot-space`，**更新包只发 `Bit-Bot` 的 Releases，不要发到私有数据仓**。
+
+落地步骤：
+
+1. **发版**：版本号与 git tag 对齐（如 `v0.1.x`），`electron-builder --publish always` 或手动把安装包、`.blockmap`、`latest-mac.yml` / `latest.yml` 上传到 `JXzfluser/Bit-Bot` 的 GitHub Release；不要覆盖同版本号资产。
+2. **验收**：`https://github.com/JXzfluser/Bit-Bot/releases/latest` 可见资产；打包版设置 → 更新点「检查更新」能读到新版本并下载；未打包/dev 仍诚实报 `OTA check only in packaged app`。
+3. **风险与备选**：GitHub Releases 在部分国内网络下下载慢/超时。若真实使用出现，再启用已留好的 `BITBOT_UPDATE_FEED_URL`（generic feed）指向阿里云 OSS + CDN 自定义域名（如 `https://releases.ai-bot.cc/desktop/`），或把 `build.publish` 改成 generic 后重新打包；控制面 ECS 内存余约 204MiB、磁盘余约 12G，不拿来当大文件下载站（第 248 轮实测）。
+4. **边界**：更新源只放公开安装包与校验文件，不放用户对话/令牌/配置；签名/公证仍是独立门禁（缺证书不假装已签）。

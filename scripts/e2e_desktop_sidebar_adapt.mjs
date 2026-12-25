@@ -95,11 +95,13 @@ function launch() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* 批次 14 域导航栏（#app-rail）是**布局的最左一列**（不是浮层）：
-   宽屏 52px（--appbar-w），窄屏 ≤900 时 44px。
+   第 117 轮起宽窄同轴 64px（--ref-rail-w，加宽以对齐交通灯/品牌/图标）；
+   第 118 轮撤掉 ≤900 回落 44 的媒体查询 —— 与 e2e_desktop_layout_target
+   的 APP_RAIL_W_NARROW=64 同一份合同，两把尺子不再各钉各的。
    ⇒ 「主列还剩多少」的账必须把它算进去，否则尺子会误判成「主列被挤了」。
    同时它是四个域的入口 ⇒ 宽度与左缘位置也钉住：它不许为了给主列让路而消失/漂走。 */
-const APP_RAIL_W_WIDE = 52;
-const APP_RAIL_W_NARROW = 44;
+const APP_RAIL_W_WIDE = 64;
+const APP_RAIL_W_NARROW = 64;
 /* 布局 v15 起，网格是五列：域导航栏 | 侧栏 | 主列 | 右栏 | 右侧功能栏。
    导航栏（#app-rail，并栏后右侧已无图标列）是**列**，不是浮层 ⇒ 主列的宽度账必须把它算进去，
    否则"main + agents + apprail = 视口"永远差一栏。 */
@@ -136,15 +138,15 @@ const PROBE = () => {
     reopen: rect("sidebar-reopen-tab"),
     toggle: rect("sidebar-toggle-btn"),
     hscroll: Math.max(0, de.scrollWidth - de.clientWidth),
-    /* 导航栏宽度不再是硬编码常量：参考壳把它改成 --ref-rail-w(46)，
+    /* 导航栏宽度不再是硬编码常量：参考壳把它改成 --ref-rail-w，
        旧常量 52 让「主列拿了多少」这条账一直差 6px（假红）。这里读布局真正用的
-       那个变量，取不到才退回 ≤900 的 44。 */
+       那个变量，取不到才退回合同值 64（第 118 轮宽窄同轴）。 */
     railVar: (() => {
       const pick = (n, d) => {
         const v = parseFloat(getComputedStyle(de).getPropertyValue(n));
         return Number.isFinite(v) && v > 0 ? v : d;
       };
-      return pick("--ref-rail-w", pick("--appbar-w", 44));
+      return pick("--ref-rail-w", pick("--appbar-w", 64));
     })(),
     // 收起态下重开条到底点不点得到：矩形在视口内也可能被更高 z 的兄弟压住
     reopenHit: (() => {
@@ -199,7 +201,7 @@ let app = null;
       const okSum = Math.abs(g.main.w + agentsW + railW - g.vw) <= 2;
       const okAgents = agentsW <= 200.5;
       const usable = g.main.w >= g.vw - railW - 200.5;
-      /* 新钉：窄屏导航栏必须是 44px 且贴住左边缘 ——
+      /* 新钉：窄屏导航栏必须是 64px 且贴住左边缘 ——
          它不许为了给主列让路而消失或漂走（那等于把整条导航藏起来）。 */
       const okRail = Math.abs(railW - APP_RAIL_W_NARROW) <= 2 && (!g.apprail || g.apprail.x <= 0.5);
       /* 并栏的实证：右侧不再有恒在的图标列，主列右侧必须直抵视口右缘。 */

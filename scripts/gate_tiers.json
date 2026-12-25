@@ -1,8 +1,8 @@
 {
-  "version": 6,
-  "updated": "2026-12-05",
+  "version": 7,
+  "updated": "2026-12-19",
   "owner": "team/t3-gate-tiering",
-  "purpose": "门禁分层清单（可执行）：每一层都是 scripts/smoke_grok_desktop_parity.sh 里的一段；门名必须字面出现在矩阵里（AC-07 的接线口径）。",
+  "purpose": "门禁分层清单（可执行）：每一层都是 scripts/smoke_grok_desktop_parity.sh 里的一段；门名必须字面出现在矩阵里，或登记在窄门入口 scripts/gate.js 的 GATES 表（AC-07 的接线口径）。",
   "how_to_run": {
     "L1": "bash scripts/smoke_grok_desktop_parity.sh L1",
     "L2": "bash scripts/smoke_grok_desktop_parity.sh L2",
@@ -14,7 +14,7 @@
     "L2": "真实用户旅程：真内核 + 真 Host + 真文件（可起本地 stub 供应商），不开 Electron ⇒ 合并/提频跑",
     "L3": "重/慢：e2e、真 Electron 渲染、像素回归、moon 构建/测试、APK/打包、docker、公网 ⇒ 定时跑，拦发布"
   },
-  "one_entry_point": "一门一入口：成对的 prove_X.sh / prove_X.js，矩阵跑的是**文档里写的那个入口**（外壳）；内层 .js 由 AC-07 的传递接线认领。外壳自带 moon build/test、xvfb、tee 查密钥等增量 ⇒ 归 L3。",
+  "one_entry_point": "一门一入口：成对的 prove_X.sh / prove_X.js，矩阵跑的是**文档里写的那个入口**（外壳）；内层 .js 由 AC-07 的传递接线认领。外壳自带 moon build/test、xvfb、tee 查密钥等增量 ⇒ 归 L3。 窄门入口（Bot 的 run_test 只能点名的门）是 scripts/gate.js 的 GATES 表：`node scripts/gate.js --all` 逐条跑它们；GATES 里登记的文件也算接线（第 161 轮口径补全：此前 34 扇只在 gate.js 登记的门被 AC-07 读成孤门）。",
   "frozen_policy": {
     "what": "元工作门禁 = 检查别的门禁 / 检查覆盖率 / 检查计数（行数、条数）/ 维护文档账本",
     "rule": "本轮起**禁止新增**这一类；已存在的打上 frozen 标记：仍会跑、如实报数，但**不再作为阻塞项**",
@@ -23,7 +23,7 @@
     "enforcement": "runner 的 L1 段跑 scripts/gate_roster_check.mjs：新门禁不登记 ⇒ 当场红；冻结份数只许往下 ⇒ 冻结清单被撑大时当场红。"
   },
   "orphan_baseline": 0,
-  "orphan_rule": "scripts/ 下每个门禁文件必须字面接进矩阵（node scripts/X / bash scripts/X.sh）或被明确退役；孤门数上限 = 0，由 prove_anchor_coverage.mjs 的 AC-07 看着，逐条处置见 orphan_dispositions。",
+  "orphan_rule": "scripts/ 下每个门禁文件必须字面接进矩阵（node scripts/X / bash scripts/X.sh）、登记在 scripts/gate.js GATES（node scripts/gate.js --all 跑它）或被明确退役；孤门数上限 = 0，由 prove_anchor_coverage.mjs 的 AC-07 看着，逐条处置见 orphan_dispositions。共享辅助文件（非门禁，如 e2e_shell_ready.mjs）列在 runner_helpers，不参与孤门计数。",
   "gates": [
     {
       "file": "diagnose_surfaces.mjs",
@@ -2498,6 +2498,14 @@
       "reason": "矩阵里已有字面调用（本轮清单自检发现 gate_tiers.json 漏登记，补上）。"
     },
     {
+      "file": "prove_wechat_remote_sync.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 296 轮公众号真实数据门：probe 能力按接口如实报（草稿可用 / 发布与统计未授权不吹牛）、syncRemote 落 remote-sync.json 且不写临时链接/密钥、collectStudio 合并草稿箱并同标题去重、失败与无凭证不伪造成功；已登记在 scripts/gate.js GATES"
+    },
+    {
       "file": "prove_window_bridge.js",
       "layer": "L1",
       "blocking": true,
@@ -2514,6 +2522,408 @@
       "kind": "门",
       "reason": "门：session 身份与上下文槽位对账。上下文键是 `<bot>__<session>`，UI 的 activeBotId 一旦与会话标题漂移，同一段历史就被算进另一个槽位，模型表现为失忆。本门纯函数、无 IO：DM 标题解析、过期 botId 纠正、重启恢复、迟到列表不弹走当前会话；L1 秒级。",
       "wired_in": "本轮 2026-12-11 上下文连续性修复"
+    },
+    {
+      "file": "prove_agency_activation.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "代理激活提示与阶段人闸：buildRelayPrompt 带【激活】帧（证据/职责边界/≤3 重交）；已登记在 scripts/gate.js GATES（窄门 --all 跑它）（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_agency_qa_verdict.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "代理交接 QA PASS/FAIL 卡已接线（静态读界面与主进程源）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_arch_deepen.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "架构深化静态锚点（模块边界/职责拆分不回退）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_assistant_pack.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "内置助理包 v1：清单/加载/隔离数据根（临时 dataRoot，不碰真数据）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_box_pack_list.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "打包清单门：真按 pack-box.sh 清单摆一份包再 require（死 require / 缺文件在开发机看不出来，包机上开机即炸）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_desktop_pack_includes.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "桌面打包闭包门：静态扫描主进程 require 闭包、index.html 本地脚本/样式与 ../web 资源块，防止打包白名单漏模块导致安装版开机缺文件"
+    },
+    {
+      "file": "prove_card_audit.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "图账本自查：meta.cards 记录 ↔ 磁盘文件 ↔ spec 能复核；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_chat_body_layout.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "对话区正文排版（markdown 表格/标题/分隔线不再糊成纯文本墙）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_chat_type_surface.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "对话阅读列字号/行高单一真相源（--chat-size / --chat-leading / --font-chat）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_composer_multiline.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "输入框长指令换行不拆条（C1）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_content_workbench.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "内容工作台选房 + strip 文案（不进内核；真 Host/sandbox/临时数据根）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_deploy_assets.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "部署件静态门：上线资源的配置/锚点不被顺手简化掉；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_digest.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "草稿摘要规则：数据来源路径/文件路径不得被当成导语写进摘要；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_felt_loop.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "L1/L2/L3 可感环文案与接线（不进内核、不替人发表）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_issue_desk.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "需求台门：阶段/角色来自真 label、四个动作真走 issue_loop、热加载真热（mock gh + 临时端口）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_issue_card_behavior.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "对话内需求卡真点建单必须走 issue.open；未连接/空标题/薄正文不得假成功；最小 DOM 桩，不依赖 jsdom、不碰真 GitHub"
+    },
+    {
+      "file": "prove_issue_loop.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "issue 闭环通道不许两处说谎：计划评论四角色/验收四条/关单方式、关单凭证据（mock gh，不碰真仓库）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_llm_gateway.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 227 轮：标准协议出口 + 多账号会话保持 —— 默认关闭/仅 127.0.0.1 回环 OpenAI 兼容网关（/v1/models、/v1/chat/completions 流式与非流式）、出口密钥只存哈希+尾 4 位、账号会话冷却/切换/待官方授权如实标注、审计脱敏；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_llm_thinking.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "门",
+      "reason": "思考 / 推理热插拔（第 160 轮）：provider 行 thinking 声明 → active.json → env 三层优先级 + payload 形状（enable_thinking / reasoning_effort / reasoning / thinking / payload），纯函数 + 临时 dataRoot；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_llm_sampling.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "模型中心采样参数保存（第 270 轮）：表单校验 → 前端 payload → saveLlmSampling 写 active.json → resolveLlmConfig 回读；覆盖温度钳制、最大 token 取整/落 0、缺字段保留、0 温度不被默认值吞掉、preload/IPC/runtime 接线与三语文案；临时 dataRoot，不碰真用户数据。"
+    },
+    {
+      "file": "prove_bot_session_scope.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "Bot 会话归属（第 271 轮）：sessions.list 带 assistant 元数据 → sessionOwnerBotId / sessionsForBot / pickBotSession 唯一归属口径 → 侧栏按选中 Bot 收口（非默认 Bot 只列它名下会话）→ app_main / i18n 接线；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_wx_fixed_egress.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "公众号 API 固定出口（第 271 轮）：控制面 /v1/wx/proxy 鉴权与 /cgi-bin/* 白名单、JSON/multipart 转发、上游失败映射；桌面端 wechat_mp 有设备令牌自动 relay、无令牌/显式直连回退；固定出口 40164 文案；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_chat_prose_layout.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "对话输入/输出排版（第 272 轮）：用户输入原样文本（chat_user_text 模块 + app_main 分支，不走 Markdown）、长回复文章卡去外层气泡并固定 82%/720 宽、仅 >720 字可折叠、正文块级排版（段落 pre-wrap / 标题阶梯 / 圆角表格只留横线 / 代码块 28px 工具条）对齐 BotArk MarkdownText；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_freefall_computer_use.mjs",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "Freefall 电脑操控内核集成（第 165 轮）：MIT 署名、host_box_chrome_cu.py 路由、Python 单测、dry-run 宿主契约、安全闸（拒绝/confirm/guide）、MCP stdio 握手、Swift 辅助程序 probe；已登记在 scripts/gate.js GATES"
+    },
+    {
+      "file": "prove_moon_env.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "工具链版本闸（D-022）：moon 版本优先级/旧版不顶到最前/stub 不泄漏；spawn 本地 shell，不起 Electron（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_public_site.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "公开章程站边界（ADR 0015）：不滑成运行时或聊天演示；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_publish_handoff_ops.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "人发后回填摩擦 + 北极星交接度量（spawn wx.js find 查标题回填）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_publish_readiness.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "账号侧「能不能发」判定 + 首图接进正文（fixture + spawn wx.js publish，不连微信）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_runtime_async_issue.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "建单慢的根因不能是服务端被卡（issue_loop 异步化 + 临时端口）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_runtime_parity.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "界面 ↔ 运行时覆盖度账本（按钮/通道换管道时不漏一截）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_runtime_server.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "运行时 HTTP 面契约门（独立起服务 + 只干该干的事，真 HTTP）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_self_drive_seed.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "有待发稿时不种重复「立下一篇」（spawn self_drive_day --seed-only + 临时数据根）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_sidebar_summary.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "侧栏摘要口径：不漏 Host FFI / 施工行；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_sim_user_wait.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "waitTurn 不把 data-state=done 当成仍在忙；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_team_roles.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "角色卡门：六张卡结构完整 + team_roles.js --check 0 问题 + 同源 JSON（spawn --emit/--check）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_topic_dedup.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "草稿箱同题去重（同题三版不再各发一遍）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_tracked_tree.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "「本地绿、HEAD 红」探测器：git archive 干净树上跑同一命令；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wechat_tool_payload.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "公众号工具结果必须真的到模型眼前（wire 字段白名单不丢 action 字段）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wx_card_cli.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "wx.js card --file 接到 renderCardsFromSpec（spawn CLI + 临时文件）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wx_card_spec.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "出图前 spec 闸：空壳 spec 不许渲出 1080×1760 的图（spawn wx.js plan --spec）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wx_draft_audit.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "草稿箱体检：哪几篇能发/先修，判断必须说得出可复核的理由；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wx_import.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "公众号后台导出表能读进来（xlsx / GBK CSV / 汇总行；临时数据根）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_wechat_ops.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "第 301 轮：公众号运营数据快照（空/无阅读列/真导入数值）、工作台 studio 源、Bot 写稿上下文注入与 UI/IPC 接线"
+    },
+    {
+      "file": "prove_wx_insight.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "历史数据 → 诊断 → 下一篇计划回路（假 mp 客户端 + 临时 dataRoot）；已登记在 scripts/gate.js GATES（第 161 轮门禁减脂：清单补登记）"
+    },
+    {
+      "file": "prove_architecture_health.js",
+      "layer": "L1",
+      "blocking": true,
+      "frozen": false,
+      "kind": "契约门",
+      "reason": "架构基线棘轮（ARCH / ADR 0016）：启动路径不编译、main.js / host_ffi.js 行数上限、ipc 域装配、同步 IPC 不扩散；每次 moon-ci 必跑。守的是产品源码结构本身，不检查别的门禁的判据/账本 ⇒ 不属冻结的元工作门禁（第 161 轮门禁减脂：清单补登记）",
+      "wired_in": "moon-ci.yml"
+    },
+    {
+      "file": "prove_session_context_continuity.js",
+      "layer": "L3",
+      "blocking": true,
+      "frozen": false,
+      "kind": "门",
+      "reason": "上下文连续性真链路：换 botId 后同会话读错槽位失忆 + 会话标题纠回（需编译好的 native 内核 BITBOT_KERNEL_BIN + stub 供应商）；已接入矩阵 L3 G-154（内核未编译时诚实 SKIP）；纯函数部分由 prove_session_identity 覆盖（第 161 轮门禁减脂：清单补登记）",
+      "wired_in": "G-154"
+    },
+    {
+      "file": "prove_model_center_tabs.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "模型中心三页签 + Magpie 式 Agent 页（第 257/258 轮）：最小 DOM 桩加载 model_center.js，断言接入/选用/Agent 各只渲染对应块、当前使用并入账号卡、Agent 列表每行可按 Agent 选模型并落盘、展开接入片段用各自模型、网关密钥与账号会话默认折叠、选用页登录自动切回接入并聚焦密钥框、Host 太旧不崩"
+    },
+    {
+      "file": "prove_workbuddy_agent.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "第 267 轮 WorkBuddy 接入（Magpie 同款）：把本机网关模型写进 ~/.workbuddy/models.json（只增删 BitBot 条目、保留用户模型与字段、备份+原子写、坏 JSON 不覆盖、不读登录凭据/加密信封）、网关 key 签发/更新吊销/取消接入吊销、真起本机网关端到端、模型中心 WorkBuddy 行 + 三语键 + 版本串"
+    },
+    {
+      "file": "prove_workbuddy_dialog_models.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "第 294 轮 WorkBuddy 可用模型进 BitBot 对话选择器：models.json 的 BitBot 回环条目合成虚拟 provider（key 只随内存目录、不落盘、不泄露、移动端不暴露）、内核切模型与真实 HTTP 对话、本机网关不自循环、三语标签与供应商/用量页排除"
+    },
+    {
+      "file": "prove_llm_agent_routes.js",
+      "layer": "L2",
+      "blocking": true,
+      "frozen": false,
+      "kind": "行为级契约门",
+      "reason": "第 258 轮 Magpie 式每 Agent 选模型：llm_agent_routes 纯数据/原子落盘、buildPresets 每引擎模型与旧调用兼容、IPC bitbot:llm:agentRoutes set/reset 与 agentPresets 按 routes 输出并支持 model 覆盖/agent 过滤"
     }
   ],
   "frozen": [
@@ -2750,6 +3160,10 @@
     {
       "file": "scripts/gate_roster_check.mjs",
       "why": "runner 的清单自检（**不是门禁**：不做任何产品断言、不数行数、不算覆盖率）。它只保证「清单 ↔ 磁盘 ↔ 孤门基线」三者一致 —— 否则冻结后的分层清单会悄悄过期。"
+    },
+    {
+      "file": "scripts/e2e_shell_ready.mjs",
+      "why": "e2e 真壳门禁的共享前置（openSettingsAt / ensureShellReady / tapId），被 6 个 e2e_desktop_* 门 import；它是 helper 不是门，不单独跑（故不进 gates 清单；gate_roster_check 与 AC-07 按 runner_helpers 把它从门形状文件里排除）。第 161 轮清单减脂补登记。"
     }
   ]
 }

@@ -150,3 +150,13 @@ node scripts/prove_session_context_continuity.js # 真内核 + stub，5 例
 `REMEMBERED`。非 DM 会话（标题是用户第一句话）目前仍依赖调用方的
 `botId`；若要把它们也钉死，需要给 session store 增加 `bot_id` 字段，
 作为后续项。
+
+## 补记（2026-12-22）：普通会话首回合绑定 `bot_id`
+
+2026-12-11 的补记只覆盖了 DM（标题解析 Bot）和带 `assistant.id` 的会话，普通会话（标题是首句）仍靠渲染层每回合传 `activeBotId`。用户重启、切 Bot 或迟到 UI 状态都会让同一 session 换槽位。本轮补上：
+
+1. `sessions` 存储新增可选 `bot_id`（`create(opts.bot_id)` 与 `bindBot(id, botId)`）；`list()` 回传，空间同步本就走 `bot_id` 字段，口径一致。
+2. Host 回合入口 `resolveAndBindSessionTurnBotId`：解析顺序为 **`bot_id` → `assistant.id`（命中 Bot）→ DM 标题 → requestedBotId → default**，并在第一回合把结果写回普通会话（只填空不覆盖；助理包会话不绑）。
+3. 渲染层切换会话时按 `bot_id` 同步 `activeBotId` 与顶部胶囊，不把普通会话退回默认 Bit Bot。
+
+不变量：同一会话的上下文槽位 `<bot>__<session>` 不因 UI `activeBotId`、重启或 Bot 改名而改变；换 Bot 应开新会话 / 该 Bot 的 DM，而不是在同一条普通会话里让槽位漂移。

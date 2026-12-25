@@ -317,6 +317,8 @@ export function gateAppEnv(root, extra) {
        范围内。app 启动时会把 env 注入的"密钥"同步进它——不关掉的话，门禁的
        假 key 会写进用户的真文件（实测发生过：真实 LLM 配置被 e2e-stub 顶掉）。 */
     BITBOT_NO_SECRET_SYNC: "1",
+    /* 第 289 轮：首次落地默认工作台，门禁/e2e 仍以对话面为首屏做断言，统一跳过。 */
+    BITBOT_SKIP_HOME_LANDING: "1",
     ...(extra || {}),
   };
 }

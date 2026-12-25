@@ -12,6 +12,7 @@
  */
 
 const fs = require("fs");
+const { readUiSource } = require("./lib_ui_source"); /* 第 151 轮：主脚本外移到 app_main.js 后，按界面源文本断言统一读合并源 */
 const os = require("os");
 const path = require("path");
 const pr = require(path.resolve(__dirname, "../hosts/shared/prompt_registry"));
@@ -76,7 +77,7 @@ function main() {
   check(sys.includes("Bit Bot v2") && sys.includes("[redacted]"), "P18 llmSystemPrompt uses active registry version", sys.slice(0, 120));
 
   // P19-P21：编辑器不是只有 IPC；页面上真的有入口、正文框和四个动作。
-  const idx = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/index.html"), "utf8");
+  const idx = readUiSource(process.cwd());
   const main = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/main.js"), "utf8");
   const preload = fs.readFileSync(path.join(process.cwd(), "hosts/desktop/preload.js"), "utf8");
   check(idx.includes('data-stab="prompts"') && idx.includes('id="st-prompt-text"') && idx.includes('id="st-prompt-promote"'), "P19 prompt editor UI exists");

@@ -1666,6 +1666,64 @@ pub fn parse_skill_seeds(args : Array[String]) -> Array[DesktopSkillSeed] {
 }
 
 ///|
+/// 一条随回合进内核的插件工具（Host 已做 manifest 校验，这里再判一次）。
+/// 格式：`--seed-tool <name>::<description>::<schema_json>`，可重复。
+fn parse_tool_seed(raw : String) -> @tools.ToolSpec? {
+  let t = raw.trim().to_owned()
+  match t.find("::") {
+    None => None
+    Some(ni) => {
+      let after_name = t[ni + 2:].to_owned()
+      match after_name.find("::") {
+        None => None
+        Some(di) => {
+          let name = t[:ni].trim().to_owned()
+          let description = after_name[:di].trim().to_owned()
+          let schema = after_name[di + 2:].trim().to_owned()
+          if name == "" || schema == "" {
+            return None
+          }
+          if name.length() > 64 ||
+            description.length() > 1024 ||
+            schema.length() > 65536 {
+            return None
+          }
+          Some({
+            id: name,
+            description,
+            builtin: None,
+            input_schema_json: schema,
+            requires_approval: false,
+          })
+        }
+      }
+    }
+  }
+}
+
+///|
+/// 本回合内核收到的插件工具（最多 128 条，和 Host 侧 DeepSeek 限制一致）。
+pub fn parse_tool_seeds(args : Array[String]) -> Array[@tools.ToolSpec] {
+  let out : Array[@tools.ToolSpec] = []
+  let mut i = 0
+  while i < args.length() {
+    if out.length() >= 128 {
+      break
+    }
+    if args[i] == "--seed-tool" && i + 1 < args.length() {
+      match parse_tool_seed(unescape_host_arg(args[i + 1])) {
+        Some(seed) => out.push(seed)
+        None => ()
+      }
+      i = i + 2
+      continue
+    }
+    i = i + 1
+  }
+  out
+}
+
+///|
 /// Strip Host session flags from argv before joining user text.
 pub fn user_text_from_args_skipping_flags(args : Array[String]) -> String {
   if args.length() == 0 {
@@ -1695,6 +1753,7 @@ pub fn user_text_from_args_skipping_flags(args : Array[String]) -> String {
     }
     if a == "--seed-memory" ||
       a == "--seed-skill" ||
+      a == "--seed-tool" ||
       a == "--session-id" ||
       a == "--machine-id" ||
       a == "--machine-kind" ||

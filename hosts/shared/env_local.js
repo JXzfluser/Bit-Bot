@@ -58,6 +58,15 @@ const ALLOWED_SECRET_KEYS = new Set([
   "BITBOT_UPDATE_FEED_URL",
 ]);
 
+/* 第 220 轮：自定义 / 本机授权接入的 provider（id 如 iflow-local、ollama-local）由 host_ffi
+   生成 env_key = BITBOT_LLM_<ID>_API_KEY；这里按命名空间放行，白名单仍挡住无关键。 */
+const DYNAMIC_LLM_KEY_RE = /^BITBOT_LLM_[A-Z][A-Z0-9_]*_(API_KEY|BASE_URL|MODEL)$/;
+
+function isAllowedSecretKey(k) {
+  const key = String(k || "").trim();
+  return ALLOWED_SECRET_KEYS.has(key) || DYNAMIC_LLM_KEY_RE.test(key);
+}
+
 function maskSecret(v) {
   const s = String(v || "");
   if (!s) return { present: false, masked: "" };
@@ -85,7 +94,7 @@ function createEnvLocalStore(o) {
     const ops = [];
     for (const [rawK, rawV] of Object.entries(incoming)) {
       const k = String(rawK || "").trim();
-      if (!ALLOWED_SECRET_KEYS.has(k)) {
+      if (!isAllowedSecretKey(k)) {
         return {
           ok: false,
           error: `key not allowed: ${k}`,
@@ -181,4 +190,4 @@ const SECRET_STATUS_KEYS = [
     "BITBOT_UPDATE_FEED_URL",
   ];
 
-module.exports = { ALLOWED_SECRET_KEYS, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore };
+module.exports = { ALLOWED_SECRET_KEYS, isAllowedSecretKey, SECRET_STATUS_KEYS, maskSecret, createEnvLocalStore };

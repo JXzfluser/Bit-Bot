@@ -14,7 +14,12 @@
    之后 sweep 也改不回来（它只认 data-i18n，不认“已经写进去的中文”）。 */
 const tt = (key, zh) => {
   try {
-    if (typeof window.wavegT === "function") return window.wavegT(key) || zh;
+    if (typeof window.wavegT === "function") {
+      const v = window.wavegT(key);
+      /* wavegT 缺键时返回键名本身 —— 以前直接 return 会把
+         「v16MenuGroupSession」这种内部键当标题显示给用户。 */
+      if (v && v !== key) return v;
+    }
   } catch (_) {}
   return zh;
 };
@@ -100,8 +105,21 @@ const tt = (key, zh) => {
       const sbTop = document.createElement("div");
       sbTop.className = "v16-sb-top";
       if (refSearchRow) sbTop.appendChild(refSearchRow);
-      if (plus) sbTop.appendChild(plus);
+      if (plus) {
+        /* 第 168 轮：主流 Agent 侧栏顶部是一枚带字的「新建对话」，不是让新用户
+           猜的裸「+」。节点仍是 #sess-new，菜单/热键/埋点全部照旧。 */
+        const newLabel = document.createElement("span");
+        newLabel.className = "sess-new-label";
+        newLabel.dataset.i18n = "newChat";
+        newLabel.textContent = typeof window.bitbotT === "function" ? window.bitbotT("newChat") : "新建对话";
+        plus.appendChild(newLabel);
+        sbTop.appendChild(plus);
+      }
       agentsEl.insertBefore(sbTop, agentsEl.firstChild);
+      /* 第 167 轮：搜索空态原来挂在 #sb-search-row 里，被 flex 挤成输入框右侧的
+         三行窄条。挪到顶行下面，成为列表区自己的一块空态提示。 */
+      const sbEmpty = $("sb-search-empty");
+      if (sbEmpty && sbTop.parentNode) sbTop.parentNode.insertBefore(sbEmpty, sbTop.nextSibling);
     }
   }
   if (botPill) idTop.appendChild(botPill);
@@ -293,7 +311,8 @@ const tt = (key, zh) => {
   actions.appendChild(shareBtn);
   const syncRoom = () => {
     const real = $("fn-room");
-    roomBtn.hidden = !real || real.hidden || document.body.classList.contains("cmd-view");
+    roomBtn.hidden = !real || real.hidden || document.body.classList.contains("cmd-view")
+      || document.body.classList.contains("v16-issues-view");
     shareBtn.hidden = roomBtn.hidden;
   };
   const roomObserver = new MutationObserver(syncRoom);
@@ -371,9 +390,110 @@ const tt = (key, zh) => {
     if (first) first.focus();
   }
 
+  /* 群聊的 ⋯ 菜单：「当前对象」是群，不是隐藏会话列表里那条旧会话。
+     以前无条件把 ⋯ 转给 #session-list .agent-item.active ⇒ 在群里点重命名 /
+     删除，改的是另一个 Bot 会话；没有旧会话时更糟，直接弹出系统菜单。
+     这里给群单独开一份只含群真动作的菜单（重命名 / 群资料 / 画布 / 分享 /
+     管理 Bot），与群行双击改名、顶栏按钮走同一条路。 */
+  let v16RoomMenu = null;
+  let v16RoomMenuCleanup = null;
+  function closeV16RoomMenu() {
+    if (v16RoomMenu) { try { v16RoomMenu.remove(); } catch (_) {} }
+    v16RoomMenu = null;
+    if (typeof v16RoomMenuCleanup === "function") {
+      try { v16RoomMenuCleanup(); } catch (_) {}
+    }
+    v16RoomMenuCleanup = null;
+  }
+  function openV16RoomMenu(roomRow) {
+    closeV16RoomMenu();
+    const r = moreBtn.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.className = "composer-menu";
+    menu.dataset.sessionMenu = "room:" + (roomRow.dataset.roomId || "");
+    menu.style.position = "fixed";
+    menu.style.width = "248px";
+    menu.style.left = Math.max(12, Math.min(r.right - 248, window.innerWidth - 248 - 12)) + "px";
+    menu.style.top = Math.round(r.bottom + 8) + "px";
+    menu.style.transform = "none";
+    const group = (title) => {
+      const g = document.createElement("div");
+      g.className = "v16-menu-group";
+      g.textContent = title;
+      menu.appendChild(g);
+    };
+    const item = (id, label, sub, fn, cls) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.id = id || "";
+      if (cls) b.className = cls;
+      b.setAttribute("role", "menuitem");
+      const main = document.createElement("span");
+      main.className = "v16-menu-label";
+      main.textContent = label;
+      b.appendChild(main);
+      if (sub) {
+        const sm = document.createElement("span");
+        sm.className = "v16-menu-sub";
+        sm.textContent = sub;
+        b.appendChild(sm);
+      }
+      b.addEventListener("click", () => { close(); fn(); });
+      menu.appendChild(b);
+      return b;
+    };
+    group(tt("v16MenuGroupSession", "会话"));
+    item("v16-menu-room-rename", tt("sessRename", "重命名"), "", () => {
+      const nameEl = roomRow.querySelector(".name");
+      if (nameEl) nameEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    item("v16-menu-room-info", tt("roomInfo", "群资料"), "", () => {
+      const real = $("fn-room");
+      if (real && !real.hidden) real.click();
+      else {
+        const btn = document.querySelector(".v16-room-btn");
+        if (btn) btn.click();
+      }
+    });
+    group(tt("v16MenuGroupBot", "更多"));
+    item("v16-sys-canvas-inline", tt("canvasLabel", "画布"), "把本对话的成稿和附件铺成一面墙（只读）", () => {
+      const real = $("canvas-open-btn");
+      if (real) real.click();
+    });
+    const shareReal = document.querySelector(".v16-share-btn");
+    if (shareReal && !shareReal.hidden) item("v16-menu-share", tt("roomShare", "分享"), "", () => shareReal.click());
+    item("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), "改名 / 头像 / 新建与隐藏", () => openV16BotManager(moreBtn));
+    document.body.appendChild(menu);
+    v16RoomMenu = menu;
+    function close() { closeV16RoomMenu(); }
+    function onDocDown(e) {
+      if (!menu.contains(e.target) && !moreBtn.contains(e.target)) close();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
+    }
+    v16RoomMenuCleanup = function () {
+      document.removeEventListener("mousedown", onDocDown, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+    document.addEventListener("mousedown", onDocDown, true);
+    document.addEventListener("keydown", onKey, true);
+    const first = menu.querySelector("button");
+    if (first) { try { first.focus(); } catch (_) {} }
+  }
+
   moreBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
+    closeV16RoomMenu();
     if (sysMenu) { closeV16SystemMenu(); return; }
+    /* 菜单互斥：⋯ 打开时把「＋ 新建」菜单收掉，别让两个浮层叠在同一屏。 */
+    const newMenu = document.getElementById("sess-new-menu");
+    if (newMenu && !newMenu.hidden) newMenu.hidden = true;
+    const activeRoomRow = document.querySelector("#room-list .sess-row.v16-active");
+    if (activeRoomRow && document.body.classList.contains("v16-room-active")) {
+      openV16RoomMenu(activeRoomRow);
+      return;
+    }
     const activeRow = document.querySelector('#session-list .agent-item.active');
     if (!activeRow) {
       /* 没有会话上下文时，这里开「系统」菜单。
@@ -397,61 +517,58 @@ const tt = (key, zh) => {
     const barBottom = (top.getBoundingClientRect().bottom || 56);
     menu.style.top = Math.max(r.bottom + 8, barBottom + 8) + "px";
     menu.style.transform = "none";
-    const add = (label, fn) => {
+    /* 第 113 轮（走查 R-7）：⋯ 菜单从 12 项平铺减到 6 项，按「会话 / 更多 / 危险」分组。
+       删除与其它入口重复的项：模板市场（侧栏/账户弹层）、连接应用（左轨/账户）、
+       设置（左轨齿轮）、快捷键（设置→高级）、移动端远程控制（设置→电脑与权限）、
+       新建任务（左轨指挥台），以及顶栏已有入口的「电脑」。 */
+    const baseBtns = Array.from(menu.querySelectorAll(":scope > button"));
+    const pickBase = (label) => baseBtns.find((b) => b.textContent.trim() === label) || null;
+    const renameBtn = pickBase(tt("sessRename", "重命名"));
+    const deleteBtn = pickBase(tt("sessDelete", "删除"));
+    const convBtn = pickBase(tt("cvTitle", "对话详情"));
+    menu.innerHTML = "";
+    const group = (title) => {
+      const g = document.createElement("div");
+      g.className = "v16-menu-group";
+      g.textContent = title;
+      menu.appendChild(g);
+    };
+    const item = (id, label, sub, fn, cls) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = label;
+      b.id = id || "";
+      if (cls) b.className = cls;
+      b.setAttribute("role", "menuitem");
+      const main = document.createElement("span");
+      main.className = "v16-menu-label";
+      main.textContent = label;
+      b.appendChild(main);
+      if (sub) {
+        const sm = document.createElement("span");
+        sm.className = "v16-menu-sub";
+        sm.textContent = sub;
+        b.appendChild(sm);
+      }
       b.addEventListener("click", () => { menu.remove(); fn(); });
       menu.appendChild(b);
+      return b;
     };
-    const settingsReal = document.querySelector('#rail-more-popup .app-rail-item[data-app-domain="settings"]');
-    const settingsLabel = (settingsReal && settingsReal.textContent.trim()) || "设置";
-    const keysTab = document.querySelector('#settings-tabs [data-stab="keys"]');
-    const keysLabel = (keysTab && keysTab.textContent.trim()) || "快捷键";
-    /* 系统入口也放进这张菜单：有会话选中时 ⋯ 走的是会话菜单，
-       而 v16 把「模板市场 / 连接应用 / 管理 Bot」的常驻入口全藏了 ——
-       只挂在「没选中会话」的那条分支上，用户平时根本看不到它们。 */
-    const sysItem = (id, label, fn) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.id = id;
-      b.textContent = label;
-      b.addEventListener("click", () => { menu.remove(); fn(); });
-      menu.appendChild(b);
-    };
-    sysItem("v16-sys-templates-inline", tt("marketplace", "模板市场"), () => {
-      const real = $("marketplace-btn");
-      if (real) real.click();
-    });
-    sysItem("v16-sys-connect-inline", tt("connectApps", "连接应用"), () => {
-      const real = $("connect-apps-btn");
-      if (real) real.click();
-    });
-    sysItem("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), () => openV16BotManager(moreBtn));
-    /* 画布（本对话的产物面板）在 v16 里同样没有门：它只剩 #composer-more 里那颗
-       cm-legacy 兼容节点，而 ui_v16.css 把那条整排 display:none 了。 */
-    sysItem("v16-sys-canvas-inline", tt("canvasLabel", "画布"), () => {
+    group(tt("v16MenuGroupSession", "会话"));
+    if (renameBtn) item("v16-menu-rename", tt("sessRename", "重命名"), "", () => renameBtn.click());
+    if (convBtn) item("v16-menu-detail", tt("cvTitle", "对话详情"), "", () => convBtn.click());
+    item("v16-sys-canvas-inline", tt("canvasLabel", "画布"), "把本对话的成稿和附件铺成一面墙（只读）", () => {
       const real = $("canvas-open-btn");
       if (real) real.click();
     });
-    /* 手机配对（移动端远程控制）在 v16 也没有门：它原本挂在账户弹层的
-       #ap-remote 上，而账户条整条被藏成 0×0。 */
-    sysItem("v16-sys-pair-inline", tt("apRemote", "移动端远程控制"), () => {
-      if (typeof window.openMobileControl === "function") window.openMobileControl(moreBtn);
-    });
-    add(settingsLabel, () => { if (settingsReal) settingsReal.click(); });
-    add(keysLabel, () => {
-      if (settingsReal) settingsReal.click();
-      window.setTimeout(() => document.querySelector('#settings-panel [data-stab="keys"]')?.click(), 180);
-    });
-    /* 2026-12-02：参考壳的聊天头只留一颗主按钮；分享与电脑收进「更多」，
-       入口仍在、行为仍是原来那两个真实按钮。 */
     const shareReal = document.querySelector('.v16-share-btn');
-    if (shareReal && !shareReal.hidden) add("分享对话", () => shareReal.click());
-    const monitorReal = document.querySelector('#v16-topbar .v16-head-icon[title="电脑"]');
-    if (monitorReal) add("电脑", () => monitorReal.click());
-    if (!document.body.classList.contains("cmd-view")) {
-      add("新建任务", () => document.getElementById("app-rail-command")?.click());
+    if (shareReal && !shareReal.hidden) item("v16-menu-share", tt("roomShare", "分享"), "", () => shareReal.click());
+    group(tt("v16MenuGroupBot", "Bot"));
+    item("v16-sys-manage-inline", tt("v16ManageBots", "管理 Bot"), "改名 / 头像 / 新建与隐藏", () => openV16BotManager(moreBtn));
+    if (deleteBtn) {
+      const sep = document.createElement("div");
+      sep.className = "v16-menu-sep";
+      menu.appendChild(sep);
+      item("v16-menu-delete", tt("sessDelete", "删除"), "", () => deleteBtn.click(), "is-danger");
     }
   });
   // Settings nav footer: the real product version + the only workspace this
@@ -461,10 +578,10 @@ const tt = (key, zh) => {
     const f = document.createElement("div");
     f.id = "v16-settings-foot";
     f.className = "v16-settings-foot";
-    f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区");
+    f.textContent = "v0.1.0";
     f.dataset.v16Foot = "1";
     window.addEventListener("bitbot:lang", () => {
-      try { f.textContent = "v0.1.0 · " + tt("v16LocalWorkspace", "本地工作区"); } catch (_) {}
+      try { f.textContent = "v0.1.0"; } catch (_) {}
     });
     settingsTabsEl.appendChild(f);
   }
@@ -575,6 +692,12 @@ const tt = (key, zh) => {
     const text = String(s || "").replace(/\s+/g, " ").trim();
     return text.length > max ? text.slice(0, max).replace(/[，。,.!?；;：:]+$/, "") + "…" : text;
   };
+  /* 第 116 轮（走查 NU-07）：成员简介里的内部文件名说人话（展示层映射，不改 store）。 */
+  const plainBotCopy = (s) => String(s || "")
+    .replace(/按\s*voice\.md\s*的语气/gi, "按语气规范")
+    .replace(/\s*voice\.md\s*/gi, "语气规范")
+    .replace(/\s*\bbriefs?\b\s*/gi, "选题单");
+  window.__bbPlainBotCopy = plainBotCopy;
   const rowTime = (iso) => {
     const d = iso ? new Date(iso) : null;
     if (!d || Number.isNaN(d.getTime())) return "";
@@ -609,7 +732,17 @@ const tt = (key, zh) => {
       const b = row.__bot;
       if (!b) return;
       // 真实 job 常是一整段职责说明。能力行只留第一分句，避免把整段话塞进 52 高的行。
-      const rawRole = String(b.job || b.description || labelFor("助手", "助手", "Assistant"))
+      // 第 69 轮：部分角色卡的 job 被填成了名字本身（「情报侦察员」），
+      // 于是第二行和第一行一模一样 —— 这种 job 不算职责，回退到 description。
+      const nameTxt = String(b.name || "").replace(/^★\s*/, "").trim();
+      const pickRole = () => {
+        for (const c of [b.job, b.description]) {
+          const t = String(c || "").trim();
+          if (t && t !== nameTxt) return t;
+        }
+        return "";
+      };
+      const rawRole = plainBotCopy((pickRole() || labelFor("助手", "助手", "Assistant")))
         .replace(/^你现在是|^你是|^你负责|^负责|^我负责/, "")
         .split(/[，,。；;\n（(]/)[0]
         .trim();
@@ -726,6 +859,7 @@ const tt = (key, zh) => {
       row.dataset.v16LastAt = p.at ? String(new Date(p.at).getTime()) : "";
       if (p.members) row.dataset.v16Members = String(p.members);
       row.dataset.v16Done = String(p.done || 0);
+      row.dataset.v16Failed = String(p.failed || 0);
       row.dataset.v16Total = String(p.total || 0);
       row.dataset.v16Waiting = String(p.waiting || 0);
     });
@@ -760,23 +894,34 @@ const tt = (key, zh) => {
         const text = last ? (last.text || last.task_title || "") : "";
         const clean = String(text).replace(/[#*_>`]+/g, "").replace(/\s+/g, " ").trim();
         const ts = allTasks.filter((t) => t && t.room_id === rm.id);
-        const done = ts.filter((t) => t.state === "done").length;
+        /* 第 134 轮（第七轮走查 P0-2）：群胶囊/侧栏预览与指挥台顶部读**同一把尺子** ——
+           task_view.outcomeOf：成功 = 真交回可用产物；0/1 份的失败批次算「没跑通」，
+           不再顶着「已完成」。 */
+        const tv = (typeof window !== "undefined" && window.__bitbotTaskView) || null;
+        const oc = (t) => {
+          if (tv && typeof tv.outcomeOf === "function") return tv.outcomeOf(t);
+          if (String(t.state || "") === "done") return Number(t.total || 0) > 0 && Number(t.returned || 0) < Number(t.total || 0) ? "failed" : "success";
+          if (String(t.state || "") === "waiting") return "waiting_for_you";
+          return "queued";
+        };
+        const success = ts.filter((t) => oc(t) === "success").length;
+        const failed = ts.filter((t) => oc(t) === "failed").length;
         const answered = ts.filter((t) => roomTaskAnswered(t, rm)).length;
         const waiting = Math.max(0, ts.filter((t) => t.state === "waiting").length - answered);
         const total = ts.length;
-        const settled = done + answered;
         let preview = "";
         if (waiting) preview = labelFor(`群协作 · ${waiting} 件等你拍板`, `群協作 · ${waiting} 件等你拍板`, `Group · ${waiting} awaiting you`);
-        else if (total && settled === total) preview = answered
-          ? labelFor(`群协作 · ${total} 件已答完`, `群協作 · ${total} 件已答完`, `Group · ${total} answered`)
-          : labelFor(`群协作已收齐 · ${done} 件完成`, `群協作已收齊 · ${done} 件完成`, `Group · ${done} completed`);
-        else if (total && answered) preview = labelFor(`群协作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `群協作 · ${answered}/${total} 已答 · ${total - settled} 件在跑`, `Group · ${answered}/${total} answered · ${total - settled} running`);
-        else if (total) preview = labelFor(`群协作 · ${done}/${total} 收齐`, `群協作 · ${done}/${total} 收齊`, `Group · ${done}/${total} returned`);
+        else if (failed && success) preview = labelFor(`群协作 · ${success} 件成功 · ${failed} 件没跑通`, `群協作 · ${success} 件成功 · ${failed} 件沒跑通`, `Group · ${success} succeeded · ${failed} failed`);
+        else if (failed) preview = labelFor(`群协作 · ${failed} 件没跑通`, `群協作 · ${failed} 件沒跑通`, `Group · ${failed} failed`);
+        else if (total && success === total) preview = labelFor(`群协作已收齐 · ${success} 件成功`, `群協作已收齊 · ${success} 件成功`, `Group · ${success} succeeded`);
+        else if (total && answered) preview = labelFor(`群协作 · ${answered}/${total} 已答 · ${total - success - answered} 件在跑`, `群協作 · ${answered}/${total} 已答 · ${total - success - answered} 件在跑`, `Group · ${answered}/${total} answered · ${total - success - answered} running`);
+        else if (total) preview = labelFor(`群协作 · ${success}/${total} 成功`, `群協作 · ${success}/${total} 成功`, `Group · ${success}/${total} succeeded`);
         roomPreviewById[rm.id] = {
           at,
           text: oneLine(preview || clean, 34),
           members: (rm.members || []).length,
-          done: settled,
+          done: success,
+          failed,
           waiting,
           total,
         };
@@ -941,6 +1086,18 @@ const tt = (key, zh) => {
       new MutationObserver(syncModelName).observe(label, {
         childList: true, subtree: true, characterData: true,
       });
+    }
+  }
+
+  // 8a) 第 117 轮：内容工作条不再塞进输入卡。输入框回到「一行字 + 一排工具」
+  //     的简洁胶囊；工作条挪到输入框上方，作为一张独立的轻卡（折叠时一行）。
+  //     节点与事件一个不改，只换父节点 —— 页面里所有 getElementById("content-workbench-strip")
+  //     的读写仍然命中同一份 DOM。
+  {
+    const wbStrip = $("content-workbench-strip");
+    if (wbStrip && composer && composer.parentElement && wbStrip.parentElement === composer) {
+      composer.parentElement.insertBefore(wbStrip, composer);
+      wbStrip.classList.add("wb-outside-composer");
     }
   }
 
@@ -1208,6 +1365,9 @@ const tt = (key, zh) => {
   // 9) Keep the top bar's identity in sync with the real header state.
   let autoRoomId = null;
   const syncIdentity = () => {
+    /* 需求视图占的是同一块正文地：顶栏此刻该说「需求台」，
+       而不是背后那个被隐藏的群。判断放在最外层，下面的分支都看它。 */
+    const inIssues = document.body.classList.contains("v16-issues-view");
     const syncRoomRail = (roomRow, activeRoom, inCmd) => {
       const rail = $("room-rail");
       if (!rail) return;
@@ -1241,11 +1401,18 @@ const tt = (key, zh) => {
     const job = name && name.textContent.trim() ? name.textContent.trim() : "Bit Bot";
     const activeRoom = window.__appRailCtx && typeof window.__appRailCtx.room === "function"
       ? window.__appRailCtx.room() : null;
-    const roomRow = (activeRoom ? [...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id) : null)
-      || [...document.querySelectorAll("#room-list .sess-row")].find((row) => {
-        const n = row.querySelector(".name");
-        return n && n.textContent.trim() === job;
-      });
+    /* 第 136 轮（G-03）：没有正在聊的群（composerRoom 为空）时，绝不能拿顶部
+       胶囊的名字去反查群行 —— 开助理会话前胶囊还留着上一个群名，按名字
+       反查会把旧群「认」回来，syncIdentity 顺手点回群组页，旧群重新
+       openRoomChat，刚创建的新会话立刻被顶掉。群行只在真的有 activeRoom
+       时按 id 找（找不到再按名字兜底）。 */
+    const roomRow = activeRoom
+      ? ([...document.querySelectorAll("#room-list .sess-row")].find((row) => row.dataset.roomId === activeRoom.id)
+        || [...document.querySelectorAll("#room-list .sess-row")].find((row) => {
+          const n = row.querySelector(".name");
+          return n && n.textContent.trim() === String(activeRoom.title || job || "");
+        }) || null)
+      : null;
     const roomMeta = roomRow && roomRow.querySelector(".meta");
     const inCmd = document.body.classList.contains("cmd-view");
     /* 存储读不到 ≠ 群不存在。rooms.json 读失败时侧栏会渲染 .room-list-readfail，
@@ -1266,17 +1433,21 @@ const tt = (key, zh) => {
       const riLabel = labelFor("群资料", "群資料", "Group info");
       if (riTitle && riTitle.textContent !== riLabel) riTitle.textContent = riLabel;
       const roomName = roomRow.querySelector(".name")?.textContent?.trim() || "";
-      if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = false; }
+      /* 标题藏起来，胶囊（已被 setView 写成「需求台」）就会露出来；
+         两条规则都还在，只是同一时刻只该有一条成立。 */
+      if (roomTitleEl) { roomTitleEl.textContent = roomName; roomTitleEl.hidden = inIssues; }
       const members = (roomRow.dataset.v16Members || "").trim();
       const done = Number(roomRow.dataset.v16Done || 0);
+      const failed = Number(roomRow.dataset.v16Failed || 0);
       const total = Number(roomRow.dataset.v16Total || 0);
       const waiting = Number(roomRow.dataset.v16Waiting || 0);
       let roomSub = labelFor("群聊", "群組", "Group") + " · " +
         (members ? members + labelFor(" 位成员", " 位成員", " members") : (roomMeta && roomMeta.textContent.trim()) || "");
       if (waiting) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
         waiting + labelFor(" 件待拍板", " 件待拍板", " awaiting");
-      else if (total && done === total) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
-        done + labelFor(" 件已完成", " 件已完成", " completed");
+      else if (total && (done || failed)) roomSub = (members || "0") + labelFor(" 位成员", " 位成員", " members") + " · " +
+        done + labelFor(" 件成功", " 件成功", " succeeded") +
+        (failed ? " · " + failed + labelFor(" 件没跑通", " 件沒跑通", " failed") : "");
       sub.textContent = roomSub;
     } else {
       document.body.classList.remove("v16-room-active");
@@ -1285,7 +1456,15 @@ const tt = (key, zh) => {
         const n = row.querySelector(".name");
         return n && n.textContent.replace(/^★\s*/, "").trim() === job;
       });
-      const role = botRow && botRow.__bot && (botRow.__bot.job || botRow.__bot.description);
+      /* job 有时被填成名字本身（情报侦察员.job === "情报侦察员"），照抄会让
+         头部第二行写成「情报侦察员 · 本机运行」，跟上面的名字重复一遍。
+         job 等于名字时退到 description（真职责）。 */
+      const b0 = botRow && botRow.__bot;
+      /* 第 128 轮：助理包会话（无对应 Bot 行）用助理自己的角色，不退成「当前对话」。 */
+      const act = window.__activeAssistant && window.__activeAssistant.name === job ? window.__activeAssistant : null;
+      const role = plainBotCopy(act
+        ? String(act.job || "")
+        : (b0 ? ((b0.job && b0.job.trim() !== String(b0.name || "").trim() ? b0.job : "") || b0.description || b0.job) : ""));
       /* The model now has its own pill in the header; repeating it here made
          the title line a second status area. Role + where it runs is enough. */
       sub.textContent = oneLine(role || (job === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : labelFor("当前对话", "目前對話", "Current chat")), 18) +
@@ -1297,6 +1476,7 @@ const tt = (key, zh) => {
      IIFE）。它关掉指挥台、设好 composerRoom 之后，这里必须再跑一次身份
      同步，否则 body 还停在对话视图，群 banner/群资料抽屉都 display:none。 */
   window.__v16SyncIdentity = syncIdentity;
+  window.__bbOpenGroupCreate = () => { try { openGroupCreate(); } catch (_) {} };
   /* 身份行是渲染时按当前语言拼好的字符串（角色 + · + 本机运行），
      sweep 翻不了带变量的句子 ⇒ 切语言时重算一次。 */
   window.addEventListener("bitbot:lang", () => {
@@ -1308,7 +1488,7 @@ const tt = (key, zh) => {
 
   // 10) Command view: the bar and the object pane follow the task axis.
   let cmdApplied = false;
-  let railWasOpenOnCmd = false;
+  let panelWasOpenOnCmd = "none";
   let priorView = "bots";
   const setPlaceholder = (text) => {
     const f = $("sb-search");
@@ -1327,12 +1507,21 @@ const tt = (key, zh) => {
     if (cmd && !cmdApplied) {
       cmdApplied = true;
       priorView = document.body.classList.contains("v16-view-rooms") ? "rooms" : "bots";
-      /* 指挥台是独立视图：右侧「群资料」在这里既不提供新信息，又会重复
-         一遍成员和任务，还占走 340–400px 的宽度。进指挥台先把它收起。 */
-      railWasOpenOnCmd = !!(window.__bitbotRoomRail && window.__bitbotRoomRail.isOpen && window.__bitbotRoomRail.isOpen());
-      {
-        const railApi = window.__bitbotRoomRail;
-        if (railApi && typeof railApi.close === "function") railApi.close();
+      /* 指挥台是独立视图：任何右栏（群资料 / 对话详情 / 电脑 / 能力）在这里
+         都不该叠着——群资料重复成员与任务，对话详情讲的是另一个对象。
+         以前只收「群资料」，开着「对话详情」进指挥台就会把指挥列挤窄。
+         统一走 __appRailCtx.setPanel 这个唯一写点，并记住原栏位以便回来恢复。 */
+      const ctxPanel = window.__appRailCtx;
+      panelWasOpenOnCmd = ctxPanel && typeof ctxPanel.panel === "function"
+        ? String(ctxPanel.panel() || "none")
+        : (window.__bitbotRoomRail && window.__bitbotRoomRail.isOpen && window.__bitbotRoomRail.isOpen() ? "room" : "none");
+      if (panelWasOpenOnCmd !== "none") {
+        if (ctxPanel && typeof ctxPanel.setPanel === "function") {
+          try { ctxPanel.setPanel("none"); } catch (_) { /* ignore */ }
+        } else {
+          const railApi = window.__bitbotRoomRail;
+          if (railApi && typeof railApi.close === "function") railApi.close();
+        }
       }
       autoRoomId = null;
       setView("rooms");
@@ -1346,10 +1535,17 @@ const tt = (key, zh) => {
       cmdApplied = false;
       setView(priorView);
       setPlaceholder("搜索 Bot / 群组");
-      if (railWasOpenOnCmd && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
-        window.__bitbotRoomRail.open().catch(() => {});
+      if (panelWasOpenOnCmd && panelWasOpenOnCmd !== "none") {
+        const restore = panelWasOpenOnCmd;
+        const ctxBack = window.__appRailCtx;
+        const canRestore = restore !== "room" || !!(ctxBack && typeof ctxBack.room === "function" && ctxBack.room());
+        if (canRestore && restore === "room" && window.__bitbotRoomRail && typeof window.__bitbotRoomRail.open === "function") {
+          window.__bitbotRoomRail.open().catch(() => {});
+        } else if (canRestore && ctxBack && typeof ctxBack.setPanel === "function") {
+          try { ctxBack.setPanel(restore); } catch (_) { /* ignore */ }
+        }
       }
-      railWasOpenOnCmd = false;
+      panelWasOpenOnCmd = "none";
     }
   };
   new MutationObserver(syncCommand).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -1521,7 +1717,7 @@ const tt = (key, zh) => {
       }
       const role = document.createElement("span");
       role.className = "v16-bm-role";
-      role.textContent = oneLine(b.job || b.description || "", 24) || "—";
+      role.textContent = oneLine(plainBotCopy(b.job || b.description || ""), 24) || "—";
       nameWrap.append(nm, role);
       botTd.append(av, nameWrap);
       const jobTd = document.createElement("td");
@@ -1741,7 +1937,7 @@ const tt = (key, zh) => {
       nm.textContent = b.name || b.id;
       const job = document.createElement("span");
       job.className = "v16-gc-job";
-      job.textContent = oneLine(b.job || b.description || "", 40);
+      job.textContent = oneLine(plainBotCopy(b.job || b.description || ""), 40);
       main.append(nm, job);
       const add = document.createElement("button");
       add.type = "button";
@@ -1834,7 +2030,7 @@ const tt = (key, zh) => {
       /* 「我」本来就有名字，再挂一个圆角「我」头像会读成「我 我」。 */
       if (name !== "我") head.insertBefore(av, head.firstChild);
       if (!bot) return;
-      const roleText = oneLine(bot.job || bot.description || "", 18);
+      const roleText = oneLine(plainBotCopy(bot.job || bot.description || ""), 18);
       if (!roleText) return;
       /* 「公众号数据复盘」+「公众号数据复盘师」是同一件事，两段名字并排只会让
          每一行消息头多一块粗体噪音。角色只在真的能补充身份时显示（如 kkk 的头条主编）。 */
@@ -1863,7 +2059,14 @@ const tt = (key, zh) => {
           av.classList.add("v16-letter-avatar");
         }
       }
-      const roleText = oneLine((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : ""), 16);
+      const roleText = oneLine(plainBotCopy((bot && (bot.job || bot.description)) || (name === "Bit Bot" ? labelFor("通用助手", "通用助手", "General assistant") : "")), 16);
+      /* 第 168 轮： Bot 的 job 常常就等于名字（「数据复盘师 · 数据复盘师」），
+         标识行里再写一遍只会变成噪音；和群消息走同一条去重口径。 */
+      if (roleText && (roleText === name || roleText.includes(name) || name.includes(roleText))) {
+        const dup = head.querySelector(".v16-msg-role");
+        if (dup) dup.remove();
+        return;
+      }
       let role = head.querySelector(".v16-msg-role");
       if (!roleText) { if (role) role.remove(); return; }
       if (!role) {
@@ -1880,7 +2083,12 @@ const tt = (key, zh) => {
     if (!iso) return "";
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
-    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    /* 第 108 轮（走查 P2-5）：凌晨 00:00 的旧消息只写「00:00」看着像没取到时间的占位符。
+       不是今天的消息带上月-日（MM-DD HH:MM），今天仍只写时刻。 */
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return hm;
+    return String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + " " + hm;
   };
   const decorateDmTimes = () => {
     document.querySelectorAll("#log .msg.assistant .msg-grok-head").forEach((head) => {
@@ -1979,30 +2187,12 @@ const tt = (key, zh) => {
   send.addEventListener("click", submit);
 })();
 
-/* The welcome card's own answer field is the same input path as the composer:
-   filling it and pressing Enter sends through the real composer, without
-   inventing a second send API. */
+/* H-07：欢迎卡不再有独立回答框（底部输入框是唯一起点），旧回车桥接一并移除。 */
 document.addEventListener("click", (event) => {
   const x = event.target && event.target.closest ? event.target.closest("#welcome-x") : null;
   if (!x) return;
   const card = document.getElementById("welcome-card");
   if (card) card.style.display = "none";
-});
-
-document.addEventListener("keydown", (event) => {
-  const own = event.target;
-  if (!own || own.id !== "welcome-own" || event.key !== "Enter") return;
-  event.preventDefault();
-  const text = String(own.value || "").trim();
-  if (!text) return;
-  const input = document.getElementById("text");
-  const send = document.getElementById("send");
-  if (!input) return;
-  input.value = text;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.focus();
-  if (typeof window.autoGrow === "function") window.autoGrow();
-  if (send && !send.disabled) send.click();
 });
 
 /* While the command centre is open, any real conversation row is an intent to

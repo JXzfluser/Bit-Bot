@@ -1,0 +1,103 @@
+/* 本地插件包：工具清单 + 按工具开关（Sand：hairline 分隔、胶囊开关、只走 token）。 */
+.ca-plugin-tools {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ca-plugin-tools-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-11);
+  color: var(--muted);
+}
+.ca-plugin-tools-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--text);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ca-plugin-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  transition: background .12s ease;
+}
+.ca-plugin-tool.busy { opacity: .6; }
+.ca-plugin-tool-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ca-plugin-tool-name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ca-plugin-tool-desc {
+  font-size: var(--fs-11);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ca-plugin-tool-kind {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-size: var(--fs-11);
+  display: inline-flex;
+  align-items: center;
+}
+.ca-plugin-tool-kind.muted { color: var(--muted); }
+.ca-plugin-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  cursor: pointer;
+  transition: background .12s ease;
+}
+.ca-plugin-switch.on { background: var(--ok, var(--accent)); }
+.ca-plugin-switch:disabled { opacity: .35; cursor: not-allowed; }
+.ca-plugin-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ca-plugin-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: transform .2s var(--ark-ease-spring, ease);
+}
+.ca-plugin-switch.on .ca-plugin-switch-knob { transform: translateX(14px); }
+.ca-plugin-switch:active:not(:disabled) .ca-plugin-switch-knob { transform: scale(.9); }
+.ca-plugin-switch.on:active:not(:disabled) .ca-plugin-switch-knob { transform: translateX(14px) scale(.9); }
+@media (prefers-reduced-motion: reduce) {
+  .ca-plugin-tool, .ca-plugin-switch, .ca-plugin-switch-knob { transition: none; }
+}

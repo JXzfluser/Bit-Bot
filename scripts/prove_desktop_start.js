@@ -77,6 +77,19 @@ function measure(text) {
   return got;
 }
 
+/** 启动并行化（ARCH-02）：inbound 判活不 await 挡在窗口之后的关键路径上。 */
+function measureStartup(mainSrc) {
+  const got = [];
+  const whenAt = mainSrc.indexOf("app.whenReady().then(async () => {");
+  if (whenAt < 0) return ["找不到 app.whenReady 启动回调"];
+  const tail = mainSrc.slice(whenAt);
+  if (/await\s+ensureCnInbound\s*\(/.test(tail)) got.push("启动回调里仍 await ensureCnInbound()（会挡住后续注册）");
+  if (!/app\.on\("activate"/.test(tail)) got.push("缺少 app.on(\"activate\") 注册");
+  if (!/Promise\.resolve\(\)\.then\(\(\) => ensureCnInbound\(\)\)/.test(tail)) got.push("inbound 没有走并行调度");
+  if (!/cn-inbound listening=\$\{inbound\.listening\}/.test(tail)) got.push("判活日志 cn-inbound listening= 丢了");
+  return got;
+}
+
 function httpGet(port, pathname) {
   return new Promise((resolve) => {
     const req = http.get({ host: "127.0.0.1", port, path: pathname, agent: false }, (res) => {
@@ -89,7 +102,7 @@ function httpGet(port, pathname) {
 }
 
 async function main() {
-  console.log("desktop start proof (DS-01..DS-10)");
+  console.log("desktop start proof (DS-01..DS-11)");
 
   const text = fs.readFileSync(SH, "utf8");
 
@@ -179,6 +192,17 @@ console.log(c.find((x) => fs.existsSync(x)) || "");
     const report = fs.readFileSync(path.join(REPO, "docs/design/desktop-target/report.md"), "utf8");
     if (!/8\.87/.test(report)) bad("DS-10 report 没记这次启动与日志修复");
     else ok("DS-10 report §8.87 记录了启动两次的现场与修复");
+  }
+
+  /* ---- 启动并行化：inbound 判活不挡住窗口后的后续注册（ARCH-02）---- */
+  {
+    const mainSrc = fs.readFileSync(path.join(REPO, "hosts", "desktop", "main.js"), "utf8");
+    const problems = measureStartup(mainSrc);
+    if (problems.length) bad("DS-11 启动回调又被 inbound 判活挡住", problems.join(" | "));
+    else ok("DS-11 启动并行化：ensureCnInbound 走并行调度，不再 await 挡住 activate/隧道，判活日志仍在");
+    const oldStyle = 'app.whenReady().then(async () => {\n  createWindow();\n  try { const inbound = await ensureCnInbound(); } catch (err) {}\n  app.on("activate", () => {});\n});\n';
+    if (measureStartup(oldStyle).length) ok("DS-11b 负向对照：启动回调里 await ensureCnInbound 会被判红");
+    else bad("DS-11b 负向对照失效", "旧的 await 写法仍判绿");
   }
 
   console.log("prove_desktop_start: PASS=" + PASS + " FAIL=" + FAIL);

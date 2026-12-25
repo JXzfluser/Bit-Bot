@@ -1,0 +1,14 @@
+/* platform_chrome.css — 第 291 轮：平台相关外壳修正（只动非 macOS 平台，macOS 保持原样）。
+ * Windows / Linux 用系统原生标题栏：没有左上角三颗红绿灯，因此把为 macOS 交通灯预留的
+ * 顶部安全带（#app-rail 38px、#agents .v16-sb-top 32/78px）收回来，让品牌块与搜索行贴顶对齐。
+ * 颜色/尺寸沿用既有 token 与间距档，不新增色值。 */
+html[data-platform="win32"] body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail,
+body.is-win32.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail,
+body.is-linux.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #app-rail {
+  padding: 12px 0 12px !important;
+}
+html[data-platform="win32"] body.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top,
+body.is-win32.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top,
+body.is-linux.grok-ui.ref-surface:not(#ref-scope-x):not(#ref-scope-y) #agents .v16-sb-top {
+  padding: 0 12px 10px !important;
+}

@@ -54,4 +54,34 @@ function revokeInRoster(file, deviceId) {
   return r;
 }
 
-module.exports = { listRoster, revokeInRoster };
+/**
+ * 从花名册移除一台「已吊销」设备记录（已吊销的凭证不再可用，删除记录只是清理列表）。
+ * 未吊销的设备必须先吊销，避免误删仍在用的设备凭证。
+ * @param {string} file
+ * @param {string} deviceId
+ * @returns {{ok:boolean, error?:string, removed?:string}}
+ */
+function removeFromRoster(file, deviceId) {
+  const id = String(deviceId || "").trim();
+  if (!id) return { ok: false, error: "device_id_required" };
+  let store;
+  try {
+    store = deviceKeys.loadDevices(file);
+  } catch (e) {
+    return { ok: false, error: "devices_unreadable", detail: String((e && e.message) || e) };
+  }
+  const list = Array.isArray(store.devices) ? store.devices : [];
+  const idx = list.findIndex((d) => String(d && d.id) === id);
+  if (idx < 0) return { ok: false, error: "device_not_found" };
+  if (!list[idx].revoked_at) return { ok: false, error: "device_not_revoked" };
+  list.splice(idx, 1);
+  store.devices = list;
+  try {
+    deviceKeys.saveDevices(file, store);
+  } catch (e) {
+    return { ok: false, error: "devices_write_failed", detail: String((e && e.message) || e) };
+  }
+  return { ok: true, removed: id };
+}
+
+module.exports = { listRoster, revokeInRoster, removeFromRoster };

@@ -235,19 +235,29 @@ const TRADITIONAL_ONLY = "隊體內線發與頭點銷調戶聯審絕據篩選證
 /* 布局 v15：设置入口在最左域导航栏。它是**域切换**，已经停在 settings 域时
    再点一次不会再开一次面板 —— 所以先回 chat 域再点，才是可重复的真实手顺。 */
 async function openSettingsFromRail(win) {
-  /* v16 把「更多」弹层整条藏了，设置的真入口是常驻 rail 底部那颗齿轮；
-     老壳没有齿轮时照旧走「回 chat 域 → 展开更多 → 点设置项」。 */
-  const viaGear = await win.evaluate(() => {
-    const g = document.getElementById("v16-rail-settings");
-    if (!g || !g.getClientRects().length) return false;
-    g.click();
+  /* 当前 BotArk 单栏壳：设置行常驻侧栏底部（#sidebar-settings-btn，点击走
+     runUserTurn("open settings")）。v16 隐藏轨壳次之；老壳两者都不可见时
+     才回退「回 chat 域 → 展开更多 → 点设置项」。老壳 #rail-more-btn 是隐藏
+     节点，Playwright 普通 click 会等可见超时 ⇒ 兜底分支一律 catch 掉。 */
+  const viaSidebar = await win.evaluate(() => {
+    const b = document.getElementById("sidebar-settings-btn");
+    if (!b || !b.getClientRects().length) return false;
+    b.click();
     return true;
   });
-  if (!viaGear) {
-    await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
-    await win.waitForTimeout(120);
-    if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn');
-    await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
+  if (!viaSidebar) {
+    const viaGear = await win.evaluate(() => {
+      const g = document.getElementById("v16-rail-settings");
+      if (!g || !g.getClientRects().length) return false;
+      g.click();
+      return true;
+    });
+    if (!viaGear) {
+      await win.click('#app-rail .app-rail-item[data-app-domain="chat"]').catch(() => {});
+      await win.waitForTimeout(120);
+      if (await win.locator('#rail-more-popup').isHidden()) await win.click('#rail-more-btn').catch(() => {});
+      await win.evaluate(()=>document.querySelector('#app-rail .app-rail-item[data-app-domain="settings"]')?.click());
+    }
   }
   await win.waitForSelector("#settings-panel", { state: "visible", timeout: 10000 });
 }
@@ -268,35 +278,19 @@ async function applyLanguage(win, lang) {
   }, lang);
 }
 
-async function marketplacePass(win, tag, lang) {
-  /* 这一档自己切语言：en 那一档是单独调的（不进 shellPass 的整套断言）。 */
-  await applyLanguage(win, lang);
-  await win.evaluate(() => { const p = document.getElementById("settings-panel"); if (p) p.style.display = "none"; });
-  /* 先把卡片区清空：市场面板是**异步**刷新的（openMarketplace → refreshMarketplace
-   * → renderMarketplace）。不清空的话，上一轮留下的旧卡片还在 DOM 里 ⇒
-   * waitForSelector 立刻返回 ⇒ 读到的是**上一种语言**的卡片（实测：繁体那一档
-   * 读到的是简体卡片，英文那一档读到的是简体卡片）。清空后再等 ⇒ 读到的必然
-   * 是这一轮新画出来的。 */
-  await win.evaluate(() => { const g = document.getElementById("mk-grid"); if (g) g.innerHTML = ""; });
-  await win.evaluate((s)=>document.querySelector(s)?.click(), '#marketplace-btn');
-  await win.waitForSelector("#mk-grid .ca-card", { timeout: 15000 }).catch(() => {});
-  await win.waitForTimeout(300);
-  const mk = await win.evaluate(() => {
+/* 读取当前市场页签的卡片（结构 [head(icon+title), desc, details?, button]，
+   只取直接子元素 div，不把折叠 details 里的原始 prompt 算进界面文案）。 */
+async function readMarketplace(win) {
+  return await win.evaluate(() => {
     const meta = document.getElementById("mk-meta");
     const grid = document.getElementById("mk-grid");
     const cards = grid ? Array.from(grid.querySelectorAll(".ca-card")) : [];
-    const createLabel = typeof wavegT === "function" ? String(wavegT("mkCreate") || "") : "";
-    const teamLabel = typeof wavegT === "function" ? String(wavegT("mkCreateTeam") || "") : "";
     return {
       meta: meta ? (meta.textContent || "").trim() : "",
-      cardCount: cards.length,
-      createLabel,
-      teamLabel,
+      createLabel: typeof wavegT === "function" ? String(wavegT("mkCreate") || "") : "",
+      teamLabel: typeof wavegT === "function" ? String(wavegT("mkCreateTeam") || "") : "",
+      runLabel: typeof wavegT === "function" ? String(wavegT("runbookRunBtn") || "") : "",
       cards: cards.map((c) => {
-        /* 卡片的结构是 [head(icon+title), desc, details?, button]。
-           取**直接子元素**里的那两个 div，别用 card.textContent —— 那会把
-           折叠着的 <details> 里的原始 prompt 也算进来（那是 Host 目录里的
-           原文，不是界面文案），判据就会变成「prompt 有没有汉化」。 */
         const kids = Array.from(c.children).filter((el) => el.tagName === "DIV");
         const head = kids[0];
         const desc = kids[1];
@@ -304,7 +298,7 @@ async function marketplacePass(win, tag, lang) {
         const btn = c.querySelector("button");
         const sum = c.querySelector("details summary");
         return {
-          id: c.dataset.templateId || "",
+          id: c.dataset.templateId || c.dataset.runbook || "",
           title: titleEl ? (titleEl.textContent || "").trim() : "",
           desc: desc ? (desc.textContent || "").trim() : "",
           summary: sum ? (sum.textContent || "").trim() : "",
@@ -313,13 +307,10 @@ async function marketplacePass(win, tag, lang) {
       }),
     };
   });
-  if (/×|bot-templates|\.json|data\/desktop/.test(mk.meta)) bad(`${tag} S-MK debug line leaked`, mk.meta);
-  else ok(`${tag} S-MK: no "templates × N · path" debug line (meta="${mk.meta}")`);
-  if (mk.cardCount === 0) {
-    skip(`${tag} S-MK cards localized — Host catalog empty in this env`, "");
-    return;
-  }
-  /* ① 卡片文案按当前语言：英文界面一个字都不许有汉字；简/繁各自不许出现对方的专用字。 */
+}
+
+/* 模板卡文案语言检查：en 不许有汉字；zh-TW 不许混简体专用字；zh-CN 不许混繁体专用字。 */
+function checkCardsLocalized(mk, tag, lang, group) {
   const allText = mk.cards.map((c) => c.title + " " + c.desc + " " + c.summary + " " + c.btn).join(" ");
   const cjkHits = allText.match(/[\u4e00-\u9fff]/g) || [];
   const badChars = [];
@@ -331,62 +322,111 @@ async function marketplacePass(win, tag, lang) {
     for (const ch of allText) if (TRADITIONAL_ONLY.includes(ch)) badChars.push(ch);
   }
   badChars.length === 0
-    ? ok(`${tag} S-MK: ${mk.cardCount} template cards read in ${lang}（没有混进别的语言的字）`)
-    : bad(`${tag} S-MK cards not localized (${lang})`, JSON.stringify([...new Set(badChars)].slice(0, 12)));
-  /* ② 按钮文案必须来自字典（不许写死中文）。 */
-  const btnBad = mk.cards.filter((c) => {
-    const want = c.btn === mk.teamLabel ? mk.teamLabel : mk.createLabel;
-    return c.btn && c.btn !== want;
-  });
-  btnBad.length === 0
-    ? ok(`${tag} S-MK: every card button comes from the dictionary (创建/一键成队 localized)`)
-    : bad(`${tag} S-MK button label not localized`, JSON.stringify(btnBad.map((c) => [c.id, c.btn])));
-  /* ③ 「创建」预填建 Bot 表单：点**单 Bot 模板**那张卡（不是第一张团队卡），
-   *    表单必须真的显示出来、并且三个字段都填好了。 */
-  const prefill = await win.evaluate(() => {
-    const createLabel = typeof wavegT === "function" ? String(wavegT("mkCreate") || "") : "";
-    const cards = Array.from(document.querySelectorAll("#mk-grid .ca-card"));
-    const card = cards.find((c) => {
-      const b = c.querySelector("button");
-      return b && createLabel && (b.textContent || "").trim() === createLabel;
-    });
-    if (!card) return { err: "no 单 Bot 模板卡（按钮=" + createLabel + "）" };
-    const btn = card.querySelector("button");
-    btn.click();
-    const n = document.getElementById("bc-name"), j = document.getElementById("bc-job"), d = document.getElementById("bc-desc");
-    /* 真身是 #bot-edit-modal（**不是** #bf-modal —— 那个 id 产品里不存在）。 */
-    const modal = document.getElementById("bot-edit-modal");
-    const market = document.getElementById("marketplace-modal");
-    const count = document.getElementById("bc-desc-count");
-    const avatar = document.getElementById("bf-avatar-preview");
-    return {
-      tplId: card.dataset.templateId || "",
-      name: n ? n.value : "", job: j ? j.value : "", desc: d ? d.value : "",
-      formVisible: !!modal && getComputedStyle(modal).display !== "none",
-      marketClosed: !market || getComputedStyle(market).display === "none",
-      descCount: count ? (count.textContent || "").trim() : "",
-      descLen: d ? d.value.length : 0,
-      avatar: avatar ? (avatar.textContent || "").trim() : "",
-    };
-  });
-  if (prefill.err) {
-    bad(`${tag} S-MK create prefill — 找不到「创建」那张单 Bot 卡`, prefill.err);
+    ? ok(`${tag} S-MK: ${mk.cards.length} ${group} cards read in ${lang}（没有混进别的语言的字）`)
+    : bad(`${tag} S-MK ${group} cards not localized (${lang})`, JSON.stringify([...new Set(badChars)].slice(0, 12)));
+}
+
+async function marketplacePass(win, tag, lang) {
+  /* 这一档自己切语言：en 那一档是单独调的（不进 shellPass 的整套断言）。 */
+  await applyLanguage(win, lang);
+  await win.evaluate(() => { const p = document.getElementById("settings-panel"); if (p) p.style.display = "none"; });
+  /* 先把卡片区清空：市场面板是异步刷新的（openMarketplace → refreshMarketplace →
+   * renderMarketplace）。不清空的话 waitForSelector 立刻返回 ⇒ 读到上一轮旧卡片。 */
+  await win.evaluate(() => { const g = document.getElementById("mk-grid"); if (g) g.innerHTML = ""; });
+  await win.evaluate((s)=>document.querySelector(s)?.click(), '#marketplace-btn');
+  await win.waitForSelector("#mk-grid .ca-card", { timeout: 15000 }).catch(() => {});
+  await win.waitForTimeout(300);
+
+  const meta = await win.evaluate(() => (document.getElementById("mk-meta") || {}).textContent || "");
+  if (/×|bot-templates|\.json|data\/desktop/.test(meta)) bad(`${tag} S-MK debug line leaked`, meta);
+  else ok(`${tag} S-MK: no "templates × N · path" debug line (meta="${meta}")`);
+
+  const switchTab = async (tab) => {
+    await win.evaluate((t) => { const b = document.querySelector(`.mk-tab[data-mk-tab="${t}"]`); b && b.click(); }, tab);
+    await win.waitForTimeout(300);
+    return readMarketplace(win);
+  };
+
+  /* ① Bot 模板（agents 页签）：单 Bot 卡，按钮 mkCreate，文案走 TPL_COPY 三语。 */
+  const agents = await switchTab("agents");
+  if (agents.cards.length === 0) {
+    skip(`${tag} S-MK Bot 模板卡为空 — Host catalog empty in this env`, "");
   } else {
-    const prefilled = !!(prefill.name || prefill.desc);
-    prefilled && prefill.formVisible
-      ? ok(`${tag} S-MK: 「创建」prefills the Bot form (name="${prefill.name}")`)
-      : bad(`${tag} S-MK create did not prefill`, JSON.stringify(prefill));
-    prefill.formVisible && prefill.marketClosed
-      ? ok(`${tag} S-MK: 建 Bot 表单真的显示了，市场面板同时收起来`)
-      : bad(`${tag} S-MK form not shown / marketplace not closed`, JSON.stringify(prefill));
-    /* 表单说的要跟自己显示的对得上：描述字数与描述长度、头像首字母与名字。 */
-    const counterOk = /^\s*\d+/.test(prefill.descCount) && parseInt(prefill.descCount, 10) === prefill.descLen;
-    const avatarOk = !prefill.name || prefill.avatar === prefill.name.trim().slice(0, 1).toUpperCase();
-    counterOk && avatarOk
-      ? ok(`${tag} S-MK: 预填后表单自洽（描述 "${prefill.descCount}"、头像 "${prefill.avatar}"）`)
-      : bad(`${tag} S-MK prefilled form is inconsistent with itself`,
-        JSON.stringify({ descCount: prefill.descCount, descLen: prefill.descLen, avatar: prefill.avatar, name: prefill.name }));
+    checkCardsLocalized(agents, tag, lang, "Bot 模板");
+    const badBtn = agents.cards.filter((c) => c.btn !== agents.createLabel);
+    badBtn.length === 0
+      ? ok(`${tag} S-MK: Bot 模板卡按钮都来自字典（创建 localized）`)
+      : bad(`${tag} S-MK Bot 模板按钮未本地化`, JSON.stringify(badBtn.map((c) => [c.id, c.btn])));
+    /* 「创建」预填建 Bot 表单：点单 Bot 模板卡，表单必须真的显示且三字段填好。 */
+    const prefill = await win.evaluate((createLabel) => {
+      const cards = Array.from(document.querySelectorAll("#mk-grid .ca-card"));
+      const card = cards.find((c) => {
+        const b = c.querySelector("button");
+        return b && createLabel && (b.textContent || "").trim() === createLabel;
+      });
+      if (!card) return { err: "no 单 Bot 模板卡（按钮=" + createLabel + "）" };
+      const btn = card.querySelector("button");
+      btn.click();
+      const n = document.getElementById("bc-name"), j = document.getElementById("bc-job"), d = document.getElementById("bc-desc");
+      /* 真身是 #bot-edit-modal（**不是** #bf-modal —— 那个 id 产品里不存在）。 */
+      const modal = document.getElementById("bot-edit-modal");
+      const market = document.getElementById("marketplace-modal");
+      const count = document.getElementById("bc-desc-count");
+      const avatar = document.getElementById("bf-avatar-preview");
+      return {
+        tplId: card.dataset.templateId || "",
+        name: n ? n.value : "", job: j ? j.value : "", desc: d ? d.value : "",
+        formVisible: !!modal && getComputedStyle(modal).display !== "none",
+        marketClosed: !market || getComputedStyle(market).display === "none",
+        descCount: count ? (count.textContent || "").trim() : "",
+        descLen: d ? d.value.length : 0,
+        avatar: avatar ? (avatar.textContent || "").trim() : "",
+      };
+    }, agents.createLabel);
+    if (prefill.err) {
+      bad(`${tag} S-MK create prefill — 找不到「创建」那张单 Bot 卡`, prefill.err);
+    } else {
+      const prefilled = !!(prefill.name || prefill.desc);
+      prefilled && prefill.formVisible
+        ? ok(`${tag} S-MK: 「创建」prefills the Bot form (name="${prefill.name}")`)
+        : bad(`${tag} S-MK create did not prefill`, JSON.stringify(prefill));
+      prefill.formVisible && prefill.marketClosed
+        ? ok(`${tag} S-MK: 建 Bot 表单真的显示了，市场面板同时收起来`)
+        : bad(`${tag} S-MK form not shown / marketplace not closed`, JSON.stringify(prefill));
+      /* 表单说的要跟自己显示的对得上：描述字数与描述长度、头像首字母与名字。 */
+      const counterOk = /^\s*\d+/.test(prefill.descCount) && parseInt(prefill.descCount, 10) === prefill.descLen;
+      const avatarOk = !prefill.name || prefill.avatar === prefill.name.trim().slice(0, 1).toUpperCase();
+      counterOk && avatarOk
+        ? ok(`${tag} S-MK: 预填后表单自洽（描述 "${prefill.descCount}"、头像 "${prefill.avatar}"）`)
+        : bad(`${tag} S-MK prefilled form is inconsistent with itself`,
+          JSON.stringify({ descCount: prefill.descCount, descLen: prefill.descLen, avatar: prefill.avatar, name: prefill.name }));
+    }
   }
+
+  /* ② 团队模板（teams 页签）：按钮 mkCreateTeam，文案走 TPL_COPY 三语。 */
+  const teams = await switchTab("teams");
+  if (teams.cards.length === 0) {
+    skip(`${tag} S-MK 团队模板卡为空 — Host catalog empty in this env`, "");
+  } else {
+    checkCardsLocalized(teams, tag, lang, "团队模板");
+    const badBtn = teams.cards.filter((c) => c.btn !== teams.teamLabel);
+    badBtn.length === 0
+      ? ok(`${tag} S-MK: 团队模板卡按钮都来自字典（一键成队 localized）`)
+      : bad(`${tag} S-MK 团队模板按钮未本地化`, JSON.stringify(badBtn.map((c) => [c.id, c.btn])));
+  }
+
+  /* ③ 一键流程（runbooks 页签）：场景包，按钮 runbookRunBtn；标题/摘要来自
+   * runbooks.json 数据目录，目录数据本地化另立 backlog，这里只钉按钮走词典。 */
+  const runbooks = await switchTab("runbooks");
+  if (runbooks.cards.length === 0) {
+    skip(`${tag} S-MK 一键流程卡为空 — runbook catalog empty in this env`, "");
+  } else {
+    const badBtn = runbooks.cards.filter((c) => c.btn !== runbooks.runLabel);
+    badBtn.length === 0
+      ? ok(`${tag} S-MK: 一键流程卡按钮都来自字典（一键开跑 localized）`)
+      : bad(`${tag} S-MK 一键流程按钮未本地化`, JSON.stringify(badBtn.map((c) => [c.id, c.btn])));
+  }
+
   await win.evaluate(() => { if (typeof closeBotForm === "function") closeBotForm(); const m = document.getElementById("marketplace-modal"); if (m) m.style.display = "none"; });
 }
 
@@ -427,13 +467,12 @@ async function shellPass(win, vp, lang) {
     const panel = document.getElementById("secrets-panel");
     return {
       visible: !!panel && getComputedStyle(panel).display !== "none",
-      key: !!document.getElementById("sec-llm-key"),
-      model: !!document.getElementById("sec-llm-model"),
-      base: !!document.getElementById("sec-llm-base"),
+      pointer: !!document.getElementById("sec-model-open"),
+      oldModelForm: !!document.getElementById("sec-llm-key"),
     };
   });
-  (credOpen.visible && credOpen.key && credOpen.model && credOpen.base)
-    ? ok(`${tag} S-MODEL: Settings → 凭证 exposes key / base URL / model id`)
+  (credOpen.visible && credOpen.pointer && !credOpen.oldModelForm)
+    ? ok(`${tag} S-MODEL: Settings → 凭证 points to Model Center (single source, no duplicate model form)`)
     : bad(`${tag} S-MODEL credentials panel`, JSON.stringify(credOpen));
   await win.keyboard.press("Escape");
   await win.waitForTimeout(180);

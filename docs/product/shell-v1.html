@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BitBot · 今天</title>
+<style>
+  :root{
+    --paper:#faf8f3; --card:#ffffff; --ink:#1b1a17; --ink2:#4a4842; --muted:#8b877c;
+    --line:#e7e2d6; --green:#1c7a52; --green-bg:#eaf4ee; --amber:#a9700f; --amber-bg:#fdf3e2;
+    --red:#b23a2c; --red-bg:#fbeeec; --accent:#d94f2b;
+    --sans:-apple-system,"SF Pro SC","PingFang SC","Helvetica Neue",sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+       width:1440px;height:980px;overflow:hidden;display:flex;font-size:14px}
+
+  /* ── 左栏 ───────────────────────────── */
+  .rail{width:228px;flex:none;padding:26px 18px;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:9px;padding:2px 8px 26px}
+  .mark{width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff;display:grid;place-items:center;
+        font-size:13px;font-weight:600;letter-spacing:-.5px}
+  .brand b{font-size:15px;letter-spacing:.2px;font-weight:600}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--ink2);
+         text-decoration:none;font-size:13.5px}
+  .nav a.on{background:#efece2;color:var(--ink);font-weight:600}
+  .nav a .n{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .nav a.on .n{color:var(--ink)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex:none}
+  .dot.g{background:var(--green)} .dot.a{background:var(--amber)} .dot.r{background:var(--red)}
+  .rail-foot{margin-top:auto;padding:12px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.7}
+  .rail-foot b{display:block;color:var(--ink2);font-size:12px;font-weight:500}
+
+  /* ── 主区 ───────────────────────────── */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .top{height:60px;flex:none;display:flex;align-items:center;gap:14px;padding:0 32px;border-bottom:1px solid var(--line)}
+  .top h1{font-size:15px;font-weight:600;letter-spacing:.3px}
+  .top .sub{font-size:12.5px;color:var(--muted)}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .pill{padding:4px 9px;border-radius:99px;background:#efece2;color:var(--ink2);font-family:var(--mono);font-size:11px}
+
+  .body{flex:1;display:flex;min-height:0}
+  .col{flex:1;padding:24px 32px 24px;overflow:hidden}
+  .side{width:332px;flex:none;border-left:1px solid var(--line);padding:26px 26px 32px}
+
+  .lead{font-size:21px;font-weight:600;letter-spacing:-.2px;line-height:1.45}
+  .lead em{font-style:normal;color:var(--accent)}
+  .lead-sub{margin-top:7px;font-size:13px;color:var(--muted);line-height:1.6}
+
+  .sec{margin-top:22px}
+  .sec-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .sec-h b{font-size:12px;font-weight:600;letter-spacing:1.2px;color:var(--muted)}
+  .sec-h .cnt{font-family:var(--mono);font-size:11px;color:var(--muted);padding:1px 6px;border:1px solid var(--line);border-radius:5px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card+.card{margin-top:10px}
+
+  /* 待判断卡 */
+  .judge{display:flex;gap:16px;align-items:center}
+  .thumb{width:66px;height:106px;flex:none;border-radius:7px;border:1px solid var(--line);overflow:hidden;background:#efece2}
+  .thumb img{width:100%;height:100%;object-fit:cover;object-position:top}
+  .judge .t{font-size:15.5px;font-weight:600;line-height:1.45;letter-spacing:-.1px}
+  .judge .m{margin-top:6px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .judge .why{margin-top:9px;font-size:12.5px;color:var(--ink2);line-height:1.6}
+  .judge .why s{text-decoration:none;color:var(--green);font-weight:600}
+  .btn{margin-top:12px;display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;
+       border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500}
+  .btn.ghost{background:#fff;color:var(--ink2);border:1px solid var(--line);margin-left:8px}
+
+  /* 运行中行 */
+  .run{display:flex;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+  .run:first-of-type{border-top:0;padding-top:2px}
+  .run .who{width:74px;flex:none;font-size:12.5px;color:var(--ink2);font-weight:500;padding-top:1px}
+  .run .what{flex:1;font-size:12.5px;color:var(--ink2);line-height:1.6}
+  .run .what span{color:var(--muted)}
+  .run .st{flex:none;font-size:11px;font-family:var(--mono);padding:2px 7px;border-radius:5px;margin-top:1px}
+  .st.ok{background:var(--green-bg);color:var(--green)}
+  .st.go{background:var(--amber-bg);color:var(--amber)}
+  .st.bad{background:var(--red-bg);color:var(--red)}
+
+  /* 卡住 */
+  .block-card{border-color:#edd9d4;background:linear-gradient(0deg,#fdf6f4,#fff)}
+  .block-card .hd{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--red)}
+  .block-card p{margin-top:7px;font-size:12.5px;color:var(--ink2);line-height:1.65}
+  .block-card p b{color:var(--ink)}
+
+  /* —— 右栏 —— */
+  .kpi{font-size:40px;font-weight:600;letter-spacing:-1.5px;line-height:1}
+  .kpi small{font-size:15px;color:var(--muted);font-weight:500;letter-spacing:0;margin-left:3px}
+  .kpi-l{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.6}
+  .bars{display:flex;gap:4px;margin-top:14px}
+  .bars i{height:5px;flex:1;border-radius:2px;background:#e7e2d6}
+  .bars i.on{background:var(--ink)}
+  .lead-line{height:1px;background:var(--line);margin:22px 0}
+  .mini{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--ink2);padding:6px 0}
+  .mini b{font-family:var(--mono);font-size:13px;color:var(--ink)}
+  .mini b.warn{color:var(--amber)}
+  .note{margin-top:6px;font-size:11.5px;color:var(--muted);line-height:1.65}
+  .quote{margin-top:20px;padding:12px 14px;border-left:2px solid var(--accent);background:#fff;border-radius:0 8px 8px 0;
+         font-size:12.5px;color:var(--ink2);line-height:1.7}
+  .foot{margin-top:auto;padding-top:14px;font-size:11px;color:#a8a49a;font-family:var(--mono)}
+  .side-inner{height:100%;display:flex;flex-direction:column}
+</style>
+</head>
+<body>
+  <nav class="rail">
+    <div class="brand"><div class="mark">B</div><b>BitBot</b></div>
+    <div class="nav">
+      <a class="on" href="#"><i class="dot r"></i>今天<span class="n">2</span></a>
+      <a href="#"><i class="dot g"></i>稿件<span class="n">13</span></a>
+      <a href="#"><i class="dot"></i>数据<span class="n">0</span></a>
+      <a href="#"><i class="dot"></i>规矩</a>
+    </div>
+    <div class="rail-foot">
+      <b>内容团队 · 6 + 1</b>
+      情报 · 选题 · 主笔 · 事实<br>排版 · 出箱 · 你
+    </div>
+  </nav>
+
+  <div class="main">
+    <header class="top">
+      <h1>今天</h1>
+      <span class="sub">12 月 13 日 · 周六</span>
+      <div class="right">
+        <span class="pill">wx5ace21…741f</span>
+        <span>未认证订阅号</span>
+      </div>
+    </header>
+
+    <div class="body">
+      <div class="col">
+        <div class="lead">今天需要你点头的，只有 <em>2 件</em>。</div>
+        <div class="lead-sub">其余五步机器已经跑完，跑不完的会停下来找你，不会假装完成。</div>
+
+        <div class="sec">
+          <div class="sec-h"><b>等你判断</b><span class="cnt">2</span></div>
+
+          <div class="card judge">
+            <div class="thumb"><img src="card-thumb.png" alt=""></div>
+            <div style="min-width:0">
+              <div class="t">一篇稿只让我做 2 次判断：六步走到待发</div>
+              <div class="m">配图 1 张 · 正文 182 字 · 审稿 0 blocker</div>
+              <div class="why">这一篇是<s>图卡体</s>：一张 1080×1760 结构图唱歌，文字只做引导。已在你草稿箱，标题可复制搜索。</div>
+              <div class="btn">去后台发表 →</div><span class="btn ghost">先看图</span>
+            </div>
+          </div>
+
+          <div class="card judge">
+            <div style="width:66px;height:106px;flex:none;border-radius:7px;border:1px dashed #d6d0c1;display:grid;place-items:center;
+                        color:#b5b0a3;font-size:10.5px;text-align:center;line-height:1.4">待<br>出图</div>
+            <div style="min-width:0">
+              <div class="t">草稿箱堆了 9 篇，5 篇是裸稿</div>
+              <div class="m">选题：有证据 · 3 条来源</div>
+              <div class="why">这条选题过了证据闸（3 个可核对的来源），但还没出图。<s>要不要现在出？</s></div>
+              <div class="btn">批准出图</div><span class="btn ghost">驳回</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-h"><b>机器在跑</b><span class="cnt">3</span></div>
+          <div class="card" style="padding:14px 18px">
+            <div class="run">
+              <div class="who"><i class="dot a"></i> 出图</div>
+              <div class="what">正在渲染 <span>arch-01</span> · 1080×1760 · 第 2 遍</div>
+              <div class="st go">2 秒前</div>
+            </div>
+            <div class="run">
+              <div class="who"><i class="dot g"></i> 审稿</div>
+              <div class="what">8 篇已过闸 <span>· 2 篇标题弱，已排队改</span></div>
+              <div class="st ok">通过</div>
+            </div>
+            <div class="run">
+              <div class="who"><i class="dot g"></i> 情报</div>
+              <div class="what">读完 <span>本机 · 无历史阅读数据</span>；改用草稿箱 + 证据库</div>
+              <div class="st ok">完成</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-h"><b>卡住的</b><span class="cnt">2</span></div>
+          <div class="card block-card">
+            <div class="hd"><i class="dot r"></i> 读不到阅读数据</div>
+            <p>账号<b>未认证</b>，后台接口一律 48001，不是代码问题。补数据只要一步：后台 → 内容分析 → 图文分析 → <b>导出 Excel</b> 丢给我。</p>
+            <div class="hd" style="margin-top:12px;padding-top:12px;border-top:1px solid #f0ddd8"><i class="dot r"></i> 5 篇裸稿没有图</div>
+            <p>发出去就不是一个号的样子。要么补图，要么<b>先从草稿箱撤掉</b>——留着只会让「待发」变成一个说谎的数字。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="side-inner">
+          <div class="kpi">0<small>/ 3 篇</small></div>
+          <div class="kpi-l">本周推进到「待发」<br>北极星：Bot 自主推进、人只审批</div>
+          <div class="bars"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+
+          <div class="lead-line"></div>
+
+          <div class="mini"><span>已进草稿箱</span><b>10</b></div>
+          <div class="mini"><span>配齐图</span><b>5</b></div>
+          <div class="mini"><span>裸稿</span><b class="warn">5</b></div>
+          <div class="mini"><span>标题待改</span><b class="warn">2</b></div>
+          <div class="mini"><span>已发表</span><b>0</b></div>
+
+          <div class="quote">「不是 AI 帮我写，是每一步都真的返回了结果。卡住就停，不留半个状态。」</div>
+
+          <div class="foot">last sync 04:15 · 2 个判断 / 篇</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

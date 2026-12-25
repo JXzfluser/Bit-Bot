@@ -27,6 +27,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { createDeviceStore } = require("./runtime_devices");
 const { createGoalStore } = require("./goal_store");
+const { spawn, spawnSync } = require("child_process");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DATA_ROOT = process.env.BITBOT_DATA_ROOT
@@ -126,6 +127,7 @@ const { createDeviceStore } = require("./runtime_devices");
   const botAbilities = require("./bot_abilities");
   const { computePrivacyStatus } = require("./privacy_status");
   const pluginManifest = require("./plugin_manifest");
+  const assistantPack = require("./assistant_pack");
   const taskDag = require("./task_dag");
   const agentState = require("./agent_state");
   const agentWorkspace = require("./agent_workspace");
@@ -319,6 +321,164 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 需求通道（issue）—— 只把 scripts/issue_loop.js 已经做过的事包成方法，
+     不在这里重写「怎么读 GitHub」：一份实现，桌面卡片/网页/CLI 看到的是同一份事实。 */
+  const REPO_ROOT = path.resolve(__dirname, "..", "..");
+  /* 测试缝：门禁要能用一个「故意很慢」的假 CLI 来验证服务端不被阻塞，
+     真路径始终是仓库里的 scripts/issue_loop.js。 */
+  const ISSUE_LOOP = process.env.BITBOT_ISSUE_LOOP || path.join(REPO_ROOT, "scripts", "issue_loop.js");
+  /* 这里是 async spawn，不是 spawnSync —— 服务端是单线程：
+     spawnSync 跑多久，整台运行时（别的卡的状态、SSE、healthz、任何 RPC）就停多久。
+     建单/关单这些动作本来就要几秒到几十秒，同步等于把界面冻在那儿。 */
+  const runIssueCli = (argv, ms) => {
+    return new Promise((resolve) => {
+      let out = "";
+      let err = "";
+      let done = false;
+      const finish = (code) => {
+        if (done) return;
+        done = true;
+        resolve({ code, out: out.trim(), err: err.trim() });
+      };
+      const child = spawn(process.execPath, [ISSUE_LOOP].concat(argv), {
+        cwd: REPO_ROOT,
+        env: cleanEnv(),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const timer = setTimeout(() => {
+        try { child.kill("SIGKILL"); } catch (e) { /* 已经退了 */ }
+        err = err || ("timeout after " + (ms || 120000) + "ms");
+        finish(1);
+      }, ms || 120000);
+      child.stdout.on("data", (d) => { out += d; });
+      child.stderr.on("data", (d) => { err += d; });
+      child.on("error", (e) => { clearTimeout(timer); err = String((e && e.message) || e); finish(1); });
+      child.on("close", (code) => { clearTimeout(timer); finish(code === null ? 1 : code); });
+    });
+  };
+
+  methods.set("issue.list", {
+    write: false,
+    run: async () => {
+      const r = await runIssueCli(["list", "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_list_failed", issues: [] };
+      try {
+        const data = JSON.parse(r.out || "{}");
+        return { ok: true, issues: Array.isArray(data.issues) ? data.issues : [] };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issues: [] };
+      }
+    },
+  });
+
+  methods.set("issue.get", {
+    write: false,
+    run: async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCli(["view", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_view_failed", issue: null };
+      try {
+        return { ok: true, issue: JSON.parse(r.out || "{}") };
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), issue: null };
+      }
+    },
+  });
+
+  methods.set("issue.open", {
+    write: true,
+    run: write(async (title, body) => {
+      const t = String(title || "").trim().slice(0, 120);
+      const b = String(body || "").trim().slice(0, 8000);
+      if (!t) return { ok: false, error: "title_required" };
+      if (b.length < 12) return { ok: false, error: "body_too_thin" };
+      const r = await runIssueCli(["open", "--title", t, "--body", b]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_open_failed" };
+      const m = /\/issues\/(\d+)\s*$/.exec(r.out) || /\/issues\/(\d+)/.exec(r.out);
+      const url = (r.out.split("\n").filter((x) => x.indexOf("/issues/") !== -1).pop() || "").trim();
+      return { ok: true, number: m ? Number(m[1]) : 0, url };
+    }),
+  });
+
+  /* 界面里的闭环动作：开工（认领 + 落施工单）、关单（现跑门禁取证）、巡检一次。
+     共同点：都是 spawn `scripts/issue_loop.js` —— 服务端不自己拼 GitHub 调用，
+     也不在这里重写「怎么判证据」。关单慢（要现跑全量门禁），超时给足。 */
+  /* 子进程环境要干净：runtime 自己带 BITBOT_RUNTIME_PORT / BITBOT_DATA_ROOT，
+     原样透传会让 `gate --all` 里那些「起一个自己的 runtime」的门禁撞在同一个
+     端口/数据根上，凭空红 3~4 组（60 轮实测：界面点关单 61/64，shell 里 64/64）。
+     只剥 BITBOT_ 前缀；MOON_HOME / PATH / HOME 照旧继承。 */
+  const cleanEnv = () => {
+    const out = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (!/^BITBOT_/.test(k)) out[k] = v;
+    }
+    return out;
+  };
+
+  const runIssueCliLong = (argv, ms) => runIssueCli(argv, ms || 300000);
+
+  methods.set("issue.claim", {
+    write: true,
+    run: write(async (n, round) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCliLong(["drain", "--apply", "--issue", String(num), "--round", String(round || "ui")], 180000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_claim_failed" };
+      return { ok: true, out: r.out };
+    }),
+  });
+
+  methods.set("issue.close", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      /* 现跑门禁取证：本机全量门禁约 35s，加三项必查留足 15 分钟。 */
+      const r = await runIssueCliLong(["close", String(num), "--auto-evidence"], 900000);
+      if (r.code === 2) {
+        /* CLI 已经把「哪条没过」写成 `拒绝关单：gate_red:prove_x, eval_missing:...`。
+           把它结构化成 codes 带回去 —— 界面就能点名，而不是只说「没过」再让人翻日志。 */
+        const line = (/(?:拒绝关单|证据没过)：([^\n]+)/.exec(r.out) || [])[1] || "";
+        const codes = line.split(",").map((x) => x.trim()).filter(Boolean);
+        return { ok: false, error: "evidence_rejected", codes, out: r.out };
+      }
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_close_failed", out: r.out };
+      return { ok: true, out: r.out };
+    }),
+  });
+
+  methods.set("issue.nudge", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCli(["nudge", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_nudge_failed" };
+      return { ok: true, number: num };
+    }),
+  });
+
+  methods.set("issue.cancel", {
+    write: true,
+    run: write(async (n) => {
+      const num = Number(n);
+      if (!num) return { ok: false, error: "issue_number_required" };
+      const r = await runIssueCli(["cancel", String(num), "--json"]);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_cancel_failed" };
+      return { ok: true, number: num };
+    }),
+  });
+
+  methods.set("issue.patrol", {
+    write: true,
+    run: write(async (round) => {
+      const r = await runIssueCliLong(["drain", "--apply", "--round", String(round || "ui")], 300000);
+      if (r.code !== 0) return { ok: false, error: r.err || r.out || "issue_patrol_failed" };
+      return { ok: true, out: r.out };
+    }),
+  });
+
   methods.set("settings.get", {
     write: false,
     run: async () => {
@@ -443,6 +603,17 @@ const { createDeviceStore } = require("./runtime_devices");
         });
         /* 落库：桌面那条 IPC 在 runTurn 之后做同一件事。服务端不做的话，
            回合答得再好，下一次读历史也是空的 —— 这正是"服务会忘事"的形态。 */
+        /* 但探活回合不许进历史：IPC 那条路径早就有 skipSession 保护，服务端漏了，
+           于是每次起 App 的 `ListMachines` 都写进 sessions.json（真机量到 60 条里 40 条），
+           侧栏和对话区被英文回执占满。两条路径必须同一口径。 */
+        const skipStore =
+          Boolean(p.skipSession) ||
+          /^listmachines$/i.test(String(body || "").trim()) ||
+          /^list machines$/i.test(String(body || "").trim());
+        if (skipStore) {
+          result.stored_ids = null;
+          return Object.assign({ turn_id: turnId, queued_ms: queuedMs, skipped_store: true }, result);
+        }
         try {
           const { storeRowsFromResult } = require("./transcript_rules");
           const { rows, withheld } = storeRowsFromResult(body, result);
@@ -539,8 +710,8 @@ const { createDeviceStore } = require("./runtime_devices");
 
   methods.set("sessions.create", {
     write: true,
-    run: write(async (title) => {
-      const r = sessions.create(String(title || "").trim() || "新对话");
+    run: write(async (title, opts) => {
+      const r = sessions.create(String(title || "").trim() || "新对话", opts || null);
       hub.broadcast("sessions-changed", { created: r && r.session ? r.session.id : "" });
       return r;
     }),
@@ -845,6 +1016,48 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  methods.set("llm.quota", {
+    write: false,
+    run: async () => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.listLlmCatalog !== "function") {
+        return { ok: false, items: [], error: "runtime_unavailable" };
+      }
+      const cat = ffi.listLlmCatalog();
+      const llmQuota = require("./llm_quota");
+      return await llmQuota.listQuota(cat.providers || [], cat.active || {});
+    },
+  });
+
+  methods.set("llm.router", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.listLlmCatalog !== "function") {
+        return { ok: false, error: "runtime_unavailable", routing: require("./llm_router").emptyRouting(), pool: [], profiles: {} };
+      }
+      const router = require("./llm_router");
+      const cat = ffi.listLlmCatalog();
+      let routing = router.loadRouting(DATA_ROOT);
+      if (payload && payload.action) {
+        routing = router.saveRouting(DATA_ROOT, router.mutateRouting(routing, payload.action));
+      }
+      const pool = router.poolFromCatalog(cat);
+      const profiles = {};
+      for (const p of router.PROFILE_IDS) profiles[p] = router.planChain(routing, pool, { profile: p });
+      return { ok: true, routing, pool, profiles, active: cat.active || {} };
+    },
+  });
+
+  /* 第 220 轮：本机账号 / 本机模型授权接入（Magpie 式）——只读桌面本机应用的登录态与本机服务，
+     服务端不持有这些凭据；如实回空清单 + residual，不假装有。 */
+  methods.set("llm.localSources", {
+    write: true,
+    run: async () => ({ ok: false, sources: [], residual: "desktop_local_sources_only", error: "desktop_local_sources_only" }),
+  });
+
+  require("./cockpit_methods").register(methods, DATA_ROOT); require("./wechat_remote_methods").register(methods, DATA_ROOT); require("./loop_methods").register(methods, DATA_ROOT);
+
   methods.set("cn.status", {
     write: false,
     run: async () => {
@@ -913,9 +1126,22 @@ const { createDeviceStore } = require("./runtime_devices");
         if (op === "enable") return pluginManifest.setEnabled(dataRoot, p.id, true);
         if (op === "disable") return pluginManifest.setEnabled(dataRoot, p.id, false);
         if (op === "uninstall") return pluginManifest.uninstallPlugin(dataRoot, p.id);
+        if (op === "audit") return pluginManifest.readAudit(dataRoot, Number(p.limit) || 20);
         return { ok: false, error: "unknown_plugin_op", op };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 助理包 v1（第 126 轮）：只读合并视图（内置 + 用户装的包），权限已翻成白话。 */
+  methods.set("assistant.packs", {
+    write: false,
+    run: async () => {
+      try {
+        return assistantPack.listPacks(dataRoot);
+      } catch (err) {
+        return { ok: false, packs: [], error: String((err && err.message) || err) };
       }
     },
   });
@@ -1372,7 +1598,7 @@ const { createDeviceStore } = require("./runtime_devices");
             BITBOT_WX_MP_API_BASE: cfg.api_base,
           }),
         });
-        const caps = await mp.capabilities();
+        const caps = await mp.capabilities({ probe: true });
         return { ok: true, dry_run: cfg.dry_run, capabilities: caps };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err) };
@@ -1712,6 +1938,48 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  /* 界面上的「加一个 OpenAI 兼容端点 / 存 sampling / 测连通」三条写路径。
+     以前只有主进程 ipc 有实现，管道这边是空的：preload 已经切到管道，
+     于是点保存没反应 —— 面板看着能用，其实不落盘。这里补齐，实现仍只有一份（ffi）。 */
+  methods.set("llm.upsertProvider", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.upsertLlmProvider !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return ffi.upsertLlmProvider(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("llm.saveSampling", {
+    write: true,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.saveLlmSampling !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return ffi.saveLlmSampling(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  methods.set("llm.test", {
+    write: false,
+    run: async (payload) => {
+      const ffi = ffiOf();
+      if (!ffi || typeof ffi.testLlmConnection !== "function") return { ok: false, error: "host_too_old" };
+      try {
+        return await ffi.testLlmConnection(payload || {});
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
   methods.set("llm.catalog", {
     write: false,
     run: async () => {
@@ -1733,6 +2001,31 @@ const { createDeviceStore } = require("./runtime_devices");
         };
       } catch (err) {
         return { ok: false, error: String((err && err.message) || err), pretend_ready: false };
+      }
+    },
+  });
+
+  /* Runbooks：data/desktop/runbooks.json，给模板市场的「场景包」页用。 */
+  methods.set("runbooks.list", {
+    write: false,
+    run: async () => {
+      const roots = [];
+      if (DATA_ROOT) roots.push(path.join(DATA_ROOT, "desktop", "runbooks.json"));
+      if (typeof REPO_ROOT === "string" && REPO_ROOT) roots.push(path.join(REPO_ROOT, "data", "desktop", "runbooks.json"));
+      roots.push(path.join(__dirname, "..", "..", "data", "desktop", "runbooks.json"));
+      let file = "";
+      for (const f of roots) {
+        try {
+          if (fs.existsSync(f)) { file = f; break; }
+        } catch (_) { /* 换下一个 */ }
+      }
+      if (!file) return { ok: false, runbooks: [], error: "runbooks_missing" };
+      try {
+        const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+        const list = Array.isArray(raw) ? raw : raw && raw.runbooks;
+        return { ok: true, runbooks: Array.isArray(list) ? list : [], path: file };
+      } catch (err) {
+        return { ok: false, runbooks: [], error: String((err && err.message) || err) };
       }
     },
   });
@@ -2714,10 +3007,27 @@ const { createDeviceStore } = require("./runtime_devices");
     },
   });
 
+  methods.set("wechat.pipeline.board", {
+    write: false,
+    run: async () => {
+      try {
+        const p = wechatPipeline();
+        if (typeof p.statusBoard !== "function") {
+          return { ok: false, error: "runtime_unavailable", headline: "", articles: [] };
+        }
+        return p.statusBoard();
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err), headline: "", articles: [] };
+      }
+    },
+  });
+
   methods.set("wechat.pipeline.get", {
     write: false,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };
       if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
@@ -2780,7 +3090,9 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("wechat.pipeline.override", {
     write: true,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };
       if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
@@ -2805,7 +3117,9 @@ const { createDeviceStore } = require("./runtime_devices");
   methods.set("wechat.pipeline.advance", {
     write: true,
     run: async (payload) => {
-      const p0 = payload || {};
+      /* IPC 侧（preload 的 invoke）可能把 id 直接当参数传进来，这里一律归一成对象 ——
+         否则 p0.id 取不到，界面只看到 article_id_required。 */
+      const p0 = (payload && typeof payload === "object") ? payload : { id: payload };
       const id = String(p0.id || p0.article_id || "").trim();
       const stage = String(p0.stage || "").trim();
       if (!id) return { ok: false, error: "article_id_required" };
@@ -2889,16 +3203,85 @@ const { createDeviceStore } = require("./runtime_devices");
         const n = Number(v);
         return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
       };
-      const metrics = {
-        read: num(p0.read), share: num(p0.share), comment: num(p0.comment), new_followers: num(p0.new_followers),
-        source: String(p0.source || "manual"),
-      };
-      if (metrics.read === null) return { ok: false, error: "read_required", hint: "至少填阅读数；其余可留空" };
-      for (const k of ["share", "comment", "new_followers"]) if (metrics[k] === null) metrics[k] = 0;
+      /* 没填的项不写键、也不补 0：人只给了阅读数，账本就不该长出
+         「在看 0 / 留言 0」——那是没人观察过的数（第 92 轮，D-067）。
+         判据层（evaluate / weeklyReport）靠 sample.fields 分辨「填了 0」与「没填」。 */
+      const metrics = { source: String(p0.source || "manual") };
+      for (const k of ["read", "share", "comment", "new_followers"]) {
+        const v = num(p0[k]);
+        if (v !== null) metrics[k] = v;
+      }
+      if (metrics.read === undefined) return { ok: false, error: "read_required", hint: "至少填阅读数；其余可留空" };
       try {
         const p = wechatPipeline();
         const r = p.recordMetrics(id, metrics);
         return { ok: true, samples: r.samples, article: wechatRow(p, p.loadArticle(id)) };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
+        return { ok: false, error: msg };
+      }
+    },
+  });
+
+  /* 人把「发出去的那条链接」粘进来（第 91 轮）：打开看一眼，标题 + 正文样本
+     两处都对得上才记成已发并落 url。没验成如实回，不替人断言「发了」。
+     阅读数抓不到（`read_num` 不在公开页 HTML 里，要签名 + cookie），别在这里假装能抓。 */
+  methods.set("wechat.pipeline.link", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload && typeof payload === "object" ? payload : {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      const text = String(p0.text || p0.url || "").trim();
+      if (!text) return { ok: false, code: "no_url", hint: "先粘一条文章链接" };
+      try {
+        const link = require("./wechat_link");
+        const pipe = wechatPipeline();
+        const url = link.pickUrl(text);
+        if (!url) return { ok: false, code: "no_url", hint: "没从这段话里看出链接（只认 mp.weixin.qq.com/s/…）" };
+        const expect = pipe.linkExpect(id);
+        const v = await link.verify(url, { expectSample: expect.sample });
+        if (!v.ok) return Object.assign({ ok: false, id }, v);
+        const titleSame = link.sameTitle(expect.title, v.title);
+        const r = pipe.recordLink(id, {
+          url: v.url,
+          url_title: v.title,
+          url_biz: v.biz,
+          url_mid: v.mid,
+          url_idx: v.idx,
+          sample_found: v.sample_found,
+          title_same: titleSame,
+          at: v.at,
+        });
+        return Object.assign({}, r, {
+          ok: Boolean(r && r.ok),
+          local_title: expect.title,
+          url_title: v.title,
+          bytes: v.bytes,
+          board: r && r.ok ? pipe.statusBoard() : null,
+        });
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err) };
+      }
+    },
+  });
+
+  /* 人在公众号后台点完发表之后的那一下：不调微信接口，只把「人确认已发」落账并进 track。
+     未认证号 freepublish 恒 48001，群发只能人点 —— 这一步就是人闸的回执。 */
+  methods.set("wechat.pipeline.attest", {
+    write: true,
+    run: async (payload) => {
+      const p0 = payload || {};
+      const id = String(p0.id || p0.article_id || "").trim();
+      if (!id) return { ok: false, error: "article_id_required" };
+      if (!validArticleId(id)) return { ok: false, error: "invalid_article_id" };
+      try {
+        const p = wechatPipeline();
+        const r = p.attestPublished(id, { by: String(p0.by || "human"), note: String(p0.note || "") });
+        if (!r.ok) return r;
+        return Object.assign({}, r, { article: wechatRow(p, p.loadArticle(id)), board: p.statusBoard() });
       } catch (err) {
         const msg = String((err && err.message) || err);
         if (/没有这篇/.test(msg)) return { ok: false, error: "article_not_found", id };
@@ -3023,8 +3406,22 @@ const { createDeviceStore } = require("./runtime_devices");
       const p0 = payload || {};
       const id = String(p0.id || p0.topic_id || "").trim();
       if (!id) return { ok: false, error: "topic_id_required" };
+      /* 产线闸（第 87 轮）：这条路径和 `wx.js new` 一样会建新稿，
+         积压到上限又一篇没发时同样该停手；要写就显式 force。 */
+      const pipe = wechatPipeline();
+      const gate = pipe.wipGate();
+      if (gate.frozen && p0.force !== true) {
+        const wip = require("./wechat_wip");
+        return {
+          ok: false,
+          error: "wip_frozen",
+          gate,
+          do_now: wip.lineOf(gate, {}),
+          exits: gate.exits,
+        };
+      }
       try {
-        const r = wechatPipeline().promoteTopic(id, { title: p0.title });
+        const r = pipe.promoteTopic(id, { title: p0.title });
         return Object.assign({ ok: true }, r);
       } catch (err) {
         const msg = String((err && err.message) || err);
@@ -3781,10 +4178,41 @@ function createRuntimeServer(opts = {}) {
   const { createArtifactIo } = require("./artifact_io");
   const artifactIo = createArtifactIo({ repoRoot: REPO_ROOT, dataRoot: DATA_ROOT });
   const methods = buildMethods({ ...stores, hub, getRunner, getRoomStack, artifactIo, dataRoot: DATA_ROOT });  const startedAt = Date.now();
+  let issueDeskHandler = null;
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const p = url.pathname;
+
+    /* 需求台（D-031）：把 issue 闭环挂到产品自己的 origin 下，页面与接口同一个源。
+       这页能建单、能关单，等于 GitHub 的写权限 —— 只对本机与管理员开，
+       部署到公网时默认关着（403，不静默降级成只读）。 */
+    if (p === "/issue-desk" || p.startsWith("/issue-desk/")) {
+      const addr = String((req.socket && req.socket.remoteAddress) || "");
+      const loop = addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+      const who = authOf(req);
+      if (!loop && !(who.ok && who.role === "admin")) {
+        return sendJson(res, 403, { ok: false, error: "issue_desk_local_only" });
+      }
+      if (p === "/issue-desk") {
+        // 页面里的 api/* 是相对路径，必须以 / 结尾才对得上
+        res.writeHead(302, { location: "/issue-desk/" });
+        return res.end();
+      }
+      if (!issueDeskHandler) {
+        const desk = require(path.join(REPO_ROOT, "scripts", "issue_desk.js"));
+        issueDeskHandler = desk.makeDeskHandler({
+          htmlPath: path.join(__dirname, "..", "web", "issue.html"),
+          mount: "/issue-desk",
+        }).handler;
+        /* 巡检跟页面一起醒：进程活着就每 3 分钟扫一次 bot:queued，
+           接单 + 落施工单；关单仍旧只认证，不在这条自动线上。 */
+        process.env.BITBOT_PATROL_LOG_DIR = process.env.BITBOT_PATROL_LOG_DIR
+          || path.join(DATA_ROOT, "desktop", "patrol");
+        desk.startPatrol({ round: "runtime" });
+      }
+      return issueDeskHandler(req, res);
+    }
 
     if (p === "/healthz" && (req.method === "GET" || req.method === "HEAD")) {
       // 健康检查不鉴权：systemd / 探针要能在没有 token 的情况下判活。

@@ -190,9 +190,9 @@ pub fn product_tool_specs() -> Array[@tools.ToolSpec] {
     },
     {
       id: "wechat_mp",
-      description: "公众号一线到底：action=topic_add/topic_list 收选题；new 建稿；draft 存稿；review 按硬规则审稿；design 转内联样式 HTML；card 按模板渲一张 1080x1440 贴图（card_kind=cover/point/end，给 title/lead/lines 或 head/body/index/total，返回本地 png 路径）；cover 传封面图片（file 给本地路径，拿到 media_id 才能进草稿箱）；publish 进草稿箱；live 群发（必须 confirm=true 且用户已明确点头）；track 回填 48 小时数据；report 出周报；status 看连接与凭证。返回结果里的 ok=false 就是没成，如实告诉用户缺什么，不许把干跑说成已发布。",
+      description: "公众号一线到底：action=topic_add（title/kind/evidence/note）/topic_list 收选题；new 建稿（带 topic_id 关联选题，标题+kind+form）（form=card 是图卡体：一张结构图承载全部内容，正文只写 80–420 字引导；默认 essay 长文）；draft 存稿（图卡体只写图前那几口气，不要把图的拆解再用文字复述一遍）；title 改标题（id+title，目录不动，旧审稿作废）；review 按硬规则审稿；design 转内联样式 HTML；card 按模板渲贴图。文字卡 card_kind=cover/point/end（cover 与 point 1080x1440，end 1080x1080，给 title/lead/lines 或 head/body/index/total）。用户要一张图讲清系统时用 card_kind=arch（1080x1760，不要用文字卡代替）：title、accent、lead、goal（名字|一句话）、example、lines（主流程，每行名字|一句话，最多6行）、loop（循环，最多3行）、loop_at（插在第几步之后）、head（左支撑，首行是名字）、body（右支撑，首行是名字，不写英文参数名）、outputs（两行名字|一句话）、summary。返回本地 png 路径。cover 传封面图片（file 给本地路径，拿到 media_id 才能进草稿箱）；publish 进草稿箱（成功必带回凭证 media_id）；live 群发（必须 confirm=true 且用户已明确点头）；history 拉公众号历史（已发布列表 + 30 天阅读；接口没权限时给 file 走导入）；insight 把历史与本机稿件拼成人话诊断（阅读中位数、带图与不带图的实差、待发稿缺图数）；plan 给下一篇该写什么、什么形态、依据哪几个数；track 回填 48 小时数据；report 出周报；status 看连接与凭证。返回结果里的 ok=false 就是没成，如实告诉用户缺什么，不许把干跑说成已发布。",
       builtin: None,
-      input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"topic_add\",\"topic_list\",\"new\",\"draft\",\"review\",\"design\",\"card\",\"cover\",\"publish\",\"live\",\"track\",\"report\"]},\"id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\"},\"markdown\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"card_kind\":{\"type\":\"string\"},\"theme\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"lines\":{\"type\":\"string\"},\"head\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"index\":{\"type\":\"integer\"},\"total\":{\"type\":\"integer\"},\"account\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"confirm\":{\"type\":\"boolean\"},\"read\":{\"type\":\"integer\"},\"share\":{\"type\":\"integer\"},\"comment\":{\"type\":\"integer\"},\"followers\":{\"type\":\"integer\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
+      input_schema_json: "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"history\",\"insight\",\"plan\",\"topic_add\",\"topic_list\",\"new\",\"draft\",\"title\",\"review\",\"design\",\"card\",\"cover\",\"publish\",\"live\",\"track\",\"report\"]},\"id\":{\"type\":\"string\"},\"topic_id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"kind\":{\"type\":\"string\"},\"evidence\":{\"type\":\"string\"},\"note\":{\"type\":\"string\"},\"form\":{\"type\":\"string\",\"enum\":[\"essay\",\"card\"]},\"markdown\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"card_kind\":{\"type\":\"string\"},\"theme\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"lines\":{\"type\":\"string\"},\"head\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"goal\":{\"type\":\"string\"},\"example\":{\"type\":\"string\"},\"loop\":{\"type\":\"string\"},\"loop_at\":{\"type\":\"integer\"},\"outputs\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"},\"accent\":{\"type\":\"string\"},\"index\":{\"type\":\"integer\"},\"total\":{\"type\":\"integer\"},\"account\":{\"type\":\"string\"},\"page\":{\"type\":\"string\"},\"confirm\":{\"type\":\"boolean\"},\"read\":{\"type\":\"integer\"},\"share\":{\"type\":\"integer\"},\"comment\":{\"type\":\"integer\"},\"followers\":{\"type\":\"integer\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
       requires_approval: false,
     },
     {
@@ -441,7 +441,9 @@ pub fn encode_product_tool_output(output : String) -> String {
 /// registry than the product ships.
 
 ///|
-pub fn product_tool_registry() -> @runtime.ToolRegistry {
+pub fn product_tool_registry(
+  extra_tools~ : Array[@tools.ToolSpec] = [],
+) -> @runtime.ToolRegistry {
   let reg = @runtime.ToolRegistry::empty()
   // The schema below is the SINGLE source of truth: it is what the model
   // sees (serialized into the llm_chat FFI request) AND what the kernel
@@ -478,6 +480,11 @@ pub fn product_tool_registry() -> @runtime.ToolRegistry {
   for spec in product_tool_specs() {
     reg.register(spec)
   }
+  // 已启用插件的 tools[]（Host 通过 --seed-tool 每回合传入）。执行回到 Host；
+  // 这里注册是为了让内核能校验参数、在 agent loop 里解析并交给 Host。
+  for spec in extra_tools {
+    reg.register(spec)
+  }
   reg
 }
 
@@ -485,8 +492,10 @@ pub fn product_tool_registry() -> @runtime.ToolRegistry {
 /// The tool catalog as the model sees it, serialized from the SAME registry
 /// the loop dispatches against. Sent to the Host with every llm_chat request
 /// so the provider payload cannot drift from what the kernel can execute.
-pub fn product_tool_schema_json() -> String {
-  let reg = product_tool_registry()
+pub fn product_tool_schema_json(
+  extra_tools~ : Array[@tools.ToolSpec] = [],
+) -> String {
+  let reg = product_tool_registry(extra_tools~)
   let buf = StringBuilder()
   buf.write_string("[")
   let mut i = 0

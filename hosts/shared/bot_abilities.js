@@ -217,6 +217,13 @@ function promptBlock(dataRoot, botId) {
       lines.push("凭证不全会导致发布/取数不可用：如实说明缺哪一项，不要假装发成功。");
     }
   }
+  /* 第 301 轮：公众号 Bot 每回合都能看到最新运营数据快照；写稿/选题必须结合，没数据不许编。 */
+  if (Array.isArray(rec.tools) && rec.tools.includes("wechat_mp")) {
+    try {
+      const block = require("./wechat_ops").promptBlock(dataRoot);
+      if (block) lines.push(block);
+    } catch (_) { /* 快照失败不挡回合 */ }
+  }
   return lines.join("\n");
 }
 

@@ -1,0 +1,728 @@
+{
+  "at": "2026-12-13T07:44:25.808Z",
+  "data_root": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles",
+  "totals": {
+    "articles": 13,
+    "articles_with_cards": 9,
+    "records": 22,
+    "files": 20,
+    "dangling": 2,
+    "dup": 0,
+    "legacy": 17,
+    "bad_spec": 0,
+    "invalid_spec": 0,
+    "words_not_in_draft": 3,
+    "wording_diff": 1,
+    "auditable": 0,
+    "spec_ok": 3,
+    "problems": 5,
+    "near_words": 5,
+    "miss_words": 12
+  },
+  "articles": [
+    {
+      "id": "20261204-Agent-接手周报后-我每周省下-90-分钟",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/cards/cover-1796395602378.png",
+          "file": "cover-1796395602378.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/cards/cover-1796398121312.png",
+          "file": "cover-1796398121312.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/cards/cover-1796398271055.png",
+          "file": "cover-1796398271055.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/cards/cover-1796398384382.png",
+          "file": "cover-1796398384382.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-Agent-接手周报后-我每周省下-90-分钟/cards/point-1796398496376.png",
+          "file": "point-1796398496376.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 5,
+        "files": 5,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 5,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261204-实测-把公众号周报交给群里-bot-的两周",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261204-实测-把公众号周报交给群里-bot-的两周",
+      "has_draft": true,
+      "entries": [],
+      "counts": {
+        "records": 0,
+        "files": 0,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261211-2-次回滚后-我为什么还留着这版-Skill",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261211-2-次回滚后-我为什么还留着这版-Skill",
+      "has_draft": true,
+      "entries": [],
+      "counts": {
+        "records": 0,
+        "files": 0,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261212-124-个方法的运行时-为什么我把-UI-做成薄壳",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-124-个方法的运行时-为什么我把-UI-做成薄壳",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-124-个方法的运行时-为什么我把-UI-做成薄壳/cards/arch-1797138922230.png",
+          "file": "arch-1797138922230.png",
+          "exists": false,
+          "dup": false,
+          "status": "dangling",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-124-个方法的运行时-为什么我把-UI-做成薄壳/cards/arch-1797138937910.png",
+          "file": "arch-1797138937910.png",
+          "exists": true,
+          "dup": false,
+          "status": "words_not_in_draft",
+          "leg": {
+            "card": {
+              "kind": "arch",
+              "title": "三端，一套业务",
+              "accent": "一套",
+              "lead": "桌面、网页、手机接同一套运行时之后，UI 几乎不再存业务状态",
+              "goal": "一个真相|人和机器看同一份状态",
+              "lines": [
+                "三端入口|桌面 / 网页 / 手机，同一套调用",
+                "运行时 HTTP 面|124 个方法：111 基础面 + 13 内容面",
+                "单写者|写路径只有一条，不在前端",
+                "data/ 与 Host|业务真值在这，不在壳里",
+                "薄壳四件事|点击变调用、状态变画面、危险动作拦一下、不另存真值",
+                "错位归零|改一处，三端同时正确"
+              ],
+              "loop_at": 3,
+              "loop": [
+                "前端自己缓存业务|Desktop 已立稿、网页还显示旧池 → 退回走运行时"
+              ],
+              "outputs": [
+                "缓存只留展示态|省延迟，不省真相",
+                "写路径永不走缓存|错位次数掉下来了"
+              ],
+              "summary": "这不是审美：业务状态塞进前端，改一个发布闸要同步三处，漏一处就「壳上已发、运行时还是草稿」。",
+              "out_join": "且"
+            },
+            "source": "backfill:harness/evals/wechat/card-specs/arch-thin-shell.json",
+            "at": "2026-12-13T07:43:07.533Z",
+            "file": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-124-个方法的运行时-为什么我把-UI-做成薄壳/cards/arch-1797138937910.spec.json"
+          },
+          "errors": [],
+          "coverage": {
+            "ok": false,
+            "code": "words_not_in_draft",
+            "checked": 10,
+            "misses": [
+              {
+                "field": "lines[3]",
+                "text": "单写者"
+              },
+              {
+                "field": "lines[5]",
+                "text": "薄壳四件事"
+              },
+              {
+                "field": "outputs[2]",
+                "text": "写路径永不走缓存"
+              }
+            ],
+            "near": [
+              {
+                "hit": 2,
+                "ratio": 0.5,
+                "field": "goal",
+                "text": "一个真相"
+              },
+              {
+                "hit": 2,
+                "ratio": 0.5,
+                "field": "lines[1]",
+                "text": "三端入口"
+              },
+              {
+                "hit": 5,
+                "ratio": 0.5,
+                "field": "lines[4]",
+                "text": "data/ 与 Host"
+              },
+              {
+                "hit": 2,
+                "ratio": 0.5,
+                "field": "lines[6]",
+                "text": "错位归零"
+              },
+              {
+                "hit": 4,
+                "ratio": 0.5,
+                "field": "loop[1]",
+                "text": "前端自己缓存业务"
+              }
+            ],
+            "message": "图上有 3 个词正文里没有：lines[3]「单写者」、lines[5]「薄壳四件事」、outputs[2]「写路径永不走缓存」 —— 按稿子的规矩，退回改正文，不要改图"
+          }
+        }
+      ],
+      "counts": {
+        "records": 2,
+        "files": 1,
+        "dangling": 1,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 1,
+        "wording_diff": 1,
+        "auditable": 0,
+        "spec_ok": 1,
+        "near_words": 5,
+        "miss_words": 3,
+        "problems": 2
+      }
+    },
+    {
+      "id": "20261212-一个人的内容团队-6-步从找题走到待发",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-6-步从找题走到待发",
+      "has_draft": true,
+      "entries": [],
+      "counts": {
+        "records": 0,
+        "files": 0,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261212-一个人的内容团队-OS",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS/cards/cover-1797070325866.png",
+          "file": "cover-1797070325866.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS/cards/point-1797070328300.png",
+          "file": "point-1797070328300.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS/cards/point-1797070328684.png",
+          "file": "point-1797070328684.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS/cards/end-1797070329058.png",
+          "file": "end-1797070329058.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 4,
+        "files": 4,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 4,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261212-一个人的内容团队-OS-稿子从找题走到待发-人只做审批",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一个人的内容团队-OS-稿子从找题走到待发-人只做审批",
+      "has_draft": true,
+      "entries": [],
+      "counts": {
+        "records": 0,
+        "files": 0,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261212-一张图看懂我们的-Agent-怎么跑完一件事",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一张图看懂我们的-Agent-怎么跑完一件事",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一张图看懂我们的-Agent-怎么跑完一件事/cards/arch-1797138870466.png",
+          "file": "arch-1797138870466.png",
+          "exists": false,
+          "dup": false,
+          "status": "dangling",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一张图看懂我们的-Agent-怎么跑完一件事/cards/arch-1797138882075.png",
+          "file": "arch-1797138882075.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一张图看懂我们的-Agent-怎么跑完一件事/cards/arch-1797138900880.png",
+          "file": "arch-1797138900880.png",
+          "exists": true,
+          "dup": false,
+          "status": "words_not_in_draft",
+          "leg": {
+            "card": {
+              "kind": "arch",
+              "lead": "六步，每步都有返回。ok=false 就是没成，我不会把它说成成了",
+              "goal": "一条能跑完的链路|不是模型多聪明，是每步都真的返回了结果",
+              "lines": [
+                "找题|从本机报告捞候选，每条带证据路径",
+                "定题|打分排序，分数不够不硬推",
+                "成稿|先出 Brief，没定不落笔",
+                "审稿|硬规则过一遍，有 blocker 就停",
+                "排版|转成内联样式，没转完不进下一步",
+                "贴图|出图，连同正文进草稿箱"
+              ],
+              "loop_at": 4,
+              "loop": [
+                "审稿不过|退回成稿重写",
+                "图字不符|退回正文改字，不是改图"
+              ],
+              "outputs": [
+                "人点审稿|看一眼，能发才往下",
+                "人点群发|进草稿箱后，发不发由人定"
+              ],
+              "summary": "有打回，才有「真的能发」的稿子；只会往前冲的流水线，产出的是「看起来完成了」。",
+              "title": "六步，把一件事跑完",
+              "accent": "六步"
+            },
+            "source": "backfill:harness/evals/wechat/card-specs/arch-agent-loop.json",
+            "at": "2026-12-13T07:43:07.530Z",
+            "file": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-一张图看懂我们的-Agent-怎么跑完一件事/cards/arch-1797138900880.spec.json"
+          },
+          "errors": [],
+          "coverage": {
+            "ok": false,
+            "code": "words_not_in_draft",
+            "checked": 11,
+            "misses": [
+              {
+                "field": "goal",
+                "text": "一条能跑完的链路"
+              },
+              {
+                "field": "outputs[1]",
+                "text": "人点审稿"
+              },
+              {
+                "field": "outputs[2]",
+                "text": "人点群发"
+              }
+            ],
+            "near": [],
+            "message": "图上有 3 个词正文里没有：goal「一条能跑完的链路」、outputs[1]「人点审稿」、outputs[2]「人点群发」 —— 按稿子的规矩，退回改正文，不要改图"
+          }
+        }
+      ],
+      "counts": {
+        "records": 3,
+        "files": 2,
+        "dangling": 1,
+        "dup": 0,
+        "legacy": 1,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 1,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 1,
+        "near_words": 0,
+        "miss_words": 3,
+        "problems": 2
+      }
+    },
+    {
+      "id": "20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/cards/cover-01.png",
+          "file": "cover-01.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/cards/point-01.png",
+          "file": "point-01.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/cards/point-02.png",
+          "file": "point-02.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        },
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我毙掉-2-篇-AI-稿-改出-3-条审稿规矩/cards/end-01.png",
+          "file": "end-01.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 4,
+        "files": 4,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 4,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型/cards/arch-1797138921316.png",
+          "file": "arch-1797138921316.png",
+          "exists": true,
+          "dup": false,
+          "status": "words_not_in_draft",
+          "leg": {
+            "card": {
+              "kind": "arch",
+              "title": "卡在 0 条，不是模型",
+              "accent": "0 条",
+              "lead": "同一个工具、同一个模型，换掉输入的结构，返回从 0 条变成 5 条",
+              "goal": "选题要能被写|每条都得挂一条可回链的证据",
+              "lines": [
+                "收题|让它「想想有什么好写的」",
+                "返回|0 条；给出来的全是通用话题",
+                "改规则|每条选题必须挂一条证据路径",
+                "再收|返回 5 条候选，3 条标 ready",
+                "立稿|评分 4–5 分，够格才往下",
+                "进箱|连同正文进草稿箱，人只看发不发"
+              ],
+              "loop_at": 2,
+              "loop": [
+                "没有证据|退回收题，不硬写"
+              ],
+              "outputs": [
+                "一手实测|素材已经在手里，一眼能写",
+                "二手转述|评分再高也不敢用"
+              ],
+              "summary": "差别不在模型，在输入的结构：证据是选题的地基，不是加分项。"
+            },
+            "source": "backfill:harness/evals/wechat/card-specs/arch-zero-topics.json",
+            "at": "2026-12-13T07:43:07.533Z",
+            "file": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261212-我的-Bot-卡在-0-条选题-内容自动化最缺的不是模型/cards/arch-1797138921316.spec.json"
+          },
+          "errors": [],
+          "coverage": {
+            "ok": false,
+            "code": "words_not_in_draft",
+            "checked": 10,
+            "misses": [
+              {
+                "field": "goal",
+                "text": "选题要能被写"
+              },
+              {
+                "field": "lines[1]",
+                "text": "收题"
+              },
+              {
+                "field": "lines[3]",
+                "text": "改规则"
+              },
+              {
+                "field": "lines[4]",
+                "text": "再收"
+              },
+              {
+                "field": "lines[5]",
+                "text": "立稿"
+              },
+              {
+                "field": "lines[6]",
+                "text": "进箱"
+              }
+            ],
+            "near": [],
+            "message": "图上有 6 个词正文里没有：goal「选题要能被写」、lines[1]「收题」、lines[3]「改规则」、lines[4]「再收」、lines[5]「立稿」、lines[6]「进箱」 —— 按稿子的规矩，退回改正文，不要改图"
+          }
+        }
+      ],
+      "counts": {
+        "records": 1,
+        "files": 1,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 0,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 1,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 1,
+        "near_words": 0,
+        "miss_words": 6,
+        "problems": 1
+      }
+    },
+    {
+      "id": "20261213-一个人的内容团队-六步走到待发",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-一个人的内容团队-六步走到待发/cards/arch-01.png",
+          "file": "arch-01.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 1,
+        "files": 1,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 1,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261213-为什么我的稿子进了草稿箱-却一张图都没有",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-为什么我的稿子进了草稿箱-却一张图都没有",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-为什么我的稿子进了草稿箱-却一张图都没有/cards/arch-1797131183792.png",
+          "file": "arch-1797131183792.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 1,
+        "files": 1,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 1,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    },
+    {
+      "id": "20261213-草稿箱堆了-9-篇-5-篇是裸稿",
+      "dir": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿",
+      "has_draft": true,
+      "entries": [
+        {
+          "record": "/Users/zfl/Downloads/bitbot/data/wechat-mp/articles/20261213-草稿箱堆了-9-篇-5-篇是裸稿/cards/arch-01.png",
+          "file": "arch-01.png",
+          "exists": true,
+          "dup": false,
+          "status": "legacy",
+          "leg": null,
+          "errors": [],
+          "coverage": null
+        }
+      ],
+      "counts": {
+        "records": 1,
+        "files": 1,
+        "dangling": 0,
+        "dup": 0,
+        "legacy": 1,
+        "bad_spec": 0,
+        "invalid_spec": 0,
+        "words_not_in_draft": 0,
+        "wording_diff": 0,
+        "auditable": 0,
+        "spec_ok": 0,
+        "near_words": 0,
+        "miss_words": 0,
+        "problems": 0
+      }
+    }
+  ]
+}

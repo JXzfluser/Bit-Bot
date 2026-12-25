@@ -28,6 +28,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
+const { readMainSource } = require("./lib_main_source"); /* 第 159 轮：links 域抽出 ipc/links.js 后合并读 */
 const { spawn } = require("child_process");
 const { asarPathOf } = require("./lib_pack_manifest.js");
 
@@ -291,14 +293,15 @@ async function main() {
       : bad("GP-93 bare url leaked", delivered.slice(0, 240));
 
     /* ---- 5) shipped wiring: renderer / main / preload / package ---- */
-    const html = fs.readFileSync(path.join(REPO, "hosts/desktop/index.html"), "utf8");
-    const mainJs = fs.readFileSync(path.join(REPO, "hosts/desktop/main.js"), "utf8");
+    const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(REPO);
+    const mainJs = readMainSource(REPO);
     const preload = fs.readFileSync(path.join(REPO, "hosts/desktop/preload.js"), "utf8");
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO, "hosts/desktop/package.json"), "utf8"));
 
     const rendererWire =
       /src="\.\/link_discipline\.js"/.test(html) &&
-      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)/.test(html) &&
+      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)|render(?:Markdown|Untrusted)Body\(bodyEl, fenceText\)/.test(html) &&
       /window\.__bitbotLinks/.test(html) &&
       /closest\("a\.msg-link"\)/.test(html) &&
       /e\.preventDefault\(\)/.test(html) &&
@@ -317,7 +320,7 @@ async function main() {
     // 流式 delta 期间仍写 textContent（增量纯文本，成本最低且安全）；
     // 回合结束（phase=end）与 addMsg 必须切到政策模块，否则链接永远是死文字。
     const bodyViaPolicy =
-      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)/.test(html) &&
+      /applyLinkBodyTo\(\s*(?:el\.querySelector\("\.body"\)|bodyEl)\s*,\s*(?:text|fenceText)\s*\)|render(?:Markdown|Untrusted)Body\(bodyEl, fenceText\)/.test(html) &&
       /applyLinkBodyTo\(streamEl\.querySelector\("\.body"\), chunk\.partial\)/.test(html) &&
       !/\.body"\)\.innerHTML\s*=/.test(html) &&
       policyClean;
@@ -345,7 +348,7 @@ async function main() {
 
     const preloadWire =
       /bitbot:links:open/.test(preload) && /links: \{/.test(preload) &&
-      /open: \(payload\) => ipcRenderer\.invoke\("bitbot:links:open"/.test(preload);
+      /open: \(payload\) => invoke\("bitbot:links:open"/.test(preload);
     preloadWire
       ? ok("GP-94 preload：只暴露 links.open 白名单通道（renderer 拿不到 shell）")
       : bad("GP-94 preload wiring", "links.open missing");

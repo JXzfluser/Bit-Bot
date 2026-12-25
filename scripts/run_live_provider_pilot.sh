@@ -146,7 +146,9 @@ echo
 echo "=== 真跑五棒（真 Electron + 真 provider + 真网络找料）==="
 export BITBOT_CREATOR_LIVE_PROVIDER=1
 export BITBOT_KEEP_GATE_ROOT=1
-export PATH="$HOME/.moon/bin:$PATH"
+# 工具链只认版本够的那一份（D-022）；旧版会把新语法报成 trait 错误。
+. "$REPO_ROOT/scripts/moon_env.sh"
+bitbot_use_moon || exit 2
 export ELECTRON_DISABLE_SANDBOX=1
 export PLAYWRIGHT_CORE_PATH="$REPO_ROOT/hosts/desktop/node_modules/playwright-core"
 export BITBOT_ROOM_RESPONDER_TIMEOUT_MS="${BITBOT_ROOM_RESPONDER_TIMEOUT_MS:-600000}"

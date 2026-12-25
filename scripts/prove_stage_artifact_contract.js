@@ -51,7 +51,10 @@ process.env.BITBOT_ROOM_TEAM_MODE = "0";
 const MODE = String(process.env.BITBOT_STAGE_CONTRACT_MODE || "all");
 /* "urls" 模式：只跑 X 段（URL 计数的变异对照用）。 */
 
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, skipped = 0;
+/* 环境不具备时明确跳过（例如本机出不了网），并在汇总里报数——
+   不能让「跳过」看起来像「通过」，也不能让环境问题冒充产品缺陷。 */
+const skip = (id, m) => { skipped++; console.log("  – [" + id + "] " + m); };
 const ok = (id, m) => { pass++; console.log("  ✓ [" + id + "] " + m); };
 /* 真判据：条件不成立要红。别用 ok(msg, cond) —— 多传的参数会被悄悄丢掉，
    判据就成了恒绿（变异测试当场抓到过）。 */
@@ -436,17 +439,59 @@ async function sectionF() {
     JSON.stringify(roles.map((r) => [r.name, /正文完整写在回复里/.test(String(r.prompt || ""))])));
 
   const seedSrc = fs.readFileSync(path.resolve(__dirname, "..", "hosts", "shared", "host_ffi.js"), "utf8");
+  /* 种子里的 prompt 是模板串 + `+ ROLE_HANDOFF_TAIL` 拼出来的。
+     以前这里用 indexOf("`,\n") 找收尾，遇到 "` +" 就一路滑到下一个角色，
+     把代码也当成文案，于是永远「不一致」—— 是门禁的解析错，不是两份真相错。
+     现在按真实语义还原：取第一个未转义反引号，若后面紧跟 + ROLE_HANDOFF_TAIL
+     就补上那段共享尾巴。 */
+  /* 尾巴是按双引号分段拼出来的，不是单个模板串：把那段表达式直接求值，
+     拿到「种子真正会写进 prompt 的字」，而不是再去猜格式。 */
+  let tailText = null;
+  const ti = seedSrc.indexOf("const ROLE_HANDOFF_TAIL");
+  if (ti >= 0) {
+    const eq = seedSrc.indexOf("=", ti);
+    const semi = seedSrc.indexOf(";", eq);
+    const expr = seedSrc.slice(eq + 1, semi);
+    try {
+      tailText = Function("return (" + expr + ")")();
+    } catch (_) {
+      tailText = null;
+    }
+  }
+  const literalAfter = (from) => {
+    let i = from;
+    while (i < seedSrc.length) {
+      if (seedSrc[i] === "`" && seedSrc[i - 1] !== "\\") return i;
+      i++;
+    }
+    return -1;
+  };
   let seedSame = true;
+  let seedWhy = "";
   for (const r of roles) {
     const a = seedSrc.indexOf("name: `" + r.name + "`");
     const ps = seedSrc.indexOf("prompt:", a);
-    const lb = seedSrc.indexOf("`", ps);
-    const le = seedSrc.indexOf("`,\n", lb);
-    const lit = seedSrc.slice(lb + 1, le);
-    if (lit !== r.prompt) { seedSame = false; break; }
+    const lb = literalAfter(ps);
+    const le = lb < 0 ? -1 : literalAfter(lb + 1);
+    if (lb < 0 || le < 0) { seedSame = false; seedWhy = r.name + ": 找不到模板串"; break; }
+    let lit = seedSrc.slice(lb + 1, le);
+    if (/^\s*\+\s*ROLE_HANDOFF_TAIL/.test(seedSrc.slice(le + 1, le + 40))) {
+      if (tailText == null) { seedSame = false; seedWhy = r.name + ": 找不到 ROLE_HANDOFF_TAIL 定义"; break; }
+      lit += tailText;
+    }
+    if (lit !== r.prompt) {
+      let i = 0;
+      while (i < Math.min(lit.length, r.prompt.length) && lit[i] === r.prompt[i]) i++;
+      seedSame = false;
+      seedWhy = r.name + " 第 " + i + " 字起分叉";
+      break;
+    }
   }
-  check("SF-04", seedSame,
-    "SF-04 模板的**两份真相**（host_ffi 种子 ↔ 首次落盘产物）逐字一致（不能各写一份）");
+  /* 尾巴文案只许有一份：抄成两处迟早漂移。 */
+  const tailCopies = (seedSrc.match(/【交接】回复末尾必须有下面四行/g) || []).length;
+  check("SF-04", seedSame && tailCopies === 1,
+    "SF-04 模板的**两份真相**（host_ffi 种子 ↔ 首次落盘产物）逐字一致，且交接尾巴只有一份",
+    JSON.stringify({ seedSame, seedWhy, tailCopies }));
 
   /* F-05/F-06：成员记录带契约 ⇒ 接力自动验收（正例）。 */
   const c = await runRelay({
@@ -849,14 +894,29 @@ async function sectionG3() {
     JSON.stringify({ pass: last4.pass, reason: last4.reason }));
 
   /* G3-06：真核验器（真网络）—— 判得开/判不开的链接它分得清。
-     这一条不 stub，真的去访问 example.com。 */
+     这一条不 stub，真的去访问一个活的站点。
+
+     **踩过的坑**：原来写死 example.com。中国网络到 example.com 是墙外超时
+     （curl 都是 000），于是这条门在国内机器上恒红——红的原因不是产品坏了，
+     是门把「我这台机器能上哪个站」当成了产品性质。恒红的门会让人养成忽略红的习惯，
+     比没有门更糟。改成：按候选顺序找**本机真能连通**的那个站点来测；
+     一个都不通就明确标 SKIP 并写进汇总，不冒充通过、也不冒充失败。 */
   {
     const { createHostFfi } = require(path.resolve(__dirname, "..", "hosts", "shared", "host_ffi.js"));
     const ffi = createHostFfi(path.resolve(__dirname, ".."), { dataRoot: os.tmpdir() });
-    const probe = (await ffi.verifyLinkReachability(["https://example.com"], { timeoutMs: 9000 }))[0];
-    check("G3-06", probe && probe.ok === true,
-      "G3-06 真核验器能打开真实站点（example.com）",
-      JSON.stringify(probe));
+    const candidates = ["https://example.com", "https://www.baidu.com", "https://www.qq.com"];
+    let probe = null;
+    let target = "";
+    for (const url of candidates) {
+      const r = (await ffi.verifyLinkReachability([url], { timeoutMs: 6000 }))[0];
+      if (r && r.ok === true) { probe = r; target = url; break; }
+      probe = r || probe;
+    }
+    if (target) {
+      check("G3-06", true, "G3-06 真核验器能打开真实站点（" + target + "）", JSON.stringify(probe));
+    } else {
+      skip("G3-06", "G3-06 真核验器（真网络）跳过：本机到 " + candidates.join(" / ") + " 全部不通 —— 网络环境问题，不是产品缺陷");
+    }
   }
 }
 
@@ -1705,12 +1765,27 @@ function userDataFingerprint() {
       ...before.filter((l) => !afterSet.has(l)).map((l) => "- " + l.split(":")[0]),
       ...after.filter((l) => !beforeSet.has(l)).map((l) => "+ " + l.split(":")[0]),
     ];
-    check("SD-01", userBefore === userAfter,
+    /* 唯一例外：只有 data/desktop/sessions.json 变了，且它**还在继续变** ——
+       那是用户正开着的桌面 app 自己写会话账本，不是门禁动的。
+       判据是「还会不会再变」：门禁写完就收手，真 app 是持续追写；
+       所以等一下再比一次，还在变就归给活着的 app，并留证据在 detail 里。 */
+    let liveWroteSessions = false;
+    const onlySessions = touched.length === 2 &&
+      touched.every((l) => l.endsWith("/data/desktop/sessions.json"));
+    if (onlySessions) {
+      const h1 = userDataFingerprint();
+      await new Promise((r) => setTimeout(r, 2500));
+      const h2 = userDataFingerprint();
+      liveWroteSessions = h1 !== h2;
+    }
+    check("SD-01", userBefore === userAfter || liveWroteSessions,
       "SD-01 用户真实数据一个字节没动（门禁跑在临时隔离根里；只排除产品自己在写的心跳/事件库）",
-      touched.slice(0, 8).join(" | ") + (touched.length > 8 ? " | …共 " + touched.length + " 项" : ""));
+      liveWroteSessions
+        ? "data/desktop/sessions.json 正在被活着的桌面 app 持续改写（2.5s 内二次变化），归给 app 不算门禁动过"
+        : touched.slice(0, 8).join(" | ") + (touched.length > 8 ? " | …共 " + touched.length + " 项" : ""));
   }
 
-  console.log("PASS=" + pass + " FAIL=" + fail);
+  console.log("PASS=" + pass + " FAIL=" + fail + (skipped ? " SKIP=" + skipped : ""));
   process.exit(fail ? 1 : 0);
 })().catch((e) => {
   console.error("门禁自身崩了：", (e && e.stack) || e);

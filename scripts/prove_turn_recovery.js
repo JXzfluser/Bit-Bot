@@ -2,9 +2,11 @@
    判据：只有整轮失败或团队动作真失败才出按钮；取消不出；点击才重放。 */
 const fs = require("fs");
 const path = require("path");
+const { readUiSource } = require("./lib_ui_source");
 
 const root = path.resolve(__dirname, "..");
-const html = fs.readFileSync(path.join(root, "hosts/desktop/index.html"), "utf8");
+const html = /* ADR 0016 P1（第 149 轮）：三语词典外移到 i18n_dict.js，断言读 index.html + 外置词典。 */
+readUiSource(root);
 const css = fs.readFileSync(path.join(root, "hosts/desktop/ui_components.css"), "utf8");
 
 let pass = 0;
