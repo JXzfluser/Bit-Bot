@@ -225,7 +225,11 @@ function createRoomRuntime(o) {
       dataRoot: dataRoot || process.env.BITBOT_DATA_ROOT,
       env: process.env,
       cancelPromise: ctx && ctx.cancelPromise,
-      extraCtx: { roomId: info.room, botId: info.id },
+      extraCtx: {
+        roomId: info.room, botId: info.id,
+        /* 第 341 轮：群里也能接审批通道；没给就退回「没有通道 ⇒ 当场拒绝」。 */
+        ...(ctx && typeof ctx.askPermission === "function" ? { askPermission: ctx.askPermission } : {}),
+      },
     });
     if (!out.ok) {
       /* 第 338 轮：群里这一棒被停下 / 失败时，也要把已经做过的事带回群里 ——

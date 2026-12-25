@@ -14,16 +14,42 @@ const { resolveBin, clip, summarize, runJsonLines } = require("./cli");
 const PERMISSION_MODE = {
   plan: "plan",
   workspace: "acceptEdits",
-  ask: "manual",
+  /* 第 341 轮：「每步都问」不再是一个假的档位。以前 manual 在 headless 下等于
+     「全都拒」，挂上 --permission-prompt-tool stdio 后引擎会在每个需要授权的
+     工具调用前发 control_request(can_use_tool)，由宿主（审批卡）回 allow/deny。 */
+  ask: "default",
 };
+
+/* 「每步都问」档：从 stdin 读 JSONL 用户消息、并通过 stdin 回控制响应。 */
+function isAsk(spec) {
+  return Boolean(spec && spec.permission === "ask");
+}
 
 function buildArgs(spec, extraArgs) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", PERMISSION_MODE[spec.permission] || "plan"];
+  if (isAsk(spec)) args.push("--permission-prompt-tool", "stdio", "--input-format", "stream-json");
   if (Array.isArray(extraArgs) && extraArgs.length) args.push(...extraArgs);
   if (!(Array.isArray(extraArgs) && extraArgs.includes("--settings")) && spec.modelSource === "model" && spec.model) {
     args.push("--model", spec.model);
   }
   return args;
+}
+
+/* stream-json 输入格式要求把用户话包成一条 user 消息（一行 JSON）。 */
+function streamInput(prompt) {
+  return JSON.stringify({
+    type: "user",
+    message: { role: "user", content: [{ type: "text", text: String(prompt || "") }] },
+  }) + "\n";
+}
+
+/* 控制响应：allow 原样带回 input；deny 带一句给人看的原因。 */
+function controlResponse(requestId, decision, input) {
+  const d = decision && typeof decision === "object" ? decision : {};
+  const resp = d.allow
+    ? { behavior: "allow", updatedInput: d.updatedInput && typeof d.updatedInput === "object" ? d.updatedInput : (input || {}) }
+    : { behavior: "deny", message: clip(d.message || "用户没有批准这一步", 200) };
+  return JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: String(requestId || ""), response: resp } }) + "\n";
 }
 
 /* 被挡操作要给人看：优先给「哪个文件 / 哪条命令」，而不是一整串 JSON。
@@ -63,6 +89,24 @@ function makeParser(push, state) {
     let o;
     try { o = JSON.parse(line); } catch (_) { return; }
     if (!o || typeof o !== "object") return;
+    if (o.type === "control_request") {
+      /* 第 341 轮：引擎在每个要授权的工具调用前停在这里，等宿主点头。
+         宿主不回，引擎就一直等 —— 所以没有审批通道时必须当场拒绝，不能装作没看见。 */
+      const req = o.request && typeof o.request === "object" ? o.request : {};
+      if (req.subtype === "can_use_tool") {
+        const input = req.input && typeof req.input === "object" ? req.input : {};
+        const meta = {
+          id: String(o.request_id || ""),
+          toolUseId: String(req.tool_use_id || ""),
+          tool: String(req.tool_name || req.display_name || "tool"),
+          command: denialText(input, state.cwd).slice(0, 240),
+          input,
+        };
+        if (typeof state.onAsk === "function") state.onAsk(meta);
+        else push({ type: "permission.request", id: meta.toolUseId || meta.id, tool: meta.tool, command: meta.command, scope: "ask" });
+      }
+      return;
+    }
     if (o.type === "system" && o.subtype === "init") {
       state.sessionId = String(o.session_id || state.sessionId || "");
       push({ type: "run.started", engine: "claude", cwd: String(o.cwd || ""), model: String(o.model || "") });
@@ -102,6 +146,9 @@ function makeParser(push, state) {
     }
     if (o.type === "result") {
       sawResult = true;
+      /* 「每步都问」档下 stdin 一直开着等控制响应；回合收尾就把它关上，
+         否则 stream-json 输入模式下引擎会继续等下一句，看着像卡住。 */
+      if (typeof state.endInput === "function") state.endInput();
       /* 被权限挡住的操作（第 332 轮）：Claude 在 headless 下不会停下来问，
          而是把没执行成的操作用 permission_denials 一次性报回来。
          以前这段被整段丢掉 ⇒ 用户只看到「任务没做完」，不知道是被权限卡住。
@@ -148,7 +195,39 @@ function createAdapter(opts) {
       push({ type: "run.error", code: "engine_not_found", message: "本机没有找到 claude 可执行文件；先安装 Claude Code 或检查 PATH。" });
       return { events, exitCode: 127 };
     }
-    const state = { text: "", sessionId: "", toolNames: {}, permission: String(spec.permission || ""), cwd: String(c.cwd || process.cwd()) };
+    const ask = isAsk(spec);
+    let stdin = null;
+    const decided = new Set();
+    const state = {
+      text: "", sessionId: "", toolNames: {}, permission: String(spec.permission || ""), cwd: String(c.cwd || process.cwd()),
+      endInput: () => { if (stdin) stdin.end(); },
+      onAsk: (meta) => {
+        /* 一次审批只回一次；宿主给 allow/deny，没通道/超时/出错一律按 deny 处理并留证。
+           allow 只对这一回合的这一步生效 —— 不改 Bot 配置、不写永久白名单。 */
+        const finish = (decision) => {
+          if (!meta.id || decided.has(meta.id)) return;
+          decided.add(meta.id);
+          const d = decision && typeof decision === "object" ? decision : { allow: false, message: "审批结果无效，这一步没执行" };
+          if (stdin) stdin.write(controlResponse(meta.id, d, meta.input));
+          if (!d.allow) {
+            push({ type: "permission.request", id: meta.toolUseId || meta.id, tool: meta.tool, command: meta.command, scope: "ask" });
+          }
+        };
+        const asker = typeof c.askPermission === "function" ? c.askPermission : null;
+        if (!asker) return finish({ allow: false, message: "当前没有审批通道，这一步没执行" });
+        let timer = null;
+        const limit = Number(c.askTimeoutMs) > 0 ? Number(c.askTimeoutMs) : 120000;
+        const timeout = new Promise((resolve) => {
+          timer = setTimeout(() => resolve({ allow: false, message: "等审批超时，这一步没执行" }), limit);
+          if (timer.unref) timer.unref();
+        });
+        const asked = Promise.resolve()
+          .then(() => asker({ id: meta.id, tool: meta.tool, command: meta.command, input: meta.input }))
+          .catch(() => ({ allow: false, message: "审批通道出错，这一步没执行" }));
+        /* 超时要和「等回执」赛跑，而不是等回执回来再比 —— 通道不回的时候只能靠它兜底。 */
+        Promise.race([asked, timeout]).then((d) => { clearTimeout(timer); finish(d); });
+      },
+    };
     let parser = makeParser(push, state);
     const timeoutMs = Number(c.timeoutMs) || 300000;
     const extra = c.modelBridge && Array.isArray(c.modelBridge.extraArgs) ? c.modelBridge.extraArgs : [];
@@ -157,9 +236,11 @@ function createAdapter(opts) {
       args: buildArgs(spec, extra),
       cwd: c.cwd || process.cwd(),
       env: c.env || process.env,
-      input: prompt,
+      input: ask ? streamInput(prompt) : prompt,
       timeoutMs,
       cancelPromise: c.cancelPromise,
+      holdStdin: ask,
+      onStdin: (handle) => { stdin = handle; },
       onLine: (line) => parser(line),
     });
     if (res.spawnError) {
@@ -185,4 +266,4 @@ function createAdapter(opts) {
   };
 }
 
-module.exports = { createAdapter, buildArgs, makeParser, usageTokens };
+module.exports = { createAdapter, buildArgs, makeParser, usageTokens, isAsk, streamInput, controlResponse };

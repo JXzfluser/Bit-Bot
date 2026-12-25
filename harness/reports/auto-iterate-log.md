@@ -11663,3 +11663,15 @@ rail 与侧栏完整合并（先出 25 处 `#app-rail` 运行时选择器 + 4 �
 - **门禁**：`audit_style` 0 违规；`verify_ui` 4/4（只剩既有 AH-05 `runtime_server.js 4479 > 4437`）；DM e2e **36/0**（+1「实时块左边与助手正文对齐 464/464、宽 760/760」；顺带修了证据图：以前 click 和截图同一拍，`perm-card.png` 里只剩一句正文，现在先截图再点按钮）；群 e2e **32/0**（第 339 轮记录的停止场景 2 条红本轮重跑未复现，仍按既有缺口继续观察）；`prove_local_agent_{live,permission,revert,chat,room,cancel,bot,run_view}` 全绿；`prove_architecture_health` PASS=22 FAIL=1（只有既有 runtime_server）。
 - **证据**：`artifacts/e2e-local-agent-dm/{perm-card,stop-row,live-steps,revert-row}.png`、`artifacts/e2e-local-agent-group/{group-run-panel,room-perm-card,room-perm-upgraded}.png`（步骤行恢复圆点单行、diff 回到文件卡内、撤销按钮右对齐在 diff 底）。
 - **遗留 / 下一步**：真正的事前审批（Codex / OpenCode hook）；群侧撤销 UI；需求台「执行者」派单；真实上游模型端到端；`cursor-agent` / 豆包（本机无 headless CLI）。暗色模式只走了 token（未截图取证）。
+
+## 第 341 轮（2026-12-25）：「每步都问」不再是空档位 —— Claude 的事前审批通道（宿主侧切片）
+
+- **问题**：Bot 表单里一直有「每步都问」这一档（`ask`），但四个引擎在 headless 下都没有停下来问的能力 —— Claude 走 `--permission-mode manual`、Codex/Pi/OpenCode 直接退成只读。用户选了「每步都问」，实际拿到的是「全拒」；这跟主流 Agent「到这一步停下来等你点头」的体验差得最远。
+- **本轮做的（引擎侧 + 宿主侧通路，不动 UI）**：
+  1. `adapters/cli.js` 的 `runJsonLines` 加 `holdStdin` / `onStdin({write,end})`：默认仍然写完提示词就关 stdin；只有需要边跑边回话的调用方才保持打开。
+  2. `adapters/claude.js`：`ask` 档改挂 `--permission-mode default --permission-prompt-tool stdio --input-format stream-json`，提示词按 stream-json 包成一行 user 消息；parser 识别 `control_request{can_use_tool}` → 调 `ctx.askPermission({id,tool,command,input})` → 写回 `control_response`（allow 原样带回 `updatedInput`；deny 带原因）；result 事件到达时关 stdin（否则 stream-json 输入模式下引擎会继续等下一句，看着像卡死）。
+  3. 没有审批通道 / 通道抛错 / 通道不回（默认 120s，`ctx.askTimeoutMs` 可调）一律**当场 deny 并留证**（`permission.request` 用 `tool_use_id` 作 id，与引擎结果里的 `permission_denials` 合并成一行，不会长两张卡）；allow 只对这一回合的这一步生效，不改 Bot 配置、不写永久白名单。
+  4. `chat.js`（`runDmTurn`）与 `room_runtime.js`（`runLocalAgentResponder`）把 `askPermission` 透进 `extraCtx`：下一轮接审批卡时调用方只要传这个函数，两个入口不必各改一遍。
+- **门禁**：新 `scripts/prove_local_agent_approval.js`（fake claude 按真实协议跑）**24/0**，已登记进 `scripts/gate.js`；回归 `prove_local_agent_{permission 14, run_view 31, chat 24, cancel 16, live 9, room 43}` 全绿；`prove_architecture_health` PASS=22 FAIL=1（只剩既有 `runtime_server.js`）。本轮不改 `hosts/desktop/`，DOM/CSS/i18n 均未动。
+- **如实说明的边界**：本机 Claude 的模型 API 不通（启动后全是 `api_retry`），拿不到真实 `can_use_tool` 往返 —— 本轮是**协议级契约**验证（fake claude 吐的 JSONL 形状取自 `/Users/zfl/.local/.../claude` 二进制里的 `sendControlRequest({type:"control_request",request:{subtype:"can_use_tool",…}})` 与 `{type:"control_response",response:{subtype:"success",request_id,response:{behavior:"allow"|"deny",…}}}` 原样）。**现在还没有 UI 会传 `askPermission`**，所以线上行为=「ask 档当场拒 + 留证」（不挂起、不假装放行），比以前的「manual 全拒」多了一句原因。
+- **遗留 / 下一步**：① 单聊审批卡（`main.js` → 渲染层 `bitbot:localAgent:approval` → 点「允许/拒绝」回传 → 解析 `askPermission` 的 Promise；注意 `main.js` 基线只剩 1 行、IPC 处理器要放进 `ipc/*.js` 新域文件）；② 接上后 ask 档在真实 Claude 上首次端到端复验（需可用模型）；③ Codex 的 hook / OpenCode 权限桥；④ 把「每步都问」档的说明文案按真实能力更新（目前 Codex/Pi/OpenCode 仍是只读回落，三语要一起改）。

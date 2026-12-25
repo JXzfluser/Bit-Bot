@@ -46,7 +46,7 @@ function summarize(v) {
  * 运行一个输出 JSONL 的 CLI。
  * @returns {Promise<{exitCode:number|null, signal:string, stderr:string, timedOut:boolean, spawnError?:string, lines:number}>}
  */
-function runJsonLines({ bin, args, cwd, env, input, timeoutMs, onLine, cancelPromise }) {
+function runJsonLines({ bin, args, cwd, env, input, timeoutMs, onLine, cancelPromise, holdStdin, onStdin }) {
   return new Promise((resolve) => {
     let settled = false;
     let stdout = "";
@@ -136,8 +136,16 @@ function runJsonLines({ bin, args, cwd, env, input, timeoutMs, onLine, cancelPro
     });
 
     try {
+      /* 第 341 轮：holdStdin —— 双向控制通道（Claude 的 control_request/response）。
+         默认行为不变：写完提示词就关 stdin；只有需要边跑边回话的调用方才保持打开。 */
+      if (typeof onStdin === "function") {
+        onStdin({
+          write: (line) => { try { if (!child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.write(String(line)); } catch (_) {} },
+          end: () => { try { if (!child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.end(); } catch (_) {} },
+        });
+      }
       if (input != null && String(input).length) child.stdin.write(String(input));
-      child.stdin.end();
+      if (!holdStdin) child.stdin.end();
     } catch (_) { /* stdin 关闭后写失败不影响进程结果 */ }
   });
 }

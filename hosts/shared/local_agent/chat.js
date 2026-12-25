@@ -122,6 +122,8 @@ async function runDmTurn(input) {
         sessionId: String(i.sessionId || ""),
         /* 第 339 轮：调用方传入的实时步骤接收器（main.js 用 stepSink 接到广播）。 */
         ...(typeof i.onEvent === "function" ? { onEvent: i.onEvent } : {}),
+        /* 第 341 轮：「每步都问」档把每个要授权的工具调用交给宿主的审批通道。 */
+        ...(typeof i.askPermission === "function" ? { askPermission: i.askPermission } : {}),
       },
     });
   } catch (err) {
